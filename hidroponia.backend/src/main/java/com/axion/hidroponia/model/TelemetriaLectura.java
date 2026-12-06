@@ -1,11 +1,8 @@
 package com.axion.hidroponia.model;
 
 import jakarta.persistence.*;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
-import java.util.Map;
 
 @Entity
 @Table(name = "telemetria_lecturas")
@@ -44,12 +41,6 @@ public class TelemetriaLectura {
     @Column(name = "nivel_cm")
     private Double nivelCm;
 
-    private Integer rssi;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "estado_sensores", columnDefinition = "jsonb", nullable = false)
-    private Map<String, Object> estadoSensores;
-
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public OffsetDateTime getTs() { return ts; }
@@ -72,8 +63,4 @@ public class TelemetriaLectura {
     public void setNivelPct(Double nivelPct) { this.nivelPct = nivelPct; }
     public Double getNivelCm() { return nivelCm; }
     public void setNivelCm(Double nivelCm) { this.nivelCm = nivelCm; }
-    public Integer getRssi() { return rssi; }
-    public void setRssi(Integer rssi) { this.rssi = rssi; }
-    public Map<String, Object> getEstadoSensores() { return estadoSensores; }
-    public void setEstadoSensores(Map<String, Object> estadoSensores) { this.estadoSensores = estadoSensores; }
 }

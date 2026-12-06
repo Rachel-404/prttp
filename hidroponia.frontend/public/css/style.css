@@ -287,10 +287,20 @@ body.tema-claro .opcionII:hover {
     border-color: var(--text-muted);
 }
 
-.campo-solo-lectura {
+.campo-solo-lectura,
+.campo-control:disabled {
+    background-color: var(--hover-bg);
     color: var(--text-muted);
-    cursor: default;
-    opacity: 0.9;
+    border-style: dashed;
+    cursor: not-allowed;
+    opacity: 0.68;
+    user-select: none;
+}
+
+.campo-solo-lectura:focus,
+.campo-control:disabled:focus {
+    border-color: var(--border-color);
+    box-shadow: none;
 }
 
 .fila-dos-cols {

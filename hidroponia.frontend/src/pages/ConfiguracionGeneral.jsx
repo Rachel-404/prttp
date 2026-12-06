@@ -35,9 +35,9 @@ export default function ConfiguracionGeneral() {
                     <form id="form-cuenta-admin" className="cuerpo-card" noValidate>
                         
                         <div className="perfil-admin">
-                            <div className="avatar-admin" aria-hidden="true">AU</div>
+                            <div id="perfil-avatar-display" className="avatar-admin" aria-hidden="true">AU</div>
                             <div className="datos-perfil-admin">
-                                <p className="rol-admin">Administrador Único</p>
+                                <p id="perfil-nombre-display" className="rol-admin">Administrador Único</p>
                                 <p id="perfil-correo-display" className="correo-admin">admin@universidad.edu</p>
                             </div>
                         </div>

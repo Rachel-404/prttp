@@ -38,6 +38,8 @@ export default function initController() {
             const steppersTipografia = Array.from(document.querySelectorAll(".stepper-control[data-stepper]"));
 
             const formCuenta = document.getElementById("form-cuenta-admin");
+            const displayAvatar = document.getElementById("perfil-avatar-display");
+            const displayNombre = document.getElementById("perfil-nombre-display");
             const displayCorreo = document.getElementById("perfil-correo-display");
             const inputNombreVisible = document.getElementById("nombre-visible");
             const inputCorreoAlertas = document.getElementById("correo-alertas");
@@ -130,33 +132,56 @@ export default function initController() {
             }
 
             function aplicarTemaSeleccionado(modo) {
+                if (typeof window.AxionCambiarTema === "function") {
+                    window.AxionCambiarTema(modo);
+                    return;
+                }
                 let esClaro = modo === "claro";
                 if (modo === "sistema") {
                     esClaro = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
                 }
                 document.body.classList.toggle("tema-claro", esClaro);
-
-                const btnNavbarTema = document.querySelector("#contenedor-navbar .btn-tema");
-                const iconoNavbarTema = document.querySelector("#contenedor-navbar .icono-tema .material-symbols-outlined");
-                if (btnNavbarTema) btnNavbarTema.classList.toggle("modo-claro", esClaro);
-                if (iconoNavbarTema) iconoNavbarTema.textContent = esClaro ? "light_mode" : "dark_mode";
             }
 
-            function actualizarJwtSesion(nuevoToken) {
-                if (!nuevoToken) return;
+            function calcularIniciales(nombre) {
+                const partes = String(nombre || "").trim().split(/\s+/).filter(Boolean);
+                if (partes.length === 0) return "AU";
+                if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+                return (partes[0][0] + partes[1][0]).toUpperCase();
+            }
+
+            function actualizarPerfilVisible(nombre) {
+                const limpio = String(nombre || "").trim() || "Administrador Único";
+                if (displayNombre) displayNombre.textContent = limpio;
+                if (displayAvatar) displayAvatar.textContent = calcularIniciales(limpio);
+            }
+
+            function actualizarDatosSesion({ token, nombreVisible, correo } = {}) {
+                let actualizado = false;
                 ["localStorage", "sessionStorage"].forEach((storeName) => {
                     const store = window[storeName];
                     const raw = store.getItem("axion_sesion_activa");
                     if (raw) {
                         try {
                             const obj = JSON.parse(raw);
-                            obj.token = nuevoToken;
+                            if (token) obj.token = token;
+                            if (nombreVisible) obj.nombreVisible = nombreVisible;
+                            if (correo) obj.correo = correo;
                             store.setItem("axion_sesion_activa", JSON.stringify(obj));
+                            actualizado = true;
                         } catch {
                             // Ignorar
                         }
                     }
                 });
+                if (actualizado && typeof window.AxionSincronizarSesion === "function") {
+                    window.AxionSincronizarSesion();
+                }
+            }
+
+            function actualizarJwtSesion(nuevoToken) {
+                if (!nuevoToken) return;
+                actualizarDatosSesion({ token: nuevoToken });
             }
 
             async function cargarPreferenciasDesdeBackend() {
@@ -164,10 +189,12 @@ export default function initController() {
                 try {
                     const ap = await window.AxionApi.get("/configuracion/apariencia");
                     if (ap) {
-                        if (ap.tema && ["oscuro", "claro", "sistema"].includes(ap.tema)) {
+                        const temaLocal = localStorage.getItem(CLAVE_TEMA_LOCAL);
+                        if (!temaLocal && ap.tema && ["oscuro", "claro", "sistema"].includes(ap.tema)) {
                             selectTema.value = ap.tema;
-                            localStorage.setItem(CLAVE_TEMA_LOCAL, ap.tema);
                             aplicarTemaSeleccionado(ap.tema);
+                        } else if (temaLocal && ["oscuro", "claro", "sistema"].includes(temaLocal)) {
+                            selectTema.value = temaLocal;
                         }
                         if (Number.isFinite(Number(ap.titlePx))) estadoTipografia.titlePx = Number(ap.titlePx);
                         if (Number.isFinite(Number(ap.subtitlePx))) estadoTipografia.subtitlePx = Number(ap.subtitlePx);
@@ -182,7 +209,11 @@ export default function initController() {
                 try {
                     const cuenta = await window.AxionApi.get("/configuracion/cuenta");
                     if (cuenta) {
-                        if (cuenta.nombreVisible && inputNombreVisible) inputNombreVisible.value = cuenta.nombreVisible;
+                        if (cuenta.nombreVisible) {
+                            if (inputNombreVisible) inputNombreVisible.value = cuenta.nombreVisible;
+                            actualizarPerfilVisible(cuenta.nombreVisible);
+                            actualizarDatosSesion({ nombreVisible: cuenta.nombreVisible });
+                        }
                         if (cuenta.correo) {
                             if (inputCorreoAlertas) inputCorreoAlertas.value = cuenta.correo;
                             if (displayCorreo) displayCorreo.textContent = cuenta.correo;
@@ -352,7 +383,12 @@ export default function initController() {
                         passwordActual,
                         passwordNueva: cambioPassword ? passwordNueva : null
                     });
-                    if (res && res.token) actualizarJwtSesion(res.token);
+                    actualizarDatosSesion({
+                        token: res && res.token ? res.token : null,
+                        nombreVisible,
+                        correo: correoAlertas
+                    });
+                    actualizarPerfilVisible(nombreVisible);
                     if (displayCorreo) displayCorreo.textContent = correoAlertas;
                     inputPasswordActual.value = "";
                     if (inputPasswordNueva) inputPasswordNueva.value = "";
@@ -436,6 +472,10 @@ export default function initController() {
                 });
             }
 
+            const temaInicialLocal = localStorage.getItem(CLAVE_TEMA_LOCAL);
+            if (temaInicialLocal && ["oscuro", "claro", "sistema"].includes(temaInicialLocal)) {
+                selectTema.value = temaInicialLocal;
+            }
             cargarPreferenciasDesdeBackend();
             renderizarBitacoraAuditoria();
         })();

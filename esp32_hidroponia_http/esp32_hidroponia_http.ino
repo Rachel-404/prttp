@@ -89,6 +89,7 @@ void destellarLedEnvio();
 // ============================================================================
 const char* EP_TELEMETRIA      = "/api/v1/iot/telemetria";
 const char* EP_COMANDOS        = "/api/v1/iot/comandos";
+const char* EP_ESTADO          = "/api/v1/iot/estado";
 const char* DEFAULT_DEVICE_ID  = "ESP32_HIDRO_01";
 const char* DEFAULT_DEVICE_KEY = "axion_dev_esp32_key_2026";
 
@@ -96,7 +97,7 @@ const char* PORTAL_AP_SSID            = "AXION_HIDRO_SETUP";
 const unsigned long PORTAL_TIMEOUT_MS = 180000; // 3 minutos
 const int MAX_FALLOS_HTTP_PORTAL      = 10;     // ~30 s sin recibir HTTP 200 del API -> abre portal
 
-// Cadencia global configurable desde el Nodo Maestro (15 s a 3600 s; defecto 300 s)
+// Cadencia global configurable desde el Nodo Maestro (3 min a 15 min: 180 s a 900 s; defecto 300 s = 5 min)
 unsigned long intervaloTelemetriaMs       = 300000;
 const unsigned long INTERVALO_COMANDOS_MS = 3000;
 
@@ -124,11 +125,30 @@ int estadoRelesAplicado[NUM_RELES] = { -1, -1, -1, -1, -1, -1, -1, -1 };
 bool RELE_ACTIVO_LOW = true; // true = Active LOW (optoacoplador PC817 estándar en HW-316)
 bool modoAutomaticoReles = false;
 
+#ifdef RGB_BUILTIN
+  #define PIN_LED_ESTADO RGB_BUILTIN
+#else
+  #define PIN_LED_ESTADO 48
+#endif
+
 bool esGpioSeguroEsp32S3(int pin) {
   if (pin < 1 || pin > 48) return false;
-  if (pin == 3 || pin == 19 || pin == 20 || pin == 45 || pin == 46) return false;
-  if (pin >= 22 && pin <= 37) return false; // 22..25 no existen; 26..32 Flash; 33..37 PSRAM Octal N16R8
+  // Strapping / USB D- D+ / UART0 / LED RGB integrado
+  if (pin == 3 || pin == 19 || pin == 20 || pin == 43 || pin == 44 || pin == 45 || pin == 46) return false;
+  if (pin == PIN_LED_ESTADO) return false;
+  // 22..25 no existen; 26..32 Flash SPI; 33..37 PSRAM Octal N16R8
+  if (pin >= 22 && pin <= 37) return false;
+  // Pines físicos ocupados por los 5 sensores y el bus SPI del MAX31865
+  if (pin == PIN_PH || pin == PIN_TDS || pin == PIN_DHT || pin == PIN_NIVEL) return false;
+  if (pin == PIN_PT100_CS || pin == PIN_PT100_SDI || pin == PIN_PT100_SCK || pin == PIN_PT100_SDO) return false;
   return true;
+}
+
+bool pinUsadoPorOtroRele(int pin, int indiceIgnorar) {
+  for (int i = 0; i < NUM_RELES; i++) {
+    if (i != indiceIgnorar && PINES_RELES[i] == pin) return true;
+  }
+  return false;
 }
 
 DHT dht(PIN_DHT, DHTTYPE);
@@ -136,12 +156,6 @@ DHT dht(PIN_DHT, DHTTYPE);
 // ============================================================================
 // 2.1. INDICADOR LED RGB INTEGRADO (ESP32-S3-WROOM-1: RGB_BUILTIN / GPIO 48)
 // ============================================================================
-// Si tu revisión de placa tiene el LED RGB en GPIO 38 en vez de 48, cambia a: #define PIN_LED_ESTADO 38
-#ifdef RGB_BUILTIN
-  #define PIN_LED_ESTADO RGB_BUILTIN
-#else
-  #define PIN_LED_ESTADO 48
-#endif
 
 EstadoLedConexion estadoLedActual = LED_INICIANDO;
 bool ledInicializado              = false;
@@ -229,11 +243,16 @@ String cfgServerUrl    = "";
 String cfgDeviceId     = DEFAULT_DEVICE_ID;
 String cfgDeviceKey    = DEFAULT_DEVICE_KEY;
 
-int fallosHttpConsecutivos = 0;
-int ultimoCodigoHttp       = 0;
+int fallosHttpConsecutivos         = 0;
+int ultimoCodigoHttp               = 0;
+bool forzarEnvioTelemetriaPendiente = false;
+unsigned long ultimoIntentoReconectarMs = 0;
 
 String normalizarServerUrl(String url) {
   url.trim();
+  if (url.length() > 0 && !url.startsWith("http://") && !url.startsWith("https://")) {
+    url = "http://" + url;
+  }
   while (url.endsWith("/")) url.remove(url.length() - 1);
   if (url.endsWith("/api/v1/iot")) {
     url.remove(url.length() - 11);
@@ -242,8 +261,99 @@ String normalizarServerUrl(String url) {
   return url;
 }
 
+String urlEncodeParam(const String& str) {
+  String encoded = "";
+  const char* hex = "0123456789ABCDEF";
+  for (size_t i = 0; i < str.length(); i++) {
+    unsigned char c = (unsigned char)str[i];
+    if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
+      encoded += (char)c;
+    } else {
+      encoded += '%';
+      encoded += hex[(c >> 4) & 0x0F];
+      encoded += hex[c & 0x0F];
+    }
+  }
+  return encoded;
+}
+
+float leerFloatJson(JsonVariantConst v, float defecto) {
+  if (v.isNull()) return defecto;
+  if (v.is<float>() || v.is<double>() || v.is<long>() || v.is<int>()) {
+    float val = v.as<float>();
+    return isnan(val) ? defecto : val;
+  }
+  if (v.is<const char*>()) {
+    String s = String(v.as<const char*>());
+    s.trim();
+    if (s.length() > 0) {
+      char* fin = nullptr;
+      float val = strtof(s.c_str(), &fin);
+      if (fin != s.c_str() && !isnan(val)) return val;
+    }
+  }
+  return defecto;
+}
+
+bool tieneValorFloatJson(JsonVariantConst v) {
+  if (v.isNull()) return false;
+  if (v.is<float>() || v.is<double>() || v.is<long>() || v.is<int>()) return true;
+  if (v.is<const char*>()) {
+    String s = String(v.as<const char*>());
+    s.trim();
+    if (s.length() == 0) return false;
+    char* fin = nullptr;
+    strtof(s.c_str(), &fin);
+    return fin != s.c_str();
+  }
+  return false;
+}
+
+bool leerBoolJson(JsonVariantConst v, bool defecto) {
+  if (v.isNull()) return defecto;
+  if (v.is<bool>()) return v.as<bool>();
+  if (v.is<int>() || v.is<long>()) return v.as<long>() != 0;
+  if (v.is<const char*>()) {
+    String s = String(v.as<const char*>());
+    s.trim();
+    s.toLowerCase();
+    if (s == "true" || s == "1" || s == "on" || s == "si") return true;
+    if (s == "false" || s == "0" || s == "off" || s == "no") return false;
+  }
+  return defecto;
+}
+
+int extraerPinGpioJson(JsonVariantConst v) {
+  if (v.isNull()) return -1;
+  if (v.is<int>() || v.is<long>()) return (int)v.as<long>();
+  if (v.is<const char*>()) {
+    String s = String(v.as<const char*>());
+    s.toUpperCase();
+    s.replace("GPIO", "");
+    s.replace("_", "");
+    s.trim();
+    if (s.length() == 0) return -1;
+    for (size_t i = 0; i < s.length(); i++) {
+      if (!isdigit((unsigned char)s[i])) return -1;
+    }
+    return s.toInt();
+  }
+  return -1;
+}
+
 String construirUrlApi(const char* endpoint) {
   return normalizarServerUrl(cfgServerUrl) + String(endpoint);
+}
+
+bool iniciarClienteHttp(HTTPClient& http, const String& url, uint16_t timeoutMs) {
+  http.setConnectTimeout(3000);
+  http.setTimeout(timeoutMs);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 4)
+  // Permite validar certificados reales (Let's Encrypt, Cloudflare, etc.) en HTTPS o redirecciones HTTP -> HTTPS
+  http.useBuiltinCACertBundle();
+#endif
+  return http.begin(url);
 }
 
 // Estados de activación por sensor
@@ -338,14 +448,20 @@ void cargarConfiguracionNvs() {
 
   dht22OffsetTemp = prefs.getFloat("dhtOffT", 0.0f);
   dht22OffsetHum  = prefs.getFloat("dhtOffH", 0.0f);
+  if (!isfinite(dht22OffsetTemp)) dht22OffsetTemp = 0.0f;
+  if (!isfinite(dht22OffsetHum))  dht22OffsetHum  = 0.0f;
 
   phVoltajeNeutro = prefs.getFloat("phVNeutro", 1500.0f);
   phVoltajeAcido  = prefs.getFloat("phVAcido", 2032.44f);
   phRefNeutro     = prefs.getFloat("phRefN", 7.00f);
   phRefAcido      = prefs.getFloat("phRefA", 4.00f);
-  if (fabs(phVoltajeNeutro - phVoltajeAcido) < 10.0f) {
+  if (!isfinite(phVoltajeNeutro) || !isfinite(phVoltajeAcido) || fabs(phVoltajeNeutro - phVoltajeAcido) < 10.0f) {
     phVoltajeNeutro = 1500.0f;
     phVoltajeAcido  = 2032.44f;
+  }
+  if (!isfinite(phRefNeutro) || !isfinite(phRefAcido) || fabs(phRefNeutro - phRefAcido) < 0.2f) {
+    phRefNeutro = 7.00f;
+    phRefAcido  = 4.00f;
   }
 
   tdsConvFactor = prefs.getFloat("tdsKVal", 0.5f);
@@ -354,31 +470,42 @@ void cargarConfiguracionNvs() {
   ecTempManual  = prefs.getFloat("ecTmpMan", 25.0f);
   ecAtcActiva   = prefs.getBool("ecAtcOn", true);
   ecAtcPt100    = prefs.getBool("ecAtcPt", true);
-  if (tdsFactorK < 0.1f || tdsFactorK > 5.0f) tdsFactorK = 1.0f;
+  if (!isfinite(tdsConvFactor) || tdsConvFactor <= 0.05f || tdsConvFactor > 2.0f) tdsConvFactor = 0.5f;
+  if (!isfinite(tdsFactorK) || tdsFactorK < 0.1f || tdsFactorK > 5.0f) tdsFactorK = 1.0f;
+  if (!isfinite(ecCoefAlpha) || ecCoefAlpha < 0.0f || ecCoefAlpha > 0.1f) ecCoefAlpha = 0.02f;
+  if (!isfinite(ecTempManual) || ecTempManual < 0.0f || ecTempManual > 60.0f) ecTempManual = 25.0f;
 
   nivelShuntOhm   = prefs.getFloat("nivShunt", 150.0f);
   nivelOffsetCm   = prefs.getFloat("nivOffCm", 0.0f);
   nivelRangoMaxCm = prefs.getFloat("nivMaxCm", 204.0f);
   tanqueAlturaCm  = prefs.getFloat("nivAltCm", 100.0f);
+  if (!isfinite(nivelShuntOhm) || nivelShuntOhm < 10.0f) nivelShuntOhm = 150.0f;
+  if (!isfinite(nivelOffsetCm)) nivelOffsetCm = 0.0f;
+  if (!isfinite(nivelRangoMaxCm) || nivelRangoMaxCm < 10.0f) nivelRangoMaxCm = 204.0f;
+  if (!isfinite(tanqueAlturaCm) || tanqueAlturaCm <= 1.0f) tanqueAlturaCm = 100.0f;
 
   pt100RrefOhm    = prefs.getFloat("ptRref", 430.0f);
   pt100OffsetC    = prefs.getFloat("ptOffC", 0.0f);
   pt100TresHilos  = prefs.getBool("pt3Wire", true);
   pt100Filtro50Hz = prefs.getBool("pt50Hz", false);
   pt100Compensar  = prefs.getBool("ptComp", true);
+  if (!isfinite(pt100RrefOhm) || pt100RrefOhm <= 10.0f) pt100RrefOhm = 430.0f;
+  if (!isfinite(pt100OffsetC)) pt100OffsetC = 0.0f;
 
   RELE_ACTIVO_LOW     = prefs.getBool("relLow", true);
   modoAutomaticoReles = prefs.getBool("relAuto", false);
   for (int i = 0; i < NUM_RELES; i++) {
     String keyPin = "relPin" + String(i + 1);
     int pinGuardado = prefs.getInt(keyPin.c_str(), PINES_RELES[i]);
-    if (esGpioSeguroEsp32S3(pinGuardado)) PINES_RELES[i] = pinGuardado;
+    if (esGpioSeguroEsp32S3(pinGuardado) && !pinUsadoPorOtroRele(pinGuardado, i)) {
+      PINES_RELES[i] = pinGuardado;
+    }
   }
 
   long envioSeg = prefs.getLong("envioSeg", 300L);
-  if (envioSeg >= 15L && envioSeg <= 3600L) {
-    intervaloTelemetriaMs = (unsigned long)envioSeg * 1000UL;
-  }
+  if (envioSeg < 180L) envioSeg = 180L;
+  if (envioSeg > 900L) envioSeg = 900L;
+  intervaloTelemetriaMs = (unsigned long)envioSeg * 1000UL;
   prefs.end();
 }
 
@@ -398,10 +525,27 @@ String escaparHtml(const String& raw) {
 String escanearRedesHtml() {
   int redesEncontradas = WiFi.scanNetworks();
   String html = "";
+  const int MAX_SSIDS_UNICOS = 32;
+  String ssidsVistos[MAX_SSIDS_UNICOS];
+  int totalUnicos = 0;
+
   for (int i = 0; i < redesEncontradas; i++) {
     String nombre = WiFi.SSID(i);
     nombre.trim();
     if (nombre.length() == 0) continue;
+
+    bool duplicada = false;
+    for (int j = 0; j < totalUnicos; j++) {
+      if (ssidsVistos[j] == nombre) {
+        duplicada = true;
+        break;
+      }
+    }
+    if (duplicada) continue;
+    if (totalUnicos < MAX_SSIDS_UNICOS) {
+      ssidsVistos[totalUnicos++] = nombre;
+    }
+
     String nombreEsc = escaparHtml(nombre);
     bool abierta = (WiFi.encryptionType(i) == WIFI_AUTH_OPEN);
     int rssi = WiFi.RSSI(i);
@@ -412,7 +556,7 @@ String escanearRedesHtml() {
   }
   WiFi.scanDelete();
   if (html.length() == 0) {
-    html = "<p class='texto-guia'>No se detectaron redes Wi-Fi 2.4 GHz cercanas. Pulsa 'Re-escanear redes'.</p>";
+    html = "<p class='texto-guia'>No se detectaron redes Wi-Fi 2.4 GHz cercanas. Pulsa 'Buscar redes Wi-Fi'.</p>";
   }
   return html;
 }
@@ -423,20 +567,22 @@ void iniciarPortalCautivo(const String& motivo) {
   Serial.println("\n[PORTAL] Iniciando SoftAP AXIÓN - IOT: " + String(PORTAL_AP_SSID));
   Serial.println("[PORTAL] Motivo: " + motivo);
 
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_AP_STA);
+  WiFi.setAutoReconnect(false);
+  WiFi.disconnect(false, true);
+  WiFi.mode(WIFI_STA);
+  delay(50);
   String listaRedesHtml = escanearRedesHtml();
 
-  WiFi.softAP(PORTAL_AP_SSID);
-  IPAddress apIp = WiFi.softAPIP();
-  Serial.print("[PORTAL] Conéctate a '" + String(PORTAL_AP_SSID) + "' (red abierta) y abre: http://");
-  Serial.println(apIp);
+  // Modo WIFI_AP puro fija el radio en el canal 1 sin saltos de canal en segundo plano
+  WiFi.mode(WIFI_AP);
+  IPAddress apIp(192, 168, 4, 1);
+  IPAddress apMask(255, 255, 255, 0);
+  IPAddress dhcpStart(192, 168, 4, 2);
 
   DNSServer dnsServer;
-  dnsServer.start(53, "*", apIp);
-
   WebServer server(80);
   unsigned long inicioPortal = millis();
+  bool escaneoPortalPendiente = false;
 
   auto enviarFormulario = [&]() {
     String html = "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'>"
@@ -461,6 +607,11 @@ void iniciarPortalCautivo(const String& motivo) {
       ".card-b{padding:16px 18px;display:flex;flex-direction:column;gap:14px;}"
       ".grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;}"
       ".campo{display:flex;flex-direction:column;gap:5px;}"
+      ".pwd-wrap{position:relative;display:flex;align-items:center;}"
+      ".pwd-wrap input{padding-right:64px;}"
+      ".pwd-btn{position:absolute;right:6px;border:1px solid var(--border);background:var(--bg-card);color:var(--muted);"
+      "border-radius:6px;padding:4px 8px;font-size:12px;font-weight:600;cursor:pointer;}"
+      ".pwd-btn:hover{color:var(--text);border-color:var(--muted);}"
       "label{font-size:13px;font-weight:600;color:var(--muted);}"
       "input,select{width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-main);color:var(--text);font-size:14px;outline:none;}"
       "input:focus,select:focus{border-color:var(--muted);}"
@@ -487,7 +638,7 @@ void iniciarPortalCautivo(const String& motivo) {
       "<div class='redes'>" + listaRedesHtml + "</div>"
       "<div class='grid2'>"
       "<div class='campo'><label for='ssid'>SSID de Red Wi-Fi</label><input id='ssid' name='ssid' value='" + escaparHtml(cfgSsid) + "' placeholder='Ej. MiRed_2.4G' required></div>"
-      "<div class='campo'><label for='pass'>Contraseña Wi-Fi</label><input id='pass' type='password' name='pass' value='' placeholder='Dejar vacío para mantener actual'></div>"
+      "<div class='campo'><label for='pass'>Contraseña Wi-Fi</label><div class='pwd-wrap'><input id='pass' type='password' name='pass' value='' placeholder='Dejar vacío para mantener actual'><button type='button' class='pwd-btn' onclick=\"togglePwd('pass',this)\">Ver</button></div></div>"
       "</div>"
       "<div class='campo'><label for='asignacionIp'>Asignación IP</label>"
       "<select id='asignacionIp' name='asignacionIp' onchange='toggleIpEstatica()'>"
@@ -503,16 +654,17 @@ void iniciarPortalCautivo(const String& motivo) {
       "<section class='card'><div class='card-h'><h2>2. Conexión HTTP al Servidor Backend</h2></div>"
       "<div class='card-b'>"
       "<div class='campo'><label for='serverUrl'>URL del Servidor Backend</label>"
-      "<input id='serverUrl' name='serverUrl' value='" + escaparHtml(cfgServerUrl) + "' placeholder='http://192.168.1.100:8080' required></div>"
+      "<input id='serverUrl' name='serverUrl' value='" + escaparHtml(cfgServerUrl) + "' placeholder='http://192.168.1.100:8080 o https://api.tudominio.com' required></div>"
       "<div class='grid2'>"
       "<div class='campo'><label for='devId'>Dispositivo ID</label>"
       "<input id='devId' name='devId' value='" + escaparHtml(cfgDeviceId) + "' required></div>"
       "<div class='campo'><label for='devKey'>Device Key</label>"
-      "<input id='devKey' type='password' name='devKey' value='' placeholder='Dejar vacío para mantener actual'></div>"
+      "<div class='pwd-wrap'><input id='devKey' type='password' name='devKey' value='' placeholder='Dejar vacío para mantener actual'><button type='button' class='pwd-btn' onclick=\"togglePwd('devKey',this)\">Ver</button></div></div>"
       "</div>"
       "<div class='acciones'><button type='submit' class='btn btn-ok'>Guardar y Conectar al Backend</button></div>"
       "</div></section></form></main>"
       "<script>"
+      "function togglePwd(id,btn){var el=document.getElementById(id);var ver=el.type==='password';el.type=ver?'text':'password';btn.textContent=ver?'Ocultar':'Ver';}"
       "function elegirRed(s){document.getElementById('ssid').value=s;document.getElementById('pass').focus();}"
       "function toggleIpEstatica(){"
       "var est=document.getElementById('asignacionIp').value==='estatica';"
@@ -524,17 +676,107 @@ void iniciarPortalCautivo(const String& motivo) {
       "toggleIpEstatica();"
       "</script>"
       "</body></html>";
-    server.send(200, "text/html", html);
+    inicioPortal = millis(); // Extiende el tiempo activo mientras el usuario tiene abierto el formulario
+    server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    server.sendHeader("Connection", "close");
+    if (server.method() == HTTP_HEAD) {
+      server.send(200, "text/html", "");
+    } else {
+      server.send(200, "text/html", html);
+    }
   };
 
-  server.on("/", HTTP_GET, enviarFormulario);
-  server.on("/escanear", HTTP_GET, [&]() {
-    listaRedesHtml = escanearRedesHtml();
-    inicioPortal = millis();
-    server.sendHeader("Location", "/");
-    server.send(302, "text/plain", "");
+  auto esHostDelPortal = [&]() -> bool {
+    String host = server.hostHeader();
+    host.trim();
+    int idxPuerto = host.indexOf(':');
+    if (idxPuerto > 0) host = host.substring(0, idxPuerto);
+    String ipStr = apIp.toString();
+    // También contempla el caso borde en que falte espacio tras 'Host:' en cabeceras HTTP
+    return host.length() == 0 || host == ipStr || (ipStr.length() > 1 && host == ipStr.substring(1));
+  };
+
+  const char* headerKeys[] = {"Accept", "User-Agent"};
+  server.collectHeaders(headerKeys, 2);
+
+  auto redirigirPortal = [&]() {
+    String portalUrl = "http://" + apIp.toString() + "/portal";
+    Serial.println("[PORTAL HTTP] 302 " + server.hostHeader() + server.uri() + " -> " + portalUrl);
+    server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    server.sendHeader("Pragma", "no-cache");
+    server.sendHeader("Expires", "-1");
+    server.sendHeader("Connection", "close");
+    server.sendHeader("Location", portalUrl, true);
+    server.send(302, "text/html",
+      "<!DOCTYPE html><html><head><meta http-equiv='refresh' content='0;url=" + portalUrl + "'></head>"
+      "<body><a href='" + portalUrl + "'>Abrir portal AXION - IOT</a></body></html>");
+  };
+
+  // Redirigir siempre '/' hacia '/portal' (o responder RFC 8908 si el cliente pide explícitamente captive+json)
+  server.on("/", HTTP_ANY, [&]() {
+    String accept = server.header("Accept");
+    if (accept.indexOf("application/captive+json") >= 0) {
+      String portalUrl = "http://" + apIp.toString() + "/portal";
+      String json = "{\"captive\":true,\"user-portal-url\":\"" + portalUrl + "\"}";
+      Serial.println("[PORTAL HTTP] 200 application/captive+json -> " + portalUrl);
+      server.sendHeader("Cache-Control", "private, no-cache, no-store, must-revalidate");
+      server.send(200, "application/captive+json", json);
+      return;
+    }
+    redirigirPortal();
   });
-  server.onNotFound(enviarFormulario);
+
+  server.on("/portal", HTTP_ANY, [&]() {
+    if (!esHostDelPortal()) {
+      redirigirPortal();
+      return;
+    }
+    Serial.println("[PORTAL HTTP] 200 /portal");
+    enviarFormulario();
+  });
+
+  server.on("/escanear", HTTP_GET, [&]() {
+    inicioPortal = millis();
+    escaneoPortalPendiente = true;
+    server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    server.sendHeader("Connection", "close");
+    server.send(200, "text/html",
+      "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'>"
+      "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+      "<meta http-equiv='refresh' content='4;url=/portal'>"
+      "<style>body{font-family:Inter,system-ui,sans-serif;background:#0b1120;color:#f8fafc;"
+      "display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px}"
+      ".card{background:#162032;border:1px solid rgba(148,163,184,0.18);border-radius:12px;padding:28px;max-width:420px;text-align:center}"
+      "h2{color:#fbbf24;margin-top:0}p{color:#94a3b8}</style></head><body><div class='card'>"
+      "<h2>Buscando redes Wi-Fi</h2><p>Escaneando banda 2.4 GHz, volverás al portal en unos segundos...</p></div>"
+      "<script>setTimeout(function(){window.location.replace('/portal');},3800);</script></body></html>");
+  });
+
+  // Endpoints estándar de detección de Portal Cautivo (Android, Samsung, iOS/macOS, Windows, Linux)
+  server.on("/generate_204", HTTP_ANY, redirigirPortal);
+  server.on("/gen_204", HTTP_ANY, redirigirPortal);
+  server.on("/mobile/status.php", HTTP_ANY, redirigirPortal);
+  server.on("/hotspot-detect.html", HTTP_ANY, redirigirPortal);
+  server.on("/library/test/success.html", HTTP_ANY, redirigirPortal);
+  server.on("/library/test/success.txt", HTTP_ANY, redirigirPortal);
+  server.on("/connecttest.txt", HTTP_ANY, redirigirPortal);
+  server.on("/ncsi.txt", HTTP_ANY, redirigirPortal);
+  server.on("/redirect", HTTP_ANY, redirigirPortal);
+  server.on("/canonical.html", HTTP_ANY, redirigirPortal);
+  server.on("/success.txt", HTTP_ANY, redirigirPortal);
+  server.on("/fwlink", HTTP_ANY, redirigirPortal);
+  server.on("/check_network_status.txt", HTTP_ANY, redirigirPortal);
+  server.on("/static/hotspot.txt", HTTP_ANY, redirigirPortal);
+
+  server.onNotFound([&]() {
+    if (!esHostDelPortal()) {
+      redirigirPortal();
+    } else if (server.uri() == "/favicon.ico") {
+      server.send(204, "text/plain", "");
+    } else {
+      enviarFormulario();
+    }
+  });
 
   server.on("/guardar", HTTP_POST, [&]() {
     String nuevoSsid = server.arg("ssid");
@@ -575,12 +817,14 @@ void iniciarPortalCautivo(const String& motivo) {
     }
     if (nuevoId.length() == 0) nuevoId = DEFAULT_DEVICE_ID;
 
-    String passFinal = nuevoPass.length() > 0 ? nuevoPass : cfgPass;
+    // Solo reutilizar la contraseña anterior si el usuario mantiene exactamente el mismo SSID
+    String passFinal = (nuevoPass.length() > 0) ? nuevoPass : ((nuevoSsid == cfgSsid) ? cfgPass : "");
     String keyFinal  = nuevaKey.length() > 0 ? nuevaKey : cfgDeviceKey;
     guardarConfiguracionNvs(nuevoSsid, passFinal, nuevoSrv, nuevoId, keyFinal,
                             nuevaAsig, nuevaIp, nuevaMask, nuevoGw, nuevoDns);
 
     String resumenIp = (nuevaAsig == "estatica") ? ("IP Estática <code>" + escaparHtml(nuevaIp) + "</code>") : "DHCP Automático";
+    server.sendHeader("Connection", "close");
     server.send(200, "text/html",
       "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
       "<style>body{font-family:Inter,system-ui,sans-serif;background:#0b1120;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px}"
@@ -589,14 +833,46 @@ void iniciarPortalCautivo(const String& motivo) {
       "<h2>Configuración Guardada</h2><p>El controlador <strong>" + escaparHtml(nuevoId) +
       "</strong> se conectará a <strong>" + escaparHtml(nuevoSsid) + "</strong> · " + resumenIp + " y enviará lecturas a <code>" +
       escaparHtml(nuevoSrv) + "</code>...</p></div></body></html>");
+    apagarTodosLosReles("Reinicio tras guardar portal cautivo");
     delay(1500);
     ESP.restart();
   });
 
+  // En ESP32 Core 4.0.0 el 5.º argumento (dns = apIp) es obligatorio para que DHCP anuncie DNS = 192.168.4.1.
+  // No habilitamos DHCP Option 114 (http://192.168.4.1) porque Android 11+ espera JSON RFC 8908 sobre HTTPS
+  // y omite las pruebas HTTP /generate_204, impidiendo que aparezca la notificación "Iniciar sesión en la red".
+  WiFi.softAP(PORTAL_AP_SSID, nullptr, 1, 0, 4);
+#if CONFIG_LWIP_IPV6
+  WiFi.softAPenableIPv6(false);
+#endif
+  if (!WiFi.softAPConfig(apIp, apIp, apMask, dhcpStart, apIp)) {
+    Serial.println("[PORTAL] Advertencia: fallo al aplicar softAPConfig con DNS.");
+  }
+  apIp = WiFi.softAPIP();
+
+  dnsServer.setErrorReplyCode(DNSReplyCode::NoError);
+  dnsServer.setTTL(60);
+  if (dnsServer.start(53, "*", apIp)) {
+    Serial.println("[PORTAL] DNS catch-all iniciado en UDP 53 -> " + apIp.toString());
+  } else {
+    Serial.println("[PORTAL] Error al iniciar servidor DNS en UDP 53.");
+  }
+
   server.begin();
+  Serial.print("[PORTAL] Listo. Conéctate a '" + String(PORTAL_AP_SSID) + "' -> http://");
+  Serial.println(apIp);
+
   while (millis() - inicioPortal < PORTAL_TIMEOUT_MS) {
     dnsServer.processNextRequest();
     server.handleClient();
+    if (escaneoPortalPendiente) {
+      escaneoPortalPendiente = false;
+      delay(80); // Permite cerrar limpiamente el socket HTTP antes de escanear canales
+      WiFi.mode(WIFI_AP_STA);
+      listaRedesHtml = escanearRedesHtml();
+      WiFi.mode(WIFI_AP);
+      inicioPortal = millis();
+    }
     actualizarLedEstado();
     delay(10);
   }
@@ -607,6 +883,7 @@ void iniciarPortalCautivo(const String& motivo) {
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
   inicioDesconexionWifi = millis();
+  ultimoIntentoReconectarMs = 0;
   fallosHttpConsecutivos = 0;
   establecerEstadoLed(LED_SIN_WIFI);
 }
@@ -615,18 +892,61 @@ void iniciarPortalCautivo(const String& motivo) {
 // 5. LECTURA FÍSICA DE LOS 5 SENSORES (GPIO 4, 5, 6, 7 y SPI 10-13)
 // ============================================================================
 
+// Filtro ADC con lectura previa de descarga de multiplexor SAR + media recortada (descarta picos de radio Wi-Fi)
+float leerAdcFiltradoMv(int pin, int numMuestras, int delayMs) {
+  (void)analogReadMilliVolts(pin); // Descarga capacitor S&H del ADC1 al cambiar de canal
+  delayMicroseconds(150);
+
+  if (numMuestras < 6) numMuestras = 6;
+  if (numMuestras > 32) numMuestras = 32;
+  uint32_t muestras[32];
+
+  for (int i = 0; i < numMuestras; i++) {
+    muestras[i] = analogReadMilliVolts(pin);
+    if (delayMs > 0) delay(delayMs);
+  }
+
+  // Ordenamiento por inserción para descartar los 2 valores más bajos y los 2 más altos
+  for (int i = 1; i < numMuestras; i++) {
+    uint32_t clave = muestras[i];
+    int j = i - 1;
+    while (j >= 0 && muestras[j] > clave) {
+      muestras[j + 1] = muestras[j];
+      j--;
+    }
+    muestras[j + 1] = clave;
+  }
+
+  uint32_t suma = 0;
+  int inicio = 2;
+  int fin = numMuestras - 2;
+  for (int i = inicio; i < fin; i++) {
+    suma += muestras[i];
+  }
+  return (float)suma / (float)(fin - inicio);
+}
+
 // --- 5.1. Sensor de pH: DFRobot Gravity pH Meter V2.0 + Electrodo H-101 (GPIO 4) ---
 float leerVoltajePhMv() {
-  long suma = 0;
-  for (int i = 0; i < 20; i++) {
-    suma += analogReadMilliVolts(PIN_PH);
-    delay(10);
-  }
-  return suma / 20.0f;
+  return leerAdcFiltradoMv(PIN_PH, 20, 10);
+}
+
+float leerAdcConPullDownMv(int pin) {
+  pinMode(pin, INPUT_PULLDOWN);
+  delay(2);
+  float mV = leerAdcFiltradoMv(pin, 6, 1);
+  pinMode(pin, INPUT);
+  return mV;
 }
 
 float leerPHReal(bool& phOkOut) {
   if (!phActivo) {
+    phOkOut = false;
+    return 0.0f;
+  }
+  // Detección de pin flotante (placa SEN0169-V2 desconectada): el pulldown interno (~45k)
+  // lleva un pin al aire a ~0 mV, mientras el op-amp de la placa sostiene > 50 mV.
+  if (leerAdcConPullDownMv(PIN_PH) < 50.0f) {
     phOkOut = false;
     return 0.0f;
   }
@@ -648,12 +968,7 @@ float leerPHReal(bool& phOkOut) {
 
 // --- 5.2. Sensor de Conductividad / TDS: TDS Meter V1.0 (GPIO 5, 0-1000 ppm) ---
 float leerEcBaseUsCm(float temperaturaAgua, bool pt100Valida, bool* tdsOkOut) {
-  long suma = 0;
-  for (int i = 0; i < 20; i++) {
-    suma += analogReadMilliVolts(PIN_TDS);
-    delay(10);
-  }
-  float mV = suma / 20.0f;
+  float mV = leerAdcFiltradoMv(PIN_TDS, 20, 10);
   if (tdsOkOut != nullptr) {
     *tdsOkOut = (ecActivo && mV <= 2500.0f);
   }
@@ -695,52 +1010,81 @@ void leerEcYTdsReal(float temperaturaAgua, bool pt100Valida, float& ecUsCmOut, f
 }
 
 // --- 5.3. Sonda RTD PT100 (3 hilos: 1 Rojo, 2 Azules, 0-400 °C) + MAX31865 SPI (GPIO 10-13) ---
-bool leerPT100Max31865(float& tempOutC) {
-  if (!tempAguaActiva) {
-    tempOutC = ecTempManual;
-    return false;
-  }
-
-  // Configuración MAX31865 (SPI_MODE1):
-  // Bit7=VBIAS(1), Bit5=1-Shot(1), Bit4=3-Wire(1/0), Bit1=FaultClear(1), Bit0=50Hz(1)/60Hz(0)
-  uint8_t cfgByte = 0xA2;
-  if (pt100TresHilos)  cfgByte |= 0x10;
-  if (pt100Filtro50Hz) cfgByte |= 0x01;
+bool intentarConversionPT100(float& tempOutC) {
+  // Configuración MAX31865 conforme a hoja de datos (SPI_MODE1):
+  // 1) Encender VBIAS (Bit7) + 3-Wire (Bit4) + FaultClear (Bit1) + 50/60Hz (Bit0) y esperar 10 ms a que cargue el filtro RC
+  uint8_t cfgBase = 0x82;
+  if (pt100TresHilos)  cfgBase |= 0x10;
+  if (pt100Filtro50Hz) cfgBase |= 0x01;
 
   SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE1));
   digitalWrite(PIN_PT100_CS, LOW);
-  SPI.transfer(0x80); // Registro de configuración (escritura)
-  SPI.transfer(cfgByte);
+  SPI.transfer(0x80);
+  SPI.transfer(cfgBase);
   digitalWrite(PIN_PT100_CS, HIGH);
   SPI.endTransaction();
 
-  delay(65); // Tiempo de conversión 1-shot del MAX31865
+  delay(10); // Estabilización de VBIAS en red RC del RTD
 
+  // 2) Disparar conversión 1-Shot (Bit5 = 0x20) manteniendo VBIAS activo
+  uint8_t cfgOneShot = (cfgBase & ~0x02) | 0x20;
   SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE1));
   digitalWrite(PIN_PT100_CS, LOW);
-  SPI.transfer(0x01); // Registro RTD MSB
+  SPI.transfer(0x80);
+  SPI.transfer(cfgOneShot);
+  digitalWrite(PIN_PT100_CS, HIGH);
+  SPI.endTransaction();
+
+  delay(65); // Tiempo máximo de conversión 1-shot (52 ms @ 60Hz / 62.5 ms @ 50Hz)
+
+  // 3) Leer registros RTD MSB (0x01) y LSB (0x02)
+  SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE1));
+  digitalWrite(PIN_PT100_CS, LOW);
+  SPI.transfer(0x01);
   uint16_t msb = SPI.transfer(0x00);
   uint16_t lsb = SPI.transfer(0x00);
   digitalWrite(PIN_PT100_CS, HIGH);
   SPI.endTransaction();
 
+  // 4) Apagar VBIAS para evitar autocalentamiento de la sonda PT100 entre muestreos
+  uint8_t cfgIdle = cfgBase & ~0x82;
+  SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE1));
+  digitalWrite(PIN_PT100_CS, LOW);
+  SPI.transfer(0x80);
+  SPI.transfer(cfgIdle);
+  digitalWrite(PIN_PT100_CS, HIGH);
+  SPI.endTransaction();
+
   uint16_t rawRtd = ((msb << 8) | lsb) >> 1;
-  // Si el bus SPI está desconectado (0x0000 o 0x7FFF) o hay bit de falla
   if (rawRtd == 0 || rawRtd >= 0x7FFF || (lsb & 0x01)) {
-    tempOutC = ecTempManual;
     return false;
   }
 
   float resistencia = ((float)rawRtd * pt100RrefOhm) / 32768.0f;
   // Ecuación Callendar-Van Dusen linealizada IEC 60751 (R0 = 100 Ω, α fijo = 0.00385)
   float temp = ((resistencia / 100.0f) - 1.0f) / PT100_ALPHA_IEC + pt100OffsetC;
-  // Rango físico de la sonda PT100 de acero en /elementos: 0 a 400 °C
   if (temp < 0.0f || temp > 400.0f) {
-    tempOutC = ecTempManual;
     return false;
   }
   tempOutC = temp;
   return true;
+}
+
+bool leerPT100Max31865(float& tempOutC) {
+  if (!tempAguaActiva) {
+    tempOutC = ecTempManual;
+    return false;
+  }
+  if (intentarConversionPT100(tempOutC)) {
+    return true;
+  }
+  // 1 reintento ante transitorio EMI (ej. conmutación de contactor/bomba)
+  delay(15);
+  if (intentarConversionPT100(tempOutC)) {
+    return true;
+  }
+  tempOutC = ecTempManual;
+  return false;
 }
 
 // --- 5.4. Transmisor Sumergible LEEG LMP633-NCN (4-20 mA -> GPIO 7) ---
@@ -751,12 +1095,14 @@ bool leerNivelLmp633(float& nivelCmOut, float& nivelPctOut) {
     return false;
   }
 
-  long sumaMv = 0;
-  for (int i = 0; i < 20; i++) {
-    sumaMv += analogReadMilliVolts(PIN_NIVEL);
-    delay(5);
+  // Detectar pin al aire sin resistencia shunt/transmisor usando el pulldown interno (~45k)
+  if (leerAdcConPullDownMv(PIN_NIVEL) < 400.0f) {
+    nivelCmOut  = 0.0f;
+    nivelPctOut = 0.0f;
+    return false;
   }
-  float mV = sumaMv / 20.0f;
+
+  float mV = leerAdcFiltradoMv(PIN_NIVEL, 20, 5);
 
   // Corriente del lazo I (mA) = V (mV) / R_shunt (Ω). Con R_shunt = 150 Ω: 4 mA = 600 mV, 20 mA = 3000 mV.
   float shunt = (nivelShuntOhm >= 10.0f) ? nivelShuntOhm : 150.0f;
@@ -786,10 +1132,14 @@ bool leerNivelLmp633(float& nivelCmOut, float& nivelPctOut) {
   return true;
 }
 
+float ultimaTempAmbValida = NAN;
+float ultimaHumAmbValida  = NAN;
+int fallosConsecutivosDht = 0;
+
 LecturaSensores leerSensores() {
   LecturaSensores l;
 
-  // 1. DHT22 (AM2302) en GPIO 6
+  // 1. DHT22 (AM2302) en GPIO 6 (con tolerancia a 2 fallos transitorios por interrupción Wi-Fi)
   if (!dht22Activo) {
     l.dhtOk     = false;
     l.tempAmbC  = 0.0f;
@@ -797,7 +1147,22 @@ LecturaSensores leerSensores() {
   } else {
     float tAmb = dht.readTemperature();
     float hAmb = dht.readHumidity();
-    l.dhtOk = !isnan(tAmb) && !isnan(hAmb);
+    if (!isnan(tAmb) && !isnan(hAmb)) {
+      fallosConsecutivosDht = 0;
+      ultimaTempAmbValida   = tAmb;
+      ultimaHumAmbValida    = hAmb;
+      l.dhtOk               = true;
+    } else {
+      fallosConsecutivosDht++;
+      if (fallosConsecutivosDht < 3 && !isnan(ultimaTempAmbValida) && !isnan(ultimaHumAmbValida)) {
+        tAmb    = ultimaTempAmbValida;
+        hAmb    = ultimaHumAmbValida;
+        l.dhtOk = true;
+      } else {
+        l.dhtOk = false;
+      }
+    }
+
     if (l.dhtOk) {
       l.tempAmbC = tAmb + dht22OffsetTemp;
       float humAjustada = hAmb + dht22OffsetHum;
@@ -807,7 +1172,7 @@ LecturaSensores leerSensores() {
     } else {
       l.tempAmbC  = 0.0f;
       l.humAmbPct = 0.0f;
-      Serial.println("[DHT22] Lectura NaN en GPIO 6 - verificar cables +(3V3), out(GPIO 6), -(G)");
+      Serial.println("[DHT22] Lectura NaN consecutiva en GPIO 6 - verificar cables +(3V3), out(GPIO 6), -(G)");
     }
   }
 
@@ -878,11 +1243,30 @@ void apagarTodosLosReles(const String& motivo) {
 }
 
 void sincronizarRelesDesdeJson(JsonArray reles) {
+  bool logicaCambiada = false;
+  for (JsonObject r : reles) {
+    if (r["logicaDisparo"].is<const char*>()) {
+      const char* logica = r["logicaDisparo"].as<const char*>();
+      if (strlen(logica) > 0) {
+        bool nuevaLogicaLow = (strcmp(logica, "low") == 0);
+        if (nuevaLogicaLow != RELE_ACTIVO_LOW) {
+          RELE_ACTIVO_LOW = nuevaLogicaLow;
+          logicaCambiada = true;
+        }
+      }
+    }
+  }
+  if (logicaCambiada) {
+    prefs.begin("axion_cfg", false);
+    prefs.putBool("relLow", RELE_ACTIVO_LOW);
+    prefs.end();
+    for (int i = 0; i < NUM_RELES; i++) {
+      aplicarEstadoRele(i + 1, estadoRelesAplicado[i] == 1, true);
+    }
+  }
   for (JsonObject r : reles) {
     int canal = r["canal"] | 0;
-    bool encendido = r["encendido"] | false;
-    const char* logica = r["logicaDisparo"] | "low";
-    RELE_ACTIVO_LOW = (strcmp(logica, "low") == 0);
+    bool encendido = leerBoolJson(r["encendido"], false);
     aplicarEstadoRele(canal, encendido);
   }
 }
@@ -892,7 +1276,7 @@ void confirmarComandoAck(long comandoId) {
 
   HTTPClient http;
   String url = construirUrlApi(EP_COMANDOS) + "/" + String(comandoId) + "/ack";
-  http.begin(url);
+  if (!iniciarClienteHttp(http, url, 4000)) return;
   http.addHeader("X-Device-Key", cfgDeviceKey);
   int code = http.POST("");
   Serial.printf("[ACK] Comando #%ld -> HTTP %d\n", comandoId, code);
@@ -937,8 +1321,7 @@ void escanearYEnviarRedesWifi() {
 
   HTTPClient http;
   String url = construirUrlApi("/api/v1/iot/wifi-redes");
-  http.begin(url);
-  http.setTimeout(5000);
+  if (!iniciarClienteHttp(http, url, 5000)) return;
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-Key", cfgDeviceKey);
   int code = http.POST(jsonBody);
@@ -964,7 +1347,7 @@ void procesarComandosPendientes(JsonArray comandos) {
 
     if (strcmp(tipo, "SET_RELE") == 0) {
       int canal = params["canal"] | 0;
-      bool encendido = params["encendido"] | false;
+      bool encendido = leerBoolJson(params["encendido"], false);
       aplicarEstadoRele(canal, encendido, true);
     } else if (strcmp(tipo, "SET_MODO_RELES") == 0) {
       const char* modo = params["modo"] | "manual";
@@ -976,42 +1359,83 @@ void procesarComandosPendientes(JsonArray comandos) {
     } else if (strcmp(tipo, "CONFIG_PINOUT") == 0) {
       Serial.println(" -> Matriz de Pinout GPIO sincronizada con el controlador.");
     } else if (strcmp(tipo, "CONFIG_RELES_TECNICO") == 0) {
-      const char* logica = params["logica"] | "low";
-      RELE_ACTIVO_LOW = (strcmp(logica, "low") == 0);
+      if (params["logica"].is<const char*>()) {
+        const char* logica = params["logica"].as<const char*>();
+        if (strlen(logica) > 0) {
+          RELE_ACTIVO_LOW = (strcmp(logica, "low") == 0);
+        }
+      }
       prefs.begin("axion_cfg", false);
       prefs.putBool("relLow", RELE_ACTIVO_LOW);
       if (params["pines"].is<JsonObject>()) {
         JsonObject pinesObj = params["pines"].as<JsonObject>();
+        int propuestos[NUM_RELES];
+        for (int idx = 0; idx < NUM_RELES; idx++) {
+          propuestos[idx] = PINES_RELES[idx];
+        }
+        bool mapaValido = true;
         for (int i = 1; i <= NUM_RELES; i++) {
           String k = String(i);
-          if (pinesObj[k].is<const char*>()) {
-            String pinTxt = String(pinesObj[k].as<const char*>());
-            pinTxt.replace("GPIO", "");
-            pinTxt.trim();
-            int nuevoPin = pinTxt.toInt();
-            if (esGpioSeguroEsp32S3(nuevoPin)) {
-              int pinViejo = PINES_RELES[i - 1];
-              bool estabaEncendido = (estadoRelesAplicado[i - 1] == 1);
-              int nivelSeguro = RELE_ACTIVO_LOW ? (estabaEncendido ? LOW : HIGH) : (estabaEncendido ? HIGH : LOW);
-              digitalWrite(nuevoPin, nivelSeguro);
-              pinMode(nuevoPin, OUTPUT);
-              digitalWrite(nuevoPin, nivelSeguro);
-              if (pinViejo != nuevoPin && esGpioSeguroEsp32S3(pinViejo)) {
-                pinMode(pinViejo, INPUT);
+          if (!pinesObj[k].isNull()) {
+            int nuevoPin = extraerPinGpioJson(pinesObj[k]);
+            if (!esGpioSeguroEsp32S3(nuevoPin)) {
+              Serial.printf("[ADVERTENCIA] GPIO %d rechazado en canal %d por estar reservado.\n", nuevoPin, i);
+              mapaValido = false;
+              break;
+            }
+            propuestos[i - 1] = nuevoPin;
+          }
+        }
+        // Verificar que ningún par de canales comparta el mismo GPIO en el nuevo mapa
+        if (mapaValido) {
+          for (int a = 0; a < NUM_RELES && mapaValido; a++) {
+            for (int b = a + 1; b < NUM_RELES; b++) {
+              if (propuestos[a] == propuestos[b]) {
+                Serial.printf("[ADVERTENCIA] Mapa rechazado: GPIO %d duplicado en canales %d y %d.\n",
+                              propuestos[a], a + 1, b + 1);
+                mapaValido = false;
+                break;
               }
-              PINES_RELES[i - 1] = nuevoPin;
-              prefs.putInt(("relPin" + k).c_str(), nuevoPin);
-            } else {
-              Serial.printf("[ADVERTENCIA] GPIO %d rechazado por estar reservado en ESP32-S3 N16R8.\n", nuevoPin);
+            }
+          }
+        }
+        if (mapaValido) {
+          int anteriores[NUM_RELES];
+          for (int idx = 0; idx < NUM_RELES; idx++) {
+            anteriores[idx] = PINES_RELES[idx];
+            bool estabaEncendido = (estadoRelesAplicado[idx] == 1);
+            int nivelSeguro = RELE_ACTIVO_LOW ? (estabaEncendido ? LOW : HIGH) : (estabaEncendido ? HIGH : LOW);
+            digitalWrite(propuestos[idx], nivelSeguro);
+            pinMode(propuestos[idx], OUTPUT);
+            digitalWrite(propuestos[idx], nivelSeguro);
+            PINES_RELES[idx] = propuestos[idx];
+            prefs.putInt(("relPin" + String(idx + 1)).c_str(), propuestos[idx]);
+          }
+          // Liberar como INPUT únicamente los GPIOs antiguos que ya no pertenezcan a ningún canal
+          for (int idx = 0; idx < NUM_RELES; idx++) {
+            int pinViejo = anteriores[idx];
+            bool sigueEnUso = false;
+            for (int j = 0; j < NUM_RELES; j++) {
+              if (PINES_RELES[j] == pinViejo) {
+                sigueEnUso = true;
+                break;
+              }
+            }
+            if (!sigueEnUso && esGpioSeguroEsp32S3(pinViejo)) {
+              pinMode(pinViejo, INPUT);
             }
           }
         }
       }
       prefs.end();
+      // Re-aplicar niveles eléctricos de los 8 canales por si cambió la lógica Active LOW/HIGH
+      for (int i = 0; i < NUM_RELES; i++) {
+        aplicarEstadoRele(i + 1, estadoRelesAplicado[i] == 1, true);
+      }
     } else if (strcmp(tipo, "CONFIG_BUFFER") == 0) {
-      long muestreoSeg = params["muestreoSeg"] | (params["envioSeg"] | 300L);
-      if (muestreoSeg < 15L) muestreoSeg = 15L;
-      if (muestreoSeg > 3600L) muestreoSeg = 3600L;
+      long muestreoSeg = (long)leerFloatJson(params["muestreoSeg"], leerFloatJson(params["envioSeg"], 300.0f));
+      if (muestreoSeg < 180L) muestreoSeg = 180L;
+      if (muestreoSeg > 900L) muestreoSeg = 900L;
       intervaloTelemetriaMs = (unsigned long)muestreoSeg * 1000UL;
       prefs.begin("axion_cfg", false);
       prefs.putLong("envioSeg", muestreoSeg);
@@ -1019,8 +1443,8 @@ void procesarComandosPendientes(JsonArray comandos) {
       Serial.printf(" -> Nuevo intervalo de muestreo/envío: %ld s\n", muestreoSeg);
     } else if (strcmp(tipo, "CONFIG_SENSOR") == 0) {
       String modulo = params["modulo"] | "";
-      if (params["activo"].is<bool>()) {
-        bool act = params["activo"].as<bool>();
+      if (!params["activo"].isNull()) {
+        bool act = leerBoolJson(params["activo"], true);
         prefs.begin("axion_cfg", false);
         if (modulo == "ph") { phActivo = act; prefs.putBool("phActivo", act); }
         else if (modulo == "ec") { ecActivo = act; prefs.putBool("ecActivo", act); }
@@ -1034,18 +1458,19 @@ void procesarComandosPendientes(JsonArray comandos) {
       String modulo = params["modulo"] | "";
       JsonObject p = params["parametros"];
       if (modulo == "dht22" && !p.isNull()) {
-        if (p["offsetTemperatura"].is<float>()) dht22OffsetTemp = p["offsetTemperatura"].as<float>();
-        if (p["offsetHumedad"].is<float>()) dht22OffsetHum = p["offsetHumedad"].as<float>();
+        dht22OffsetTemp = leerFloatJson(p["offsetTemperatura"], dht22OffsetTemp);
+        dht22OffsetHum  = leerFloatJson(p["offsetHumedad"], dht22OffsetHum);
         prefs.begin("axion_cfg", false);
         prefs.putFloat("dhtOffT", dht22OffsetTemp);
         prefs.putFloat("dhtOffH", dht22OffsetHum);
         prefs.end();
       } else if (modulo == "ec" && !p.isNull()) {
-        if (p["kValue"].is<float>()) tdsConvFactor = p["kValue"].as<float>();
-        if (p["factorCalibracionK"].is<float>()) tdsFactorK = p["factorCalibracionK"].as<float>();
-        if (p["coeficienteTermico"].is<float>()) ecCoefAlpha = p["coeficienteTermico"].as<float>();
-        if (p["tempManualAtc"].is<float>()) ecTempManual = p["tempManualAtc"].as<float>();
-        if (p["compensacionTermica"].is<bool>()) ecAtcActiva = p["compensacionTermica"].as<bool>();
+        tdsConvFactor = leerFloatJson(p["kValue"], tdsConvFactor);
+        float nuevoFacK = leerFloatJson(p["factorCalibracionK"], tdsFactorK);
+        if (nuevoFacK >= 0.1f && nuevoFacK <= 5.0f) tdsFactorK = nuevoFacK;
+        ecCoefAlpha   = leerFloatJson(p["coeficienteTermico"], ecCoefAlpha);
+        ecTempManual  = leerFloatJson(p["tempManualAtc"], ecTempManual);
+        if (!p["compensacionTermica"].isNull()) ecAtcActiva = leerBoolJson(p["compensacionTermica"], ecAtcActiva);
         if (p["sondaTempAsociada"].is<const char*>()) {
           ecAtcPt100 = (String(p["sondaTempAsociada"].as<const char*>()) == "pt100");
         }
@@ -1058,10 +1483,13 @@ void procesarComandosPendientes(JsonArray comandos) {
         prefs.putBool("ecAtcPt", ecAtcPt100);
         prefs.end();
       } else if (modulo == "ph" && !p.isNull()) {
-        if (p["calPh686"].is<float>()) phRefNeutro = p["calPh686"].as<float>();
-        if (p["calPh400"].is<float>()) phRefAcido = p["calPh400"].as<float>();
-        if (p["voltajeNeutroMv"].is<float>()) phVoltajeNeutro = p["voltajeNeutroMv"].as<float>();
-        if (p["voltajeAcidoMv"].is<float>()) phVoltajeAcido = p["voltajeAcidoMv"].as<float>();
+        phRefNeutro     = leerFloatJson(p["calPh686"], phRefNeutro);
+        phRefAcido      = leerFloatJson(p["calPh400"], phRefAcido);
+        phVoltajeNeutro = leerFloatJson(p["voltajeNeutroMv"], phVoltajeNeutro);
+        phVoltajeAcido  = leerFloatJson(p["voltajeAcidoMv"], phVoltajeAcido);
+        if (fabs(phVoltajeNeutro - phVoltajeAcido) < 10.0f) {
+          phVoltajeAcido = phVoltajeNeutro + 532.44f;
+        }
         prefs.begin("axion_cfg", false);
         prefs.putFloat("phRefN", phRefNeutro);
         prefs.putFloat("phRefA", phRefAcido);
@@ -1069,9 +1497,11 @@ void procesarComandosPendientes(JsonArray comandos) {
         prefs.putFloat("phVAcido", phVoltajeAcido);
         prefs.end();
       } else if (modulo == "nivel_agua" && !p.isNull()) {
-        if (p["resistenciaShunt"].is<float>()) nivelShuntOhm = p["resistenciaShunt"].as<float>();
-        if (p["offsetCm"].is<float>()) nivelOffsetCm = p["offsetCm"].as<float>();
-        if (p["alturaTanqueCm"].is<float>()) tanqueAlturaCm = p["alturaTanqueCm"].as<float>();
+        float nuevoShunt = leerFloatJson(p["resistenciaShunt"], nivelShuntOhm);
+        if (nuevoShunt >= 10.0f) nivelShuntOhm = nuevoShunt;
+        nivelOffsetCm  = leerFloatJson(p["offsetCm"], nivelOffsetCm);
+        float nuevaAlt = leerFloatJson(p["alturaTanqueCm"], tanqueAlturaCm);
+        if (nuevaAlt > 1.0f) tanqueAlturaCm = nuevaAlt;
         const char* capRaw = p["rangoCapsula"] | (p["rangoNominal"] | "");
         if (strlen(capRaw) > 0) {
           String cap = String(capRaw);
@@ -1086,9 +1516,10 @@ void procesarComandosPendientes(JsonArray comandos) {
         prefs.putFloat("nivAltCm", tanqueAlturaCm);
         prefs.end();
       } else if (modulo == "temp_agua" && !p.isNull()) {
-        if (p["rrefOhmios"].is<float>()) pt100RrefOhm = p["rrefOhmios"].as<float>();
-        if (p["offsetCelsius"].is<float>()) pt100OffsetC = p["offsetCelsius"].as<float>();
-        if (p["compensarOtros"].is<bool>()) pt100Compensar = p["compensarOtros"].as<bool>();
+        float nuevoRref = leerFloatJson(p["rrefOhmios"], pt100RrefOhm);
+        if (nuevoRref > 10.0f) pt100RrefOhm = nuevoRref;
+        pt100OffsetC = leerFloatJson(p["offsetCelsius"], pt100OffsetC);
+        if (!p["compensarOtros"].isNull()) pt100Compensar = leerBoolJson(p["compensarOtros"], pt100Compensar);
         if (p["tipoConexion"].is<const char*>()) {
           pt100TresHilos = (String(p["tipoConexion"].as<const char*>()) == "3_hilos");
         }
@@ -1117,68 +1548,90 @@ void procesarComandosPendientes(JsonArray comandos) {
       const char* nuevoId   = params["usuario"] | (params["dispositivoId"] | "");
       const char* nuevaKey  = params["passTransporte"] | (params["deviceKey"] | "");
 
-      if (strlen(nuevoSsid) > 0) cfgSsid = String(nuevoSsid);
+      // Confirmar ACK al servidor actual ANTES de modificar URL/credenciales en memoria y reiniciar
+      confirmarComandoAck(id);
+
+      if (strlen(nuevoSsid) > 0) {
+        if (String(nuevoSsid) != cfgSsid && strlen(nuevaPass) == 0) {
+          cfgPass = "";
+        }
+        cfgSsid = String(nuevoSsid);
+      }
       if (strlen(nuevaPass) > 0 && strcmp(nuevaPass, "********") != 0) cfgPass = String(nuevaPass);
       if (strlen(nuevaAsig) > 0) cfgAsignacionIp = (strcmp(nuevaAsig, "estatica") == 0) ? "estatica" : "dhcp";
       if (strlen(nuevaIp) > 0) cfgIpLocal = String(nuevaIp);
       if (strlen(nuevaMask) > 0) cfgMascara = String(nuevaMask);
       if (strlen(nuevoGw) > 0) cfgGateway = String(nuevoGw);
       if (strlen(nuevoDns) > 0) cfgDns = String(nuevoDns);
+      if (cfgAsignacionIp == "estatica") {
+        IPAddress ipVal, maskVal, gwVal;
+        if (!ipVal.fromString(cfgIpLocal) || !maskVal.fromString(cfgMascara) || !gwVal.fromString(cfgGateway)) {
+          Serial.println("[CONFIG_CONECTIVIDAD] IP estática incompleta o inválida; usando DHCP por seguridad.");
+          cfgAsignacionIp = "dhcp";
+        }
+      }
       if (strlen(nuevaKey) > 0 && strcmp(nuevaKey, "********") != 0) cfgDeviceKey = String(nuevaKey);
       if (strlen(nuevaUrl) > 0) cfgServerUrl = normalizarServerUrl(String(nuevaUrl));
       if (strlen(nuevoId) > 0) cfgDeviceId = String(nuevoId);
 
       guardarConfiguracionNvs(cfgSsid, cfgPass, cfgServerUrl, cfgDeviceId, cfgDeviceKey,
                               cfgAsignacionIp, cfgIpLocal, cfgMascara, cfgGateway, cfgDns);
-      confirmarComandoAck(id);
-      delay(500);
+      apagarTodosLosReles("Reinicio por cambio remoto de conectividad");
+      delay(400);
       ESP.restart();
       return;
     } else if (strcmp(tipo, "CALIBRAR_PH") == 0) {
       String paso = params["paso"] | "";
-      float bufferPh = params["bufferPh"] | 0.0f;
-      if (paso == "VOLTAJES_MV" || (params["voltajeNeutroMv"].is<float>() && params["voltajeAcidoMv"].is<float>())) {
-        float vN = params["voltajeNeutroMv"] | phVoltajeNeutro;
-        float vA = params["voltajeAcidoMv"] | phVoltajeAcido;
+      float bufferPh = leerFloatJson(params["bufferPh"], 0.0f);
+      bool guardarEnNvs = true;
+      if (paso == "VOLTAJES_MV" || (tieneValorFloatJson(params["voltajeNeutroMv"]) && tieneValorFloatJson(params["voltajeAcidoMv"]))) {
+        float vN = leerFloatJson(params["voltajeNeutroMv"], phVoltajeNeutro);
+        float vA = leerFloatJson(params["voltajeAcidoMv"], phVoltajeAcido);
         if (vN > 0.0f && vA > 0.0f && fabs(vN - vA) >= 10.0f) {
           phVoltajeNeutro = vN;
           phVoltajeAcido  = vA;
-          phRefNeutro     = params["calPhNeutro"] | 7.00f;
-          phRefAcido      = params["calPhAcido"]  | 4.00f;
+          phRefNeutro     = leerFloatJson(params["calPhNeutro"], 7.00f);
+          phRefAcido      = leerFloatJson(params["calPhAcido"], 4.00f);
+        } else {
+          guardarEnNvs = false;
         }
       } else {
         float mVActual = leerVoltajePhMv();
-        if (paso == "PUNTO_NEUTRO" || fabs(bufferPh - 6.86f) < 0.25f) {
-          if (mVActual > 10.0f) {
-            phVoltajeNeutro = mVActual;
-            if (bufferPh > 0.0f) phRefNeutro = bufferPh;
-          }
+        bool sondaConectada = (mVActual >= 50.0f && mVActual <= 3250.0f);
+        if (!sondaConectada) {
+          Serial.printf("[CALIBRAR_PH] Calibración ignorada: voltaje fuera de rango (%.1f mV).\n", mVActual);
+          guardarEnNvs = false;
+        } else if (paso == "PUNTO_NEUTRO" || paso == "NEUTRO" || (bufferPh >= 6.50f && bufferPh <= 7.50f)) {
+          phVoltajeNeutro = mVActual;
+          if (bufferPh > 0.0f) phRefNeutro = bufferPh;
         } else if (paso == "SEGUNDO_PUNTO" || bufferPh > 0.0f) {
-          if (mVActual > 10.0f) {
-            if (bufferPh > 7.5f) {
-              phVoltajeAcido = phVoltajeNeutro - (mVActual - phVoltajeNeutro) * ((phRefNeutro - phRefAcido) / (bufferPh - phRefNeutro));
-            } else {
-              phVoltajeAcido = mVActual;
-              if (bufferPh > 0.0f) phRefAcido = bufferPh;
-            }
+          if (bufferPh > 7.5f && fabs(bufferPh - phRefNeutro) > 0.1f) {
+            phVoltajeAcido = phVoltajeNeutro - (mVActual - phVoltajeNeutro) * ((phRefNeutro - phRefAcido) / (bufferPh - phRefNeutro));
+          } else {
+            phVoltajeAcido = mVActual;
+            if (bufferPh > 0.0f) phRefAcido = bufferPh;
           }
         } else if (paso == "TRES_PUNTOS") {
-          if (params["calPh686"].is<float>()) phRefNeutro = params["calPh686"].as<float>();
-          if (params["calPh400"].is<float>()) phRefAcido  = params["calPh400"].as<float>();
+          phRefNeutro = leerFloatJson(params["calPh686"], phRefNeutro);
+          phRefAcido  = leerFloatJson(params["calPh400"], phRefAcido);
+        } else {
+          guardarEnNvs = false;
         }
       }
-      if (fabs(phVoltajeNeutro - phVoltajeAcido) < 10.0f) {
-        phVoltajeAcido = phVoltajeNeutro + 532.44f;
+      if (guardarEnNvs) {
+        if (fabs(phVoltajeNeutro - phVoltajeAcido) < 10.0f) {
+          phVoltajeAcido = phVoltajeNeutro + 532.44f;
+        }
+        prefs.begin("axion_cfg", false);
+        prefs.putFloat("phVNeutro", phVoltajeNeutro);
+        prefs.putFloat("phVAcido", phVoltajeAcido);
+        prefs.putFloat("phRefN", phRefNeutro);
+        prefs.putFloat("phRefA", phRefAcido);
+        prefs.end();
       }
-      prefs.begin("axion_cfg", false);
-      prefs.putFloat("phVNeutro", phVoltajeNeutro);
-      prefs.putFloat("phVAcido", phVoltajeAcido);
-      prefs.putFloat("phRefN", phRefNeutro);
-      prefs.putFloat("phRefA", phRefAcido);
-      prefs.end();
     } else if (strcmp(tipo, "CALIBRAR_EC") == 0) {
-      float patronMsCm = params["solucionPatronMsCm"] | 0.0f;
-      float patronUsCm = (patronMsCm > 0.0f) ? (patronMsCm * 1000.0f) : (params["solucionPatronUsCm"] | 0.0f);
+      float patronMsCm = leerFloatJson(params["solucionPatronMsCm"], 0.0f);
+      float patronUsCm = (patronMsCm > 0.0f) ? (patronMsCm * 1000.0f) : leerFloatJson(params["solucionPatronUsCm"], 0.0f);
       float tempRefCal = 25.0f;
       bool ptOkCal = leerPT100Max31865(tempRefCal);
       float ecBase = leerEcBaseUsCm(tempRefCal, ptOkCal);
@@ -1187,28 +1640,38 @@ void procesarComandosPendientes(JsonArray comandos) {
         if (nuevoK < 0.1f) nuevoK = 0.1f;
         if (nuevoK > 5.0f) nuevoK = 5.0f;
         tdsFactorK = nuevoK;
-      } else if (params["factorCalibracionK"].is<float>()) {
-        float kParam = params["factorCalibracionK"].as<float>();
+      } else if (tieneValorFloatJson(params["factorCalibracionK"])) {
+        float kParam = leerFloatJson(params["factorCalibracionK"], tdsFactorK);
         if (kParam >= 0.1f && kParam <= 5.0f) tdsFactorK = kParam;
       }
       prefs.begin("axion_cfg", false);
       prefs.putFloat("tdsFacK", tdsFactorK);
       prefs.end();
     } else if (strcmp(tipo, "CALIBRAR_CERO_NIVEL") == 0) {
-      if (params["offsetCm"].is<float>()) {
-        nivelOffsetCm = params["offsetCm"].as<float>();
-      } else if (params["offset_cm"].is<float>()) {
-        nivelOffsetCm = params["offset_cm"].as<float>();
+      if (tieneValorFloatJson(params["offsetCm"])) {
+        nivelOffsetCm = leerFloatJson(params["offsetCm"], nivelOffsetCm);
+      } else if (tieneValorFloatJson(params["offset_cm"])) {
+        nivelOffsetCm = leerFloatJson(params["offset_cm"], nivelOffsetCm);
+      } else {
+        // Tara física automática: mide la altura bruta sin offset y ajusta el punto cero
+        float offsetAnterior = nivelOffsetCm;
+        bool estabaActivo = nivelActivo;
+        nivelOffsetCm = 0.0f;
+        nivelActivo = true;
+        float cmBruto = 0.0f, pctDummy = 0.0f;
+        if (leerNivelLmp633(cmBruto, pctDummy)) {
+          nivelOffsetCm = -cmBruto;
+        } else {
+          nivelOffsetCm = offsetAnterior;
+        }
+        nivelActivo = estabaActivo;
       }
       prefs.begin("axion_cfg", false);
       prefs.putFloat("nivOffCm", nivelOffsetCm);
       prefs.end();
       Serial.printf(" -> Punto cero LMP633 registrado: offset=%.1f cm\n", nivelOffsetCm);
     } else if (strcmp(tipo, "FORZAR_SYNC_BUFFER") == 0) {
-      confirmarComandoAck(id);
-      enviarTelemetriaHttp();
-      ultimoEnvioTelemetria = millis();
-      continue;
+      forzarEnvioTelemetriaPendiente = true;
     }
 
     confirmarComandoAck(id);
@@ -1216,6 +1679,7 @@ void procesarComandosPendientes(JsonArray comandos) {
 }
 
 void procesarRespuestaServidor(const String& payload) {
+  if (payload.length() == 0) return;
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, payload);
   if (err) {
@@ -1236,12 +1700,22 @@ void procesarRespuestaServidor(const String& payload) {
 // ============================================================================
 String obtenerTimestampIsoUtc() {
   struct tm timeinfo;
-  if (!getLocalTime(&timeinfo, 2000)) {
+  // Timeout corto (10 ms): SNTP sincroniza en Core 0; evita congelar 2 s en redes LAN sin salida a Internet
+  if (!getLocalTime(&timeinfo, 10) || timeinfo.tm_year < 120) {
     return "";
   }
   char buf[25];
   strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &timeinfo);
   return String(buf);
+}
+
+void asignarNumeroJson(JsonObject obj, const char* clave, bool valido, float valor, int decimales) {
+  if (!valido || !isfinite(valor)) {
+    obj[clave] = nullptr;
+    return;
+  }
+  if (fabs(valor) < 0.0005f) valor = 0.0f;
+  obj[clave] = serialized(String(valor, decimales));
 }
 
 bool enviarTelemetriaHttp() {
@@ -1259,37 +1733,14 @@ bool enviarTelemetriaHttp() {
   doc["rssi"]           = WiFi.RSSI();
 
   JsonObject datos = doc["datos"].to<JsonObject>();
-  if (phActivo && s.phOk) {
-    datos["nivel_ph"] = serialized(String(s.ph, 2));
-  } else {
-    datos["nivel_ph"] = nullptr;
-  }
-  if (ecActivo && s.tdsOk) {
-    datos["ec_us_cm"] = serialized(String(s.ecUsCm, 1));
-    datos["tds_ppm"]  = serialized(String(s.tdsPpm, 1));
-  } else {
-    datos["ec_us_cm"] = nullptr;
-    datos["tds_ppm"]  = nullptr;
-  }
-  if (tempAguaActiva && s.pt100Ok) {
-    datos["temperatura_solucion"] = serialized(String(s.tempAguaC, 2));
-  } else {
-    datos["temperatura_solucion"] = nullptr;
-  }
-  if (dht22Activo && s.dhtOk) {
-    datos["temperatura_amb"] = serialized(String(s.tempAmbC, 2));
-    datos["humedad_amb"]     = serialized(String(s.humAmbPct, 1));
-  } else {
-    datos["temperatura_amb"] = nullptr;
-    datos["humedad_amb"]     = nullptr;
-  }
-  if (nivelActivo && s.nivelOk) {
-    datos["nivel_tanque_cm"]  = serialized(String(s.nivelCm, 1));
-    datos["nivel_tanque_pct"] = serialized(String(s.nivelPct, 1));
-  } else {
-    datos["nivel_tanque_cm"]  = nullptr;
-    datos["nivel_tanque_pct"] = nullptr;
-  }
+  asignarNumeroJson(datos, "nivel_ph", phActivo && s.phOk, s.ph, 2);
+  asignarNumeroJson(datos, "ec_us_cm", ecActivo && s.tdsOk, s.ecUsCm, 1);
+  asignarNumeroJson(datos, "tds_ppm", ecActivo && s.tdsOk, s.tdsPpm, 1);
+  asignarNumeroJson(datos, "temperatura_solucion", tempAguaActiva && s.pt100Ok, s.tempAguaC, 2);
+  asignarNumeroJson(datos, "temperatura_amb", dht22Activo && s.dhtOk, s.tempAmbC, 2);
+  asignarNumeroJson(datos, "humedad_amb", dht22Activo && s.dhtOk, s.humAmbPct, 1);
+  asignarNumeroJson(datos, "nivel_tanque_cm", nivelActivo && s.nivelOk, s.nivelCm, 1);
+  asignarNumeroJson(datos, "nivel_tanque_pct", nivelActivo && s.nivelOk, s.nivelPct, 1);
 
   JsonObject estado = doc["estado"].to<JsonObject>();
   estado["dht22"] = !dht22Activo ? "pausado" : (s.dhtOk ? "ok" : "desconectado");
@@ -1313,8 +1764,7 @@ bool enviarTelemetriaHttp() {
 
   HTTPClient http;
   String url = construirUrlApi(EP_TELEMETRIA);
-  http.begin(url);
-  http.setTimeout(5000);
+  if (!iniciarClienteHttp(http, url, 5000)) return false;
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-Key", cfgDeviceKey);
 
@@ -1336,19 +1786,39 @@ bool enviarTelemetriaHttp() {
     }
   }
   http.end();
+
+  if (!ok && fallosHttpConsecutivos >= MAX_FALLOS_HTTP_PORTAL) {
+    fallosHttpConsecutivos = 0;
+    iniciarPortalCautivo("El servidor API no respondió a los envíos de telemetría · Último código: HTTP " + String(ultimoCodigoHttp) + ".");
+  }
   return ok;
 }
 
 void consultarComandosHttp() {
   if (WiFi.status() != WL_CONNECTED || cfgServerUrl.length() == 0) return;
 
+  LecturaSensores s = leerSensores();
+
+  JsonDocument doc;
+  doc["dispositivo_id"] = cfgDeviceId;
+  doc["rssi"]           = WiFi.RSSI();
+  JsonObject estado = doc["estado"].to<JsonObject>();
+  estado["dht22"] = !dht22Activo ? "pausado" : (s.dhtOk ? "ok" : "desconectado");
+  estado["pt100"] = !tempAguaActiva ? "pausado" : (s.pt100Ok ? "ok" : "desconectado");
+  estado["ph"]    = !phActivo ? "pausado" : (s.phOk ? "ok" : "desconectado");
+  estado["tds"]   = !ecActivo ? "pausado" : (s.tdsOk ? "ok" : "desconectado");
+  estado["nivel"] = !nivelActivo ? "pausado" : (s.nivelOk ? "ok" : "desconectado");
+
+  String jsonBody;
+  serializeJson(doc, jsonBody);
+
   HTTPClient http;
-  String url = construirUrlApi(EP_COMANDOS) + "?dispositivoId=" + cfgDeviceId;
-  http.begin(url);
-  http.setTimeout(4000);
+  String url = construirUrlApi(EP_ESTADO);
+  if (!iniciarClienteHttp(http, url, 4000)) return;
+  http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-Key", cfgDeviceKey);
 
-  int httpCode = http.GET();
+  int httpCode = http.POST(jsonBody);
   ultimoCodigoHttp = httpCode;
   if (httpCode == 200) {
     fallosHttpConsecutivos = 0;
@@ -1357,7 +1827,7 @@ void consultarComandosHttp() {
   } else {
     fallosHttpConsecutivos++;
     establecerEstadoLed(WiFi.status() == WL_CONNECTED ? LED_WIFI_SIN_API : LED_SIN_WIFI);
-    Serial.printf("[HTTP GET] Error %d consultando comandos en %s (fallo %d/%d)\n",
+    Serial.printf("[HTTP POST] Error %d enviando estado/comandos en %s (fallo %d/%d)\n",
                   httpCode, url.c_str(), fallosHttpConsecutivos, MAX_FALLOS_HTTP_PORTAL);
   }
   http.end();
@@ -1379,6 +1849,23 @@ void asegurarWifi(bool abrirPortalSiFalla) {
     return;
   }
 
+  // Fail-Safe inmediato: apagar relés en cuanto se detecta caída de Wi-Fi (sin esperar los 20 s de reconexión)
+  apagarTodosLosReles("Sin conexión Wi-Fi");
+  if (!abrirPortalSiFalla) {
+    if (inicioDesconexionWifi == 0) {
+      inicioDesconexionWifi = millis();
+    }
+    if (millis() - inicioDesconexionWifi >= 60000UL) {
+      iniciarPortalCautivo("Sin conexión Wi-Fi a '" + cfgSsid + "' por más de 60 segundos.");
+      return;
+    }
+    if (ultimoIntentoReconectarMs != 0 && millis() - ultimoIntentoReconectarMs < 5000UL) {
+      establecerEstadoLed(LED_SIN_WIFI);
+      return;
+    }
+  }
+  ultimoIntentoReconectarMs = millis();
+
   establecerEstadoLed(LED_CONECTANDO_WIFI);
   Serial.printf("Conectando a Wi-Fi '%s' (%s)...", cfgSsid.c_str(), cfgAsignacionIp.c_str());
   WiFi.mode(WIFI_STA);
@@ -1398,6 +1885,7 @@ void asegurarWifi(bool abrirPortalSiFalla) {
   } else {
     WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE, INADDR_NONE);
   }
+  WiFi.setAutoReconnect(true);
   WiFi.begin(cfgSsid.c_str(), cfgPass.c_str());
 
   unsigned long inicio = millis();
@@ -1417,17 +1905,16 @@ void asegurarWifi(bool abrirPortalSiFalla) {
     Serial.printf("\n[Wi-Fi] Conectado. IP: %s | RSSI: %d dBm\n",
                   WiFi.localIP().toString().c_str(), WiFi.RSSI());
     configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+    if (!abrirPortalSiFalla) {
+      forzarEnvioTelemetriaPendiente = true;
+    }
   } else {
-    apagarTodosLosReles("Sin conexión Wi-Fi");
     establecerEstadoLed(LED_SIN_WIFI);
     Serial.println("\n[Wi-Fi] No se pudo conectar.");
     if (abrirPortalSiFalla) {
       iniciarPortalCautivo("No se pudo conectar a la red Wi-Fi '" + cfgSsid + "'.");
-    } else {
-      if (inicioDesconexionWifi == 0) inicioDesconexionWifi = millis();
-      if (millis() - inicioDesconexionWifi >= 60000UL) {
-        iniciarPortalCautivo("Sin conexión Wi-Fi a '" + cfgSsid + "' por más de 60 segundos.");
-      }
+    } else if (millis() - inicioDesconexionWifi >= 60000UL) {
+      iniciarPortalCautivo("Sin conexión Wi-Fi a '" + cfgSsid + "' por más de 60 segundos.");
     }
   }
 }
@@ -1436,8 +1923,35 @@ void asegurarWifi(bool abrirPortalSiFalla) {
 // 8. SETUP Y LOOP PRINCIPAL
 // ============================================================================
 void setup() {
+  // 1. Cargar NVS y asegurar los 8 relés en estado APAGADO antes de cualquier retardo
+  cargarConfiguracionNvs();
+  for (int i = 0; i < NUM_RELES; i++) {
+    int nivelInactivo = RELE_ACTIVO_LOW ? HIGH : LOW;
+    digitalWrite(PINES_RELES[i], nivelInactivo);
+    pinMode(PINES_RELES[i], OUTPUT);
+    estadoRelesAplicado[i] = 0;
+  }
+
   Serial.begin(115200);
+  unsigned long inicioSerial = millis();
+  while (!Serial && millis() - inicioSerial < 1500) {
+    delay(10);
+  }
+
   establecerEstadoLed(LED_INICIANDO);
+  for (int i = 0; i < NUM_RELES; i++) {
+    aplicarEstadoRele(i + 1, false, true);
+  }
+
+  WiFi.persistent(false);
+  WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
+    if (event == ARDUINO_EVENT_WIFI_AP_STACONNECTED) {
+      Serial.println("[PORTAL Wi-Fi] Cliente asociado al SoftAP.");
+    } else if (event == ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED) {
+      Serial.printf("[PORTAL DHCP] IP asignada al cliente: %s\n",
+                    IPAddress(info.wifi_ap_staipassigned.ip.addr).toString().c_str());
+    }
+  });
   analogReadResolution(12);
   analogSetPinAttenuation(PIN_PH, ADC_11db);
   analogSetPinAttenuation(PIN_TDS, ADC_11db);
@@ -1449,21 +1963,13 @@ void setup() {
   digitalWrite(PIN_PT100_CS, HIGH);
   SPI.begin(PIN_PT100_SCK, PIN_PT100_SDO, PIN_PT100_SDI, PIN_PT100_CS);
 
-  delay(500);
-  cargarConfiguracionNvs();
-
-  for (int i = 0; i < NUM_RELES; i++) {
-    int nivelInactivo = RELE_ACTIVO_LOW ? HIGH : LOW;
-    digitalWrite(PINES_RELES[i], nivelInactivo);
-    pinMode(PINES_RELES[i], OUTPUT);
-    aplicarEstadoRele(i + 1, false, true);
-  }
-
   asegurarWifi(true);
 
   if (WiFi.status() == WL_CONNECTED && cfgServerUrl.length() > 0) {
-    for (int i = 0; i < 6 && obtenerTimestampIsoUtc().length() == 0; i++) {
-      delay(500);
+    unsigned long esperaNtp = millis();
+    while (obtenerTimestampIsoUtc().length() == 0 && millis() - esperaNtp < 2500) {
+      actualizarLedEstado();
+      delay(100);
     }
     if (!enviarTelemetriaHttp()) {
       iniciarPortalCautivo("El servidor API no respondió HTTP 200 al envío inicial de sensores · Código: HTTP " + String(ultimoCodigoHttp) + ".");
@@ -1483,7 +1989,9 @@ void loop() {
     consultarComandosHttp();
   }
 
-  if (ahora - ultimoEnvioTelemetria >= intervaloTelemetriaMs) {
+  ahora = millis();
+  if (forzarEnvioTelemetriaPendiente || (ahora - ultimoEnvioTelemetria >= intervaloTelemetriaMs)) {
+    forzarEnvioTelemetriaPendiente = false;
     ultimoEnvioTelemetria = ahora;
     enviarTelemetriaHttp();
   }

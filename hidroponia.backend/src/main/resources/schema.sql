@@ -46,10 +46,11 @@ CREATE TABLE IF NOT EXISTS telemetria_lecturas (
     temp_amb_c DOUBLE PRECISION,
     hum_amb_pct DOUBLE PRECISION,
     nivel_pct DOUBLE PRECISION,
-    nivel_cm DOUBLE PRECISION,
-    rssi INTEGER,
-    estado_sensores JSONB NOT NULL DEFAULT '{}'::jsonb
+    nivel_cm DOUBLE PRECISION
 );
+
+ALTER TABLE telemetria_lecturas DROP COLUMN IF EXISTS estado_sensores;
+ALTER TABLE telemetria_lecturas DROP COLUMN IF EXISTS rssi;
 
 CREATE INDEX IF NOT EXISTS idx_telemetria_disp_ts ON telemetria_lecturas (dispositivo_id, ts DESC);
 
@@ -176,22 +177,80 @@ VALUES (
 ) ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO sensor_configuracion (modulo, nombre, activo, min_normal, max_normal, parametros_tecnicos) VALUES
-('ec', 'Conductividad Eléctrica', TRUE, 800, 1800, '{"ecMinMs":0.8,"ecMaxMs":1.8,"tdsMin":400,"tdsMax":900,"sondaTempAsociada":"pt100","coeficienteTermico":0.02,"tempManualAtc":25.0,"factorCalibracionK":1.0,"kValue":0.5,"gpioAdc":"GPIO5_ADC1","atenuacionAdc":"11db"}'::jsonb),
-('ph', 'Sensor de pH Industrial', TRUE, 5.5, 6.5, '{"gpioAdc":"GPIO4_ADC1","atenuacionAdc":"11db","voltajeNeutroMv":1500.0,"voltajeAcidoMv":2032.44,"calPh400":4.00,"calPh686":7.00,"calPh918":9.18,"estandar":"NIST"}'::jsonb),
-('nivel_agua', 'Nivel de Agua', TRUE, 20, 90, '{"unidadPrincipal":"pct","nivelMinCm":15,"nivelMaxCm":90,"resistenciaShunt":150,"offsetCm":0.0,"rangoCapsula":"C203G","pinAdc420":"GPIO7","litros":350}'::jsonb),
-('temp_agua', 'Temperatura del Agua', TRUE, 18.0, 24.0, '{"compensarOtros":true,"tipoConexion":"3_hilos","pinCs":"GPIO10","rrefOhmios":430.0,"filtroRed":"60Hz","offsetCelsius":0.0}'::jsonb),
-('dht22', 'Microclima Ambiental', TRUE, 18.0, 28.0, '{"pinGpio":"GPIO 6","resistenciaPullUp":"externa_10k","tempMin":18.0,"tempMax":28.0,"humMin":50.0,"humMax":80.0,"offsetTemperatura":0.0,"offsetHumedad":0.0}'::jsonb)
+('ec', 'Conductividad Eléctrica', TRUE, 800, 1800, '{"ecMinMs":0.8,"ecMaxMs":1.8,"tdsMin":400,"tdsMax":900,"sondaTempAsociada":"pt100","coeficienteTermico":0.02,"tempManualAtc":25.0,"factorCalibracionK":1.0,"kValue":0.5,"gpioAdc":"5","atenuacionAdc":"11db"}'::jsonb),
+('ph', 'Sensor de pH Industrial', TRUE, 5.5, 6.5, '{"gpioAdc":"4","atenuacionAdc":"11db","voltajeNeutroMv":1500.0,"voltajeAcidoMv":2032.44,"calPh400":4.00,"calPh686":7.00,"calPh918":9.18,"estandar":"NIST"}'::jsonb),
+('nivel_agua', 'Nivel de Agua', TRUE, 20, 90, '{"unidadPrincipal":"pct","nivelMinCm":15,"nivelMaxCm":90,"resistenciaShunt":150,"offsetCm":0.0,"rangoCapsula":"C203G","pinAdc420":"7","litros":350}'::jsonb),
+('temp_agua', 'Temperatura del Agua', TRUE, 18.0, 24.0, '{"compensarOtros":true,"tipoConexion":"3_hilos","pinCs":"10","rrefOhmios":430.0,"filtroRed":"60Hz","offsetCelsius":0.0}'::jsonb),
+('dht22', 'Microclima Ambiental', TRUE, 18.0, 28.0, '{"pinGpio":"6","tempMin":18.0,"tempMax":28.0,"humMin":50.0,"humMax":80.0,"offsetTemperatura":0.0,"offsetHumedad":0.0}'::jsonb)
 ON CONFLICT (modulo) DO NOTHING;
 
+UPDATE sensor_configuracion
+SET parametros_tecnicos = jsonb_set(
+        parametros_tecnicos - 'resistenciaPullUp',
+        '{pinGpio}',
+        to_jsonb(COALESCE((REGEXP_MATCH(COALESCE(parametros_tecnicos->>'pinGpio', '6'), '(\d+)'))[1], '6'))
+    )
+WHERE modulo = 'dht22'
+  AND (parametros_tecnicos ? 'resistenciaPullUp' OR (parametros_tecnicos->>'pinGpio') ~ '[^0-9]');
+
+UPDATE sensor_configuracion
+SET parametros_tecnicos = jsonb_set(
+        parametros_tecnicos,
+        '{pinAdc420}',
+        to_jsonb(COALESCE((REGEXP_MATCH(COALESCE(parametros_tecnicos->>'pinAdc420', '7'), '(\d+)'))[1], '7'))
+    )
+WHERE modulo = 'nivel_agua' AND (parametros_tecnicos->>'pinAdc420') ~ '[^0-9]';
+
+UPDATE sensor_configuracion
+SET parametros_tecnicos = jsonb_set(
+        parametros_tecnicos,
+        '{pinCs}',
+        to_jsonb(COALESCE((REGEXP_MATCH(COALESCE(parametros_tecnicos->>'pinCs', '10'), '(\d+)'))[1], '10'))
+    )
+WHERE modulo = 'temp_agua' AND (parametros_tecnicos->>'pinCs') ~ '[^0-9]';
+
+UPDATE sensor_configuracion
+SET parametros_tecnicos = jsonb_set(
+        parametros_tecnicos,
+        '{gpioAdc}',
+        to_jsonb(COALESCE((REGEXP_MATCH(COALESCE(parametros_tecnicos->>'gpioAdc', CASE WHEN modulo = 'ph' THEN '4' ELSE '5' END), '(\d+)'))[1], CASE WHEN modulo = 'ph' THEN '4' ELSE '5' END))
+    )
+WHERE modulo IN ('ph', 'ec') AND (parametros_tecnicos->>'gpioAdc') ~ '[^0-9]';
+
 INSERT INTO reles_canales (canal, nombre, pin_gpio, encendido) VALUES
-(1, 'Electrobomba 1', 'GPIO 16', FALSE),
-(2, 'Electrobomba 2', 'GPIO 17', FALSE),
-(3, 'Electrobomba 3', 'GPIO 18', FALSE),
-(4, 'Reflector', 'GPIO 8', FALSE),
-(5, 'Canal Reserva 1', 'GPIO 42', FALSE),
-(6, 'Canal Reserva 2', 'GPIO 41', FALSE),
-(7, 'Canal Reserva 3', 'GPIO 40', FALSE),
-(8, 'Canal Reserva 4', 'GPIO 39', FALSE)
+(1, 'Electrobomba 1', '16', FALSE),
+(2, 'Electrobomba 2', '17', FALSE),
+(3, 'Electrobomba 3', '18', FALSE),
+(4, 'Reflector', '8', FALSE),
+(5, 'Canal Reserva 1', '42', FALSE),
+(6, 'Canal Reserva 2', '41', FALSE),
+(7, 'Canal Reserva 3', '40', FALSE),
+(8, 'Canal Reserva 4', '39', FALSE)
 ON CONFLICT (canal) DO NOTHING;
 
+UPDATE reles_canales
+SET pin_gpio = REGEXP_REPLACE(pin_gpio, '[^0-9]', '', 'g')
+WHERE pin_gpio ~ '[^0-9]';
+
 INSERT INTO sistema_preferencias (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+-- Limpieza de tablas obsoletas de visión por imágenes
+DROP TABLE IF EXISTS cultivo_chat_mensajes;
+DROP TABLE IF EXISTS cultivo_imagenes;
+DROP TABLE IF EXISTS cultivo_vision_config;
+
+-- 10. Estados en Vivo de Sensores (actualizados cada 3 s por el ESP32 o marcados desconectados por el Watchdog)
+CREATE TABLE IF NOT EXISTS sensor_estados (
+    sensor VARCHAR(32) PRIMARY KEY,
+    dispositivo_id VARCHAR(64) NOT NULL REFERENCES dispositivos(id),
+    estado VARCHAR(32) NOT NULL DEFAULT 'desconectado',
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO sensor_estados (sensor, dispositivo_id, estado) VALUES
+('ph', 'ESP32_HIDRO_01', 'desconectado'),
+('tds', 'ESP32_HIDRO_01', 'desconectado'),
+('pt100', 'ESP32_HIDRO_01', 'desconectado'),
+('dht22', 'ESP32_HIDRO_01', 'desconectado'),
+('nivel', 'ESP32_HIDRO_01', 'desconectado')
+ON CONFLICT (sensor) DO NOTHING;

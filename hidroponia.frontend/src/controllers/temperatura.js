@@ -29,12 +29,16 @@ export default function initController() {
         (function () {
             const MODULO = "temp_agua";
             const CONEXIONES_VALIDAS = ["3_hilos", "2_hilos", "4_hilos"];
-            const PINES_CS_VALIDOS = ["GPIO5", "GPIO10", "GPIO15"];
+            const GPIOS_RESERVADOS_S3 = new Set([
+                0, 3, 19, 20, 22, 23, 24, 25,
+                26, 27, 28, 29, 30, 31, 32,
+                33, 34, 35, 36, 37, 45, 46
+            ]);
             const FILTROS_RED_VALIDOS = ["60Hz", "50Hz"];
 
             const DEFAULTS_TECNICOS_TEMP = {
                 tipoConexion: "3_hilos",
-                pinCs: "GPIO10",
+                pinCs: "10",
                 rrefOhmios: 430.0,
                 filtroRed: "60Hz"
             };
@@ -116,7 +120,10 @@ export default function initController() {
                 if (typeof p.compensarOtros === "boolean") estadoModuloTemp.compensarOtrosSensores = p.compensarOtros;
                 if (Number.isFinite(Number(p.offsetCelsius))) estadoModuloTemp.offsetCelsius = Number(p.offsetCelsius);
                 if (CONEXIONES_VALIDAS.includes(p.tipoConexion)) estadoTecnicoTemp.tipoConexion = p.tipoConexion;
-                if (PINES_CS_VALIDOS.includes(p.pinCs)) estadoTecnicoTemp.pinCs = p.pinCs;
+                if (p.pinCs != null) {
+                    const num = (String(p.pinCs).match(/(\d+)/) || [])[1];
+                    if (num) estadoTecnicoTemp.pinCs = num;
+                }
                 if (Number.isFinite(Number(p.rrefOhmios))) estadoTecnicoTemp.rrefOhmios = Number(p.rrefOhmios);
                 if (FILTROS_RED_VALIDOS.includes(p.filtroRed)) estadoTecnicoTemp.filtroRed = p.filtroRed;
 
@@ -278,7 +285,8 @@ export default function initController() {
                     limpiarError(errorTecnico);
 
                     const tipoConexion = selectConexion.value;
-                    const pinCs = selectPinCs ? selectPinCs.value : "GPIO10";
+                    const rawCs = String(selectPinCs ? selectPinCs.value : "10").trim();
+                    const numCs = Number.parseInt(rawCs, 10);
                     const rrefOhmios = Number.parseFloat(inputRref.value);
                     const filtroRed = selectFiltro.value;
 
@@ -286,10 +294,11 @@ export default function initController() {
                         mostrarError(errorTecnico, "Selecciona una configuración de hilos válida.");
                         return;
                     }
-                    if (!PINES_CS_VALIDOS.includes(pinCs)) {
-                        mostrarError(errorTecnico, "Selecciona un pin SPI CS válido.");
+                    if (!Number.isFinite(numCs) || numCs < 1 || numCs > 48 || GPIOS_RESERVADOS_S3.has(numCs)) {
+                        mostrarError(errorTecnico, "Indica un pin SPI CS válido del ESP32-S3 (1–48, no reservado).");
                         return;
                     }
+                    const pinCs = String(numCs);
                     if (!Number.isFinite(rrefOhmios) || rrefOhmios < 100 || rrefOhmios > 1000) {
                         mostrarError(errorTecnico, "La Resistencia Rref debe estar entre 100.0 y 1000.0 Ω.");
                         return;

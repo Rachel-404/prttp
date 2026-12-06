@@ -5,6 +5,7 @@ import { apiGet, apiPatch } from "../services/apiClient";
 
 export default function Navbar() {
   const {
+    sesion,
     esAdministrador,
     esClaro,
     alternarTema,
@@ -307,7 +308,9 @@ export default function Navbar() {
                   <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                   <circle cx="12" cy="7" r="4"></circle>
                 </svg>
-                <span className="texto-perfil-header">Administrador Único</span>
+                <span className="texto-perfil-header">
+                  {sesion?.nombreVisible || "Administrador Único"}
+                </span>
                 <svg
                   className="icono-chevron-svg"
                   viewBox="0 0 24 24"

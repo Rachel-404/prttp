@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Layout from "../components/Layout";
 import usePageStyles from "../components/usePageStyles";
 import initCtrl1 from "../controllers/nodo_maestro.js";
@@ -7,6 +7,8 @@ const PAGE_CSS = ["/css/reportes.css"];
 
 export default function NodoMaestro() {
   usePageStyles(PAGE_CSS);
+  const [verWifiPass, setVerWifiPass] = useState(false);
+  const [verDeviceKey, setVerDeviceKey] = useState(false);
 
   useEffect(() => {
     const c1 = initCtrl1();
@@ -87,14 +89,27 @@ export default function NodoMaestro() {
 
                                 <div className="grupo-campo">
                                     <label htmlFor="nodo-wifi-pass" className="etiqueta-campo">Contraseña Wi-Fi</label>
-                                    <input
-                                        type="password"
-                                        id="nodo-wifi-pass"
-                                        name="wifiPassword"
-                                        className="campo-control"
-                                        defaultValue=""
-                                        placeholder="Dejar vacío para mantener actual"
-                                    />
+                                    <div className="campo-password-wrapper">
+                                        <input
+                                            type={verWifiPass ? "text" : "password"}
+                                            id="nodo-wifi-pass"
+                                            name="wifiPassword"
+                                            className="campo-control campo-password"
+                                            defaultValue=""
+                                            placeholder="Dejar vacío para mantener actual"
+                                        />
+                                        <button
+                                            type="button"
+                                            className="btn-ver-password"
+                                            aria-label={verWifiPass ? "Ocultar contraseña Wi-Fi" : "Mostrar contraseña Wi-Fi"}
+                                            aria-pressed={verWifiPass}
+                                            onClick={() => setVerWifiPass((v) => !v)}
+                                        >
+                                            <span className="material-symbols-outlined" aria-hidden="true">
+                                                {verWifiPass ? "visibility_off" : "visibility"}
+                                            </span>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
 
@@ -109,19 +124,19 @@ export default function NodoMaestro() {
                             <div id="grupo-ip-estatica" className="fila-dos-cols">
                                 <div className="grupo-campo">
                                     <label htmlFor="nodo-ip-local" className="etiqueta-campo">IP Local</label>
-                                    <input type="text" id="nodo-ip-local" name="ipLocal" className="campo-control" defaultValue="--" readOnly />
+                                    <input type="text" id="nodo-ip-local" name="ipLocal" className="campo-control campo-solo-lectura" defaultValue="--" readOnly disabled />
                                 </div>
                                 <div className="grupo-campo">
                                     <label htmlFor="nodo-mascara" className="etiqueta-campo">Máscara de Subred</label>
-                                    <input type="text" id="nodo-mascara" name="mascara" className="campo-control" defaultValue="255.255.255.0" readOnly />
+                                    <input type="text" id="nodo-mascara" name="mascara" className="campo-control campo-solo-lectura" defaultValue="255.255.255.0" readOnly disabled />
                                 </div>
                                 <div className="grupo-campo">
                                     <label htmlFor="nodo-gateway" className="etiqueta-campo">Gateway</label>
-                                    <input type="text" id="nodo-gateway" name="gateway" className="campo-control" defaultValue="--" readOnly />
+                                    <input type="text" id="nodo-gateway" name="gateway" className="campo-control campo-solo-lectura" defaultValue="--" readOnly disabled />
                                 </div>
                                 <div className="grupo-campo">
                                     <label htmlFor="nodo-dns" className="etiqueta-campo">DNS</label>
-                                    <input type="text" id="nodo-dns" name="dns" className="campo-control" defaultValue="8.8.8.8" readOnly />
+                                    <input type="text" id="nodo-dns" name="dns" className="campo-control campo-solo-lectura" defaultValue="8.8.8.8" readOnly disabled />
                                 </div>
                             </div>
                         </fieldset>
@@ -131,18 +146,38 @@ export default function NodoMaestro() {
 
                             <div className="grupo-campo">
                                 <label htmlFor="nodo-server-url" className="etiqueta-campo">URL del Servidor Backend</label>
-                                <input type="text" id="nodo-server-url" name="serverUrl" className="campo-control" defaultValue="--" readOnly />
+                                <input type="text" id="nodo-server-url" name="serverUrl" className="campo-control campo-solo-lectura" defaultValue="--" readOnly disabled />
                             </div>
 
                             <div className="fila-dos-cols">
                                 <div className="grupo-campo">
                                     <label htmlFor="nodo-usuario" className="etiqueta-campo">Dispositivo ID</label>
-                                    <input type="text" id="nodo-usuario" name="usuario" className="campo-control" defaultValue="ESP32_HIDRO_01" readOnly />
+                                    <input type="text" id="nodo-usuario" name="usuario" className="campo-control campo-solo-lectura" defaultValue="ESP32_HIDRO_01" readOnly disabled />
                                 </div>
 
                                 <div className="grupo-campo">
                                     <label htmlFor="nodo-pass-transporte" className="etiqueta-campo">Device Key</label>
-                                    <input type="password" id="nodo-pass-transporte" name="passTransporte" className="campo-control" defaultValue="********" />
+                                    <div className="campo-password-wrapper">
+                                        <input
+                                            type={verDeviceKey ? "text" : "password"}
+                                            id="nodo-pass-transporte"
+                                            name="passTransporte"
+                                            className="campo-control campo-password"
+                                            defaultValue=""
+                                            placeholder="Dejar vacío para mantener actual"
+                                        />
+                                        <button
+                                            type="button"
+                                            className="btn-ver-password"
+                                            aria-label={verDeviceKey ? "Ocultar Device Key" : "Mostrar Device Key"}
+                                            aria-pressed={verDeviceKey}
+                                            onClick={() => setVerDeviceKey((v) => !v)}
+                                        >
+                                            <span className="material-symbols-outlined" aria-hidden="true">
+                                                {verDeviceKey ? "visibility_off" : "visibility"}
+                                            </span>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </fieldset>
@@ -163,8 +198,8 @@ export default function NodoMaestro() {
 
                     <form id="form-buffer-nodo" className="cuerpo-card" noValidate>
                         <div className="grupo-campo">
-                            <label htmlFor="nodo-muestreo" className="etiqueta-campo">Frecuencia de Muestreo y Envío HTTP en segundos</label>
-                            <input type="number" id="nodo-muestreo" name="muestreoSeg" className="campo-control" min="15" max="3600" defaultValue="300" required />
+                            <label htmlFor="nodo-muestreo" className="etiqueta-campo">Frecuencia de Recolección de Telemetría en minutos</label>
+                            <input type="number" id="nodo-muestreo" name="muestreoMin" className="campo-control" min="3" max="15" step="1" defaultValue="5" required />
                         </div>
 
                         <div className="paso-calibracion">

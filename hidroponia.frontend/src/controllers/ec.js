@@ -29,14 +29,11 @@ export default function initController() {
         (function () {
             const MODULO = "ec";
             const SONDAS_TEMP_VALIDAS = ["pt100", "fijo25"];
-            const GPIOS_ADC_VALIDOS = [
-                "GPIO1_ADC1", "GPIO2_ADC1", "GPIO3_ADC1", "GPIO4_ADC1",
-                "GPIO5_ADC1", "GPIO6_ADC1", "GPIO7_ADC1"
-            ];
+            const GPIOS_ADC_VALIDOS = ["1", "2", "4", "5", "6", "7", "8", "9", "10"];
             const ATENUACIONES_VALIDAS = ["11db", "6db", "2.5db", "0db"];
 
             const DEFAULTS_TECNICOS_EC = {
-                gpioAdc: "GPIO5_ADC1",
+                gpioAdc: "5",
                 atenuacionAdc: "11db",
                 factorCalibracionK: 1.0,
                 kValue: 0.5,
@@ -159,7 +156,10 @@ export default function initController() {
                 if (typeof p.compensacionTermica === "boolean") estadoModuloEc.compensacionTermica = p.compensacionTermica;
                 if (SONDAS_TEMP_VALIDAS.includes(p.sondaTempAsociada)) estadoModuloEc.sondaTempAsociada = p.sondaTempAsociada;
                 if (Number.isFinite(Number(p.tempManualAtc))) estadoModuloEc.tempManualAtc = Number(p.tempManualAtc);
-                if (GPIOS_ADC_VALIDOS.includes(p.gpioAdc)) estadoTecnicoEc.gpioAdc = p.gpioAdc;
+                if (p.gpioAdc != null) {
+                    const num = (String(p.gpioAdc).match(/(\d+)/) || [])[1];
+                    if (num && GPIOS_ADC_VALIDOS.includes(num)) estadoTecnicoEc.gpioAdc = num;
+                }
                 if (ATENUACIONES_VALIDAS.includes(p.atenuacionAdc)) estadoTecnicoEc.atenuacionAdc = p.atenuacionAdc;
                 if (Number.isFinite(Number(p.factorCalibracionK))) estadoTecnicoEc.factorCalibracionK = Number(p.factorCalibracionK);
                 if (Number.isFinite(Number(p.coeficienteTermico))) estadoTecnicoEc.coeficienteTermico = Number(p.coeficienteTermico);
@@ -408,14 +408,14 @@ export default function initController() {
                     e.preventDefault();
                     limpiarError(errorTecnico);
 
-                    const gpioAdc = selectGpioAdc.value;
+                    const gpioAdc = String(selectGpioAdc.value || "").trim();
                     const atenuacionAdc = selectAtenuacion.value;
                     const factorCalibracionK = Number.parseFloat(inputFactorK.value);
                     const kValue = Number.parseFloat(inputKValue.value);
                     const coeficienteTermico = Number.parseFloat(inputAlpha.value);
 
                     if (!GPIOS_ADC_VALIDOS.includes(gpioAdc)) {
-                        mostrarError(errorTecnico, "Selecciona un canal GPIO / ADC1 válido.");
+                        mostrarError(errorTecnico, "Indica un pin ADC1 válido del ESP32-S3 (1–10, excepto GPIO 3).");
                         return;
                     }
                     if (!ATENUACIONES_VALIDAS.includes(atenuacionAdc)) {

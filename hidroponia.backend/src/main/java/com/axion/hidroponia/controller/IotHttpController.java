@@ -110,6 +110,45 @@ public class IotHttpController {
         return resp;
     }
 
+    @PostMapping("/estado")
+    public Map<String, Object> recibirEstadoYConsultarComandos(
+            @RequestHeader(value = "X-Device-Key", required = false) String deviceKey,
+            @RequestBody Map<String, Object> body) {
+        validarDeviceKey(deviceKey);
+
+        Object rawId = body != null ? body.get("dispositivoId") : null;
+        if (rawId == null && body != null) {
+            rawId = body.get("dispositivo_id");
+        }
+        String dispositivoId = (rawId != null && !String.valueOf(rawId).isBlank() && !"null".equalsIgnoreCase(String.valueOf(rawId).trim()))
+                ? String.valueOf(rawId).trim()
+                : "ESP32_HIDRO_01";
+
+        Integer rssi = (body != null && body.get("rssi") instanceof Number n) ? n.intValue() : null;
+
+        Map<String, Object> estados = new LinkedHashMap<>();
+        if (body != null && body.get("estado") instanceof Map<?, ?> rawMap) {
+            rawMap.forEach((k, v) -> {
+                if (k != null && v != null) {
+                    estados.put(String.valueOf(k), v);
+                }
+            });
+        }
+
+        telemetryService.actualizarEstadosSensores(dispositivoId, estados, rssi);
+
+        List<ComandoPendiente> comandos = commandService.obtenerYEntregarPendientes(dispositivoId);
+        List<ReleCanal> reles = releRepo.findAllByOrderByCanalAsc();
+
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("ok", true);
+        resp.put("ts", OffsetDateTime.now().toString());
+        resp.put("dispositivoId", dispositivoId);
+        resp.put("reles", reles);
+        resp.put("comandosPendientes", comandos);
+        return resp;
+    }
+
     @PostMapping("/comandos/{id}/ack")
     public Map<String, Object> confirmarComando(
             @RequestHeader(value = "X-Device-Key", required = false) String deviceKey,

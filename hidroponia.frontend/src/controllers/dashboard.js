@@ -439,16 +439,18 @@ export default function initController() {
                     });
                 }
 
-                if (ultimaLectura) {
-                    const estHw = ultimaLectura.estadoSensores || {};
-                    estadoDashboard.ec.estadoHw = String(estHw.tds || "ok").toLowerCase();
-                    estadoDashboard.ph.estadoHw = String(estHw.ph || "ok").toLowerCase();
-                    estadoDashboard.nivel.estadoHw = String(estHw.nivel || "ok").toLowerCase();
-                    estadoDashboard.tempAgua.estadoHw = String(estHw.pt100 || "ok").toLowerCase();
-                    estadoDashboard.dht22.estadoHw = String(estHw.dht22 || "ok").toLowerCase();
+                const estHw = (res && res.estadosSensores) || null;
+                if (estHw) {
+                    estadoDashboard.ec.estadoHw = String(estHw.tds || "desconectado").toLowerCase();
+                    estadoDashboard.ph.estadoHw = String(estHw.ph || "desconectado").toLowerCase();
+                    estadoDashboard.nivel.estadoHw = String(estHw.nivel || "desconectado").toLowerCase();
+                    estadoDashboard.tempAgua.estadoHw = String(estHw.pt100 || "desconectado").toLowerCase();
+                    estadoDashboard.dht22.estadoHw = String(estHw.dht22 || "desconectado").toLowerCase();
+                }
 
-                    if (ultimaLectura.ecUsCm != null) estadoDashboard.ec.valor = Number(ultimaLectura.ecUsCm);
-                    if (ultimaLectura.ph != null) estadoDashboard.ph.valor = Number(ultimaLectura.ph);
+                if (ultimaLectura) {
+                    estadoDashboard.ec.valor = ultimaLectura.ecUsCm != null ? Number(ultimaLectura.ecUsCm) : null;
+                    estadoDashboard.ph.valor = ultimaLectura.ph != null ? Number(ultimaLectura.ph) : null;
                     if (ultimaLectura.nivelPct != null) {
                         estadoDashboard.nivel.valorPctCrudo = Number(ultimaLectura.nivelPct);
                         estadoDashboard.nivel.valor = convertirPctAUnidadNivel(
@@ -457,6 +459,9 @@ export default function initController() {
                             estadoDashboard.nivel.capacidadLitros,
                             ultimaLectura.nivelCm
                         );
+                    } else {
+                        estadoDashboard.nivel.valorPctCrudo = null;
+                        estadoDashboard.nivel.valor = null;
                     }
                     if (estadoDashboard.nivel.estadoHw === "ok" && ultimaLectura.nivelPct != null) {
                         estadoDashboard.nivel.litros = ultimaLectura.volumenL != null
@@ -465,11 +470,9 @@ export default function initController() {
                     } else {
                         estadoDashboard.nivel.litros = null;
                     }
-                    if (ultimaLectura.tempAguaC != null) {
-                        estadoDashboard.tempAgua.valor = Number(ultimaLectura.tempAguaC);
-                    }
-                    if (ultimaLectura.tempAmbC != null) estadoDashboard.dht22.temperatura = Number(ultimaLectura.tempAmbC);
-                    if (ultimaLectura.humAmbPct != null) estadoDashboard.dht22.humedad = Number(ultimaLectura.humAmbPct);
+                    estadoDashboard.tempAgua.valor = ultimaLectura.tempAguaC != null ? Number(ultimaLectura.tempAguaC) : null;
+                    estadoDashboard.dht22.temperatura = ultimaLectura.tempAmbC != null ? Number(ultimaLectura.tempAmbC) : null;
+                    estadoDashboard.dht22.humedad = ultimaLectura.humAmbPct != null ? Number(ultimaLectura.humAmbPct) : null;
                     if (ultimaLectura.ts) estadoDashboard.esp32.ultimoTs = ultimaLectura.ts;
                 }
 

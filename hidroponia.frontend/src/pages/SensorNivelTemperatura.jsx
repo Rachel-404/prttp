@@ -143,15 +143,20 @@ export default function SensorNivelTemperatura() {
 
                       <div className="grupo-campo">
                         <label htmlFor="tec-na-adc-420" className="etiqueta-campo">Pin ADC1 ESP32-S3</label>
-                        <select id="tec-na-adc-420" name="pinAdc420" className="campo-control" defaultValue="GPIO7">
-                          <option value="GPIO1">GPIO 1</option>
-                          <option value="GPIO2">GPIO 2</option>
-                          <option value="GPIO3">GPIO 3</option>
-                          <option value="GPIO4">GPIO 4</option>
-                          <option value="GPIO5">GPIO 5</option>
-                          <option value="GPIO6">GPIO 6</option>
-                          <option value="GPIO7">GPIO 7</option>
-                        </select>
+                        <div className="campo-gpio-prefijo">
+                          <span className="prefijo-gpio" aria-hidden="true">GPIO</span>
+                          <input
+                            type="number"
+                            id="tec-na-adc-420"
+                            name="pinAdc420"
+                            className="campo-control input-gpio-num"
+                            min="1"
+                            max="10"
+                            step="1"
+                            defaultValue="7"
+                            required
+                          />
+                        </div>
                       </div>
                     </div>
                   </fieldset>
@@ -264,11 +269,20 @@ export default function SensorNivelTemperatura() {
 
                       <div className="grupo-campo">
                         <label htmlFor="tec-temp-pin-cs" className="etiqueta-campo">Pin SPI CS</label>
-                        <select id="tec-temp-pin-cs" name="pinCs" className="campo-control" defaultValue="GPIO10">
-                          <option value="GPIO5">GPIO 5</option>
-                          <option value="GPIO10">GPIO 10</option>
-                          <option value="GPIO15">GPIO 15</option>
-                        </select>
+                        <div className="campo-gpio-prefijo">
+                          <span className="prefijo-gpio" aria-hidden="true">GPIO</span>
+                          <input
+                            type="number"
+                            id="tec-temp-pin-cs"
+                            name="pinCs"
+                            className="campo-control input-gpio-num"
+                            min="1"
+                            max="48"
+                            step="1"
+                            defaultValue="10"
+                            required
+                          />
+                        </div>
                       </div>
 
                       <div className="grupo-campo">

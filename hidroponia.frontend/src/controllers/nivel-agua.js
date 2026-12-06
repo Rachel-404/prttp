@@ -31,12 +31,12 @@ export default function initController() {
             const ALTURA_TANQUE_CM = 100;
             const UNIDADES_VALIDAS = ["pct", "cm", "L", "kPa", "MPa", "mH2O", "m"];
             const RANGOS_VALIDOS = ["C203G", "C403G", "C104G"];
-            const PINES_ADC_VALIDOS = ["GPIO1", "GPIO2", "GPIO3", "GPIO4", "GPIO5", "GPIO6", "GPIO7"];
+            const PINES_ADC_VALIDOS = ["1", "2", "4", "5", "6", "7", "8", "9", "10"];
 
             const DEFAULTS_TECNICOS_NA = {
                 rangoNominal: "C203G",
                 resistenciaShunt: 150,
-                pinAdc420: "GPIO7"
+                pinAdc420: "7"
             };
 
             const estadoModuloNa = {
@@ -124,8 +124,11 @@ export default function initController() {
                 if (Number.isFinite(Number(p.resistenciaShunt))) {
                     estadoTecnicoNa.resistenciaShunt = Number(p.resistenciaShunt);
                 }
-                if (PINES_ADC_VALIDOS.includes(p.pinAdc420)) {
-                    estadoTecnicoNa.pinAdc420 = p.pinAdc420;
+                if (p.pinAdc420 != null) {
+                    const num = (String(p.pinAdc420).match(/(\d+)/) || [])[1];
+                    if (num && PINES_ADC_VALIDOS.includes(num)) {
+                        estadoTecnicoNa.pinAdc420 = num;
+                    }
                 }
                 sincronizarFormulario();
             }
@@ -280,7 +283,7 @@ export default function initController() {
 
                     const rangoNominal = selectUrl.value;
                     const resistenciaShunt = Number.parseFloat(inputShunt.value);
-                    const pinAdc420 = selectAdc420.value;
+                    const pinAdc420 = String(selectAdc420.value || "").trim();
 
                     if (!RANGOS_VALIDOS.includes(rangoNominal)) {
                         mostrarError(errorTecnico, "Selecciona un rango nominal de cápsula válido.");
@@ -291,7 +294,7 @@ export default function initController() {
                         return;
                     }
                     if (!PINES_ADC_VALIDOS.includes(pinAdc420)) {
-                        mostrarError(errorTecnico, "Selecciona un pin ADC1 válido.");
+                        mostrarError(errorTecnico, "Indica un pin ADC1 válido del ESP32-S3 (1–10, excepto GPIO 3).");
                         return;
                     }
 

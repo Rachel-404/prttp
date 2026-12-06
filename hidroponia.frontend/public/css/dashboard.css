@@ -1,11 +1,11 @@
 /* ==========================================================================
-   GRID PRINCIPAL 3x2 DEL DASHBOARD EN TIEMPO REAL
+   CINTA KPI COMPACTA 6x1 DEL DASHBOARD EN TIEMPO REAL
    ========================================================================== */
 .dashboard-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     grid-auto-rows: max-content;
-    gap: 24px;
+    gap: 10px;
     width: 100%;
     align-content: start;
 }
@@ -14,10 +14,24 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    min-height: 230px;
+    min-height: 122px;
 }
 
-.dashboard-grid .titulo-card h3,
+.dashboard-grid .titulo-card {
+    padding: 8px 11px;
+    gap: 6px;
+}
+
+.dashboard-grid .titulo-card h3 {
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .card-equipos .titulo-card h3,
 .card-tendencias .titulo-card h3 {
     font-size: calc(var(--font-size-subtitle) - 2px);
@@ -32,10 +46,10 @@
 .badge-conexion {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 5px 12px;
+    gap: 5px;
+    padding: 3px 8px;
     border-radius: var(--radio-pill);
-    font-size: calc(var(--font-size-base) - 2px);
+    font-size: 10.5px;
     font-weight: 700;
     line-height: 1;
     white-space: nowrap;
@@ -68,16 +82,16 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 8px;
-    padding: 22px 20px 18px 20px;
+    gap: 3px;
+    padding: 7px 11px 6px 11px;
     flex: 1;
 }
 
 .valor-principal {
-    font-size: calc(var(--font-size-title) * 1.55);
+    font-size: 21px;
     font-weight: 800;
     line-height: 1.1;
-    letter-spacing: -0.5px;
+    letter-spacing: -0.3px;
 }
 
 /* Verde: dentro del rango normal */
@@ -108,14 +122,21 @@ body.tema-claro .valor-principal.valor-critico {
 }
 
 .rango-referencia {
-    font-size: var(--font-size-base);
+    font-size: 11px;
     font-weight: 500;
     color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* ==========================================================================
-   SUB-MÉTRICAS TÉCNICAS DE DIAGNÓSTICO
+   SUB-MÉTRICAS TÉCNICAS DE DIAGNÓSTICO (OCULTAS EN CINTA COMPACTA 6x1)
    ========================================================================== */
+.dashboard-grid .submetricas-tecnicas {
+    display: none;
+}
+
 .submetricas-tecnicas {
     margin-top: 6px;
     padding-top: 8px;
@@ -129,7 +150,7 @@ body.tema-claro .valor-principal.valor-critico {
 }
 
 .submetricas-sistema {
-    margin: 0 20px 16px 20px;
+    margin: 0 11px 8px 11px;
 }
 
 /* ==========================================================================
@@ -138,7 +159,7 @@ body.tema-claro .valor-principal.valor-critico {
 .pie-sensor {
     display: flex;
     align-items: center;
-    padding: 10px 20px;
+    padding: 5px 11px;
     border-top: 1px solid rgba(148, 163, 184, 0.14);
 }
 
@@ -147,20 +168,23 @@ body.tema-claro .pie-sensor {
 }
 
 .dato-inferior {
-    font-size: calc(var(--font-size-base) - 1px);
+    font-size: 10.5px;
     font-weight: 500;
     color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* ==========================================================================
-   TARJETA 6: ESTADO DEL MICROCONTROLADOR ESP32-S3
+   TARJETA 6: ESTADO DEL MICROCONTROLADOR ESP32-S3 (COMPACTA)
    ========================================================================== */
 .lista-estado-sistema {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 14px;
-    padding: 20px;
+    gap: 5px;
+    padding: 7px 11px;
     flex: 1;
 }
 
@@ -168,10 +192,10 @@ body.tema-claro .pie-sensor {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
-    padding-bottom: 10px;
+    gap: 6px;
+    padding-bottom: 4px;
     border-bottom: 1px solid var(--border-color);
-    font-size: var(--font-size-base);
+    font-size: 11px;
 }
 
 .item-estado-sistema:last-child {
@@ -193,21 +217,21 @@ body.tema-claro .pie-sensor {
 /* ==========================================================================
    DISEÑO ADAPTATIVO (RESPONSIVE)
    ========================================================================== */
-@media (max-width: 1150px) {
+@media (max-width: 1180px) {
 
     .dashboard-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 
 @media (max-width: 720px) {
 
     .dashboard-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .valor-principal {
-        font-size: calc(var(--font-size-title) * 1.3);
+        font-size: 19px;
     }
 
     .item-estado-sistema {
@@ -237,7 +261,7 @@ body.tema-claro .pie-sensor {
 }
 
 .card-tendencias {
-    margin-top: 24px;
+    margin-top: 14px;
     width: 100%;
     display: flex;
     flex-direction: column;
@@ -422,7 +446,7 @@ body.tema-claro .input-filtro-minimal {
    SECCIÓN: ESTADO DE EQUIPOS Y ACTUADORES (MÓDULO DE 6 RELÉS)
    ========================================================================== */
 .card-equipos {
-    margin-top: 24px;
+    margin-top: 16px;
     width: 100%;
     min-height: unset;
     display: flex;
@@ -452,7 +476,7 @@ body.tema-claro .enlace-gestionar-equipos {
 
 .grid-equipos-dashboard {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
     padding: 14px 18px 18px 18px;
     width: 100%;
@@ -530,5 +554,224 @@ body.tema-claro .estado-equipo.apagado {
 
     .grid-equipos-dashboard {
         grid-template-columns: 1fr;
+    }
+}
+
+/* ==========================================================================
+   MINI SPARKLINES EN TARJETAS DE SENSORES
+   ========================================================================== */
+.sparkline-wrap {
+    margin-top: 4px;
+    width: 100%;
+    height: 26px;
+    position: relative;
+}
+
+.sparkline-canvas {
+    width: 100% !important;
+    height: 26px !important;
+    display: block;
+}
+
+/* ==========================================================================
+   PESTAÑAS EJECUTIVAS DEL DASHBOARD (CERO SCROLL TEDIOSO)
+   ========================================================================== */
+.dash-tabs-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 14px;
+    padding: 4px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-card);
+}
+
+.dash-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.dash-tab-btn:hover {
+    color: var(--text-main);
+    background-color: var(--hover-bg);
+}
+
+.dash-tab-btn.activo {
+    background-color: rgba(22, 163, 74, 0.16);
+    border-color: rgba(34, 197, 94, 0.38);
+    color: #4ade80;
+}
+
+body.tema-claro .dash-tab-btn.activo {
+    background-color: #dcfce7;
+    border-color: rgba(22, 163, 74, 0.35);
+    color: #15803d;
+}
+
+.dash-tab-icon {
+    font-size: 17px;
+    line-height: 1;
+}
+
+.dash-tab-panel[hidden] {
+    display: none !important;
+}
+
+/* ==========================================================================
+   GRID DE ANALÍTICA CORPORATIVA (2 ARRIBA + 3 ABAJO)
+   ========================================================================== */
+.analytics-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 14px;
+    width: 100%;
+    margin-top: 12px;
+    padding-bottom: 12px;
+}
+
+.card-analitica {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    grid-column: span 3;
+}
+
+.card-analitica-mitad {
+    grid-column: span 3;
+}
+
+.card-analitica-tercio {
+    grid-column: span 2;
+}
+
+.card-analitica-ancha {
+    grid-column: 1 / -1;
+}
+
+.encabezado-analitica {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 11px 16px;
+}
+
+.encabezado-analitica h3 {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--text-main);
+    margin: 0;
+}
+
+.subtitulo-analitica {
+    margin: 2px 0 0 0;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.pill-analitica {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: var(--radio-pill);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-main);
+    color: var(--text-muted);
+}
+
+.pill-analitica.pill-ok {
+    border-color: rgba(34, 197, 94, 0.35);
+    background-color: rgba(34, 197, 94, 0.14);
+    color: #4ade80;
+}
+
+.pill-analitica.pill-warn {
+    border-color: rgba(245, 158, 11, 0.38);
+    background-color: rgba(245, 158, 11, 0.14);
+    color: #fbbf24;
+}
+
+.pill-analitica.pill-crit {
+    border-color: rgba(239, 68, 68, 0.4);
+    background-color: rgba(239, 68, 68, 0.14);
+    color: #f87171;
+}
+
+body.tema-claro .pill-analitica.pill-ok {
+    color: #15803d;
+    background-color: #dcfce7;
+}
+
+body.tema-claro .pill-analitica.pill-warn {
+    color: #b45309;
+    background-color: #fef3c7;
+}
+
+body.tema-claro .pill-analitica.pill-crit {
+    color: #b91c1c;
+    background-color: #fee2e2;
+}
+
+.cuerpo-analitica {
+    padding: 10px 16px 14px 16px;
+    flex: 1;
+}
+
+.canvas-analitica-wrap {
+    position: relative;
+    width: 100%;
+    height: 215px;
+}
+
+.canvas-analitica-wrap.compacto {
+    height: 195px;
+}
+
+.canvas-analitica-wrap.alto {
+    height: 245px;
+}
+
+@media (max-width: 1100px) {
+    .card-analitica-tercio {
+        grid-column: span 3;
+    }
+}
+
+@media (max-width: 760px) {
+    .analytics-grid {
+        grid-template-columns: 1fr;
+    }
+    .card-analitica,
+    .card-analitica-mitad,
+    .card-analitica-tercio {
+        grid-column: 1 / -1;
+    }
+    .dash-tabs-bar {
+        display: flex;
+        width: 100%;
+    }
+    .dash-tab-btn {
+        flex: 1;
+        justify-content: center;
+        font-size: 12px;
+        padding: 7px 8px;
     }
 }

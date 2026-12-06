@@ -17,6 +17,8 @@ public interface TelemetriaLecturaRepository extends JpaRepository<TelemetriaLec
 
     Optional<TelemetriaLectura> findTopByDispositivoIdOrderByTsDesc(String dispositivoId);
 
+    Optional<TelemetriaLectura> findTopByDispositivoIdOrderByIdDesc(String dispositivoId);
+
     List<TelemetriaLectura> findByTsBetweenOrderByTsAsc(OffsetDateTime inicio, OffsetDateTime fin);
 
     Page<TelemetriaLectura> findByTsBetweenOrderByTsDesc(OffsetDateTime inicio, OffsetDateTime fin, Pageable pageable);

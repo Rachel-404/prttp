@@ -76,7 +76,13 @@ public class NodoMaestroController {
             @RequestBody Map<String, Object> body) {
         Dispositivo disp = obtener(dispositivoId);
         Map<String, Object> merged = new HashMap<>(disp.getConfigRed() != null ? disp.getConfigRed() : Map.of());
+        Object serverUrlActual = merged.get("serverUrl");
         merged.putAll(body);
+        if (serverUrlActual != null) {
+            merged.put("serverUrl", serverUrlActual);
+        } else {
+            merged.remove("serverUrl");
+        }
 
         String wifiPass = extraerSecreto(merged.remove("password"));
         if (wifiPass == null) {
@@ -149,7 +155,7 @@ public class NodoMaestroController {
                         : (disp.getConfigBuffer() != null ? disp.getConfigBuffer().getOrDefault("muestreoSeg", 300) : 300));
 
         Integer intervaloSeg = parsearEnteroPositivo(rawIntervalo);
-        int acotado = intervaloSeg != null ? Math.min(3600, Math.max(15, intervaloSeg)) : 300;
+        int acotado = intervaloSeg != null ? Math.min(900, Math.max(180, intervaloSeg)) : 300;
         merged.put("muestreoSeg", acotado);
         merged.put("envioSeg", acotado);
 
@@ -157,7 +163,7 @@ public class NodoMaestroController {
         disp.setActualizadoEn(OffsetDateTime.now());
         Dispositivo guardado = dispositivoRepo.save(disp);
 
-        auditService.registrar("Nodo ESP32-S3", "Cadencia de Muestreo HTTP", "Anterior", acotado + " s");
+        auditService.registrar("Nodo ESP32-S3", "Cadencia de Muestreo HTTP", "Anterior", (acotado / 60) + " min");
         commandService.encolarComando(dispositivoId, "CONFIG_BUFFER", merged);
         return guardado;
     }

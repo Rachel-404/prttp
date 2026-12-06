@@ -95,6 +95,36 @@ public class SensorController {
         }
     }
 
+    private static final java.util.Set<Integer> GPIOS_RESERVADOS_ESP32_S3 = java.util.Set.of(
+            0, 3, 19, 20, 22, 23, 24, 25,
+            26, 27, 28, 29, 30, 31, 32,
+            33, 34, 35, 36, 37,
+            45, 46
+    );
+
+    private static final java.util.Set<Integer> GPIOS_ADC1_SEGUROS_S3 = java.util.Set.of(
+            1, 2, 4, 5, 6, 7, 8, 9, 10
+    );
+
+    private String normalizarPinNumero(Object raw, boolean soloAdc1, String etiqueta) {
+        String texto = String.valueOf(raw);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(texto);
+        if (!m.find()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica un número de pin GPIO válido para " + etiqueta);
+        }
+        int gpio = Integer.parseInt(m.group(1));
+        if (soloAdc1) {
+            if (!GPIOS_ADC1_SEGUROS_S3.contains(gpio)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "El pin GPIO " + gpio + " no es un canal ADC1 válido del ESP32-S3 (1–10, excepto GPIO 3)");
+            }
+        } else if (gpio < 1 || gpio > 48 || GPIOS_RESERVADOS_ESP32_S3.contains(gpio)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El pin GPIO " + gpio + " está reservado en el ESP32-S3 o fuera de rango");
+        }
+        return String.valueOf(gpio);
+    }
+
     @PutMapping("/{modulo}/tecnico")
     public SensorConfiguracion actualizarTecnico(
             @PathVariable String modulo,
@@ -102,6 +132,18 @@ public class SensorController {
         SensorConfiguracion cfg = obtenerSensor(modulo);
         Map<String, Object> merged = new HashMap<>(cfg.getParametrosTecnicos() != null ? cfg.getParametrosTecnicos() : Map.of());
         merged.putAll(parametros);
+        if ("dht22".equals(modulo)) {
+            merged.remove("resistenciaPullUp");
+            if (merged.get("pinGpio") != null) {
+                merged.put("pinGpio", normalizarPinNumero(merged.get("pinGpio"), false, "DHT22"));
+            }
+        } else if ("nivel_agua".equals(modulo) && merged.get("pinAdc420") != null) {
+            merged.put("pinAdc420", normalizarPinNumero(merged.get("pinAdc420"), true, "Nivel de Agua"));
+        } else if ("temp_agua".equals(modulo) && merged.get("pinCs") != null) {
+            merged.put("pinCs", normalizarPinNumero(merged.get("pinCs"), false, "PT100 CS"));
+        } else if (("ph".equals(modulo) || "ec".equals(modulo)) && merged.get("gpioAdc") != null) {
+            merged.put("gpioAdc", normalizarPinNumero(merged.get("gpioAdc"), true, modulo.toUpperCase()));
+        }
         cfg.setParametrosTecnicos(merged);
         cfg.setActualizadoEn(OffsetDateTime.now());
 

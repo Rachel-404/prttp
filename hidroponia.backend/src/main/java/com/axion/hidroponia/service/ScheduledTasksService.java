@@ -33,6 +33,7 @@ public class ScheduledTasksService {
     private final SistemaPreferenciasRepository prefsRepo;
     private final ReleCanalRepository releRepo;
     private final ReporteExportService exportService;
+    private final TelemetryService telemetryService;
 
     public ScheduledTasksService(
             DispositivoRepository dispositivoRepo,
@@ -40,24 +41,20 @@ public class ScheduledTasksService {
             TelemetriaLecturaRepository telemetriaRepo,
             SistemaPreferenciasRepository prefsRepo,
             ReleCanalRepository releRepo,
-            ReporteExportService exportService) {
+            ReporteExportService exportService,
+            TelemetryService telemetryService) {
         this.dispositivoRepo = dispositivoRepo;
         this.alertaRepo = alertaRepo;
         this.telemetriaRepo = telemetriaRepo;
         this.prefsRepo = prefsRepo;
         this.releRepo = releRepo;
         this.exportService = exportService;
+        this.telemetryService = telemetryService;
     }
 
     private long obtenerUmbralWatchdogSeg(Dispositivo disp) {
-        Map<String, Object> buf = disp.getConfigBuffer();
-        if (buf != null) {
-            Object raw = buf.get("envioSeg") != null ? buf.get("envioSeg") : buf.get("muestreoSeg");
-            if (raw instanceof Number n && n.longValue() >= 15) {
-                return Math.max(60L, n.longValue() * 3L);
-            }
-        }
-        return 60L;
+        // El ESP32 consulta comandos y reporta estados cada 3 segundos; 30 s sin respuesta indica desconexión real
+        return 30L;
     }
 
     /**
@@ -76,6 +73,7 @@ public class ScheduledTasksService {
                 disp.setConectado(false);
                 disp.setActualizadoEn(ahora);
                 dispositivoRepo.save(disp);
+                telemetryService.marcarSensoresDesconectados(disp.getId());
 
                 List<ReleCanal> reles = releRepo.findAllByOrderByCanalAsc();
                 boolean huboCambios = false;

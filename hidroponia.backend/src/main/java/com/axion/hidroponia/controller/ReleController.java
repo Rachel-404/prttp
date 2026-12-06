@@ -40,7 +40,15 @@ public class ReleController {
     public record NombreReleRequest(String nombre) {}
     public record ModoReleRequest(String modoOperacion) {}
     public record TecnicoRelesRequest(String logicaDisparo, Map<Integer, String> pines) {}
+    public record CondicionReglaRequest(
+            String variable,
+            String condicion,
+            Double umbral,
+            String conector) {}
     public record ReglaAutoRequest(
+            Boolean activa,
+            List<CondicionReglaRequest> encender,
+            List<CondicionReglaRequest> apagar,
             String variable,
             String encenderCuando,
             Double umbralEncendido,
@@ -50,11 +58,18 @@ public class ReleController {
     private static final Set<String> VARIABLES_REGLA = Set.of(
             "ninguna", "temp_aire", "humedad_aire", "temp_agua", "ph", "ec", "tds", "nivel_agua"
     );
+    private static final Set<String> VARIABLES_SENSOR = Set.of(
+            "temp_aire", "humedad_aire", "temp_agua", "ph", "ec", "tds", "nivel_agua"
+    );
     private static final Set<String> CONDICIONES_ENCENDIDO = Set.of(
-            "menor_min", "mayor_max", "fuera_rango", "dentro_rango", "menor_valor", "mayor_valor"
+            "menor_min", "menor_igual_min", "mayor_max", "mayor_igual_max",
+            "fuera_rango", "dentro_rango", "en_rango",
+            "menor_valor", "menor_igual_valor", "mayor_valor", "mayor_igual_valor"
     );
     private static final Set<String> CONDICIONES_APAGADO = Set.of(
-            "en_rango", "inverso_encendido", "mayor_igual_max", "menor_igual_min", "mayor_igual_valor", "menor_igual_valor"
+            "en_rango", "dentro_rango", "fuera_rango", "inverso_encendido",
+            "mayor_max", "mayor_igual_max", "menor_min", "menor_igual_min",
+            "mayor_valor", "mayor_igual_valor", "menor_valor", "menor_igual_valor"
     );
 
     @GetMapping
@@ -99,22 +114,95 @@ public class ReleController {
         return guardado;
     }
 
+    @PatchMapping("/{canal}/modo")
+    public ReleCanal cambiarModoCanal(@PathVariable Integer canal, @RequestBody ModoReleRequest req) {
+        ReleCanal rele = releRepo.findById(canal)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Canal de relé no encontrado"));
+        String previo = rele.getModoOperacion() != null ? rele.getModoOperacion() : "manual";
+        String modo = (req != null && "automatico".equalsIgnoreCase(req.modoOperacion())) ? "automatico" : "manual";
+
+        rele.setModoOperacion(modo);
+        rele.setEncendido(false);
+        rele.setActualizadoEn(OffsetDateTime.now());
+        ReleCanal guardado = releRepo.save(rele);
+
+        commandService.encolarComando("SET_RELE", Map.of("canal", canal, "encendido", false));
+        auditService.registrar("Control de Equipos", "Modo Relé " + canal + " · " + rele.getNombre(),
+                previo, modo + " (apagado por cambio de modo)");
+        return guardado;
+    }
+
     @PutMapping("/modo")
     public List<ReleCanal> cambiarModo(@RequestBody ModoReleRequest req) {
         String modo = "automatico".equalsIgnoreCase(req.modoOperacion()) ? "automatico" : "manual";
         List<ReleCanal> todos = releRepo.findAllByOrderByCanalAsc();
         todos.forEach(r -> {
             r.setModoOperacion(modo);
+            r.setEncendido(false);
             r.setActualizadoEn(OffsetDateTime.now());
+            commandService.encolarComando("SET_RELE", Map.of("canal", r.getCanal(), "encendido", false));
         });
         releRepo.saveAll(todos);
 
         auditService.registrar("Control de Equipos", "Modo de Operación", "Anterior", modo);
         commandService.encolarComando("SET_MODO_RELES", Map.of("modo", modo));
-        if ("automatico".equals(modo)) {
-            telemetryService.recalcularModoAutomaticoReles("ESP32_HIDRO_01");
-        }
         return releRepo.findAllByOrderByCanalAsc();
+    }
+
+    private List<Map<String, Object>> validarCondiciones(
+            List<CondicionReglaRequest> lista,
+            Set<String> condicionesPermitidas,
+            String etiquetaBloque) {
+        if (lista == null || lista.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Debe definir al menos una condición para " + etiquetaBloque);
+        }
+        if (lista.size() > 8) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Máximo 8 condiciones permitidas en " + etiquetaBloque);
+        }
+        List<Map<String, Object>> resultado = new java.util.ArrayList<>();
+        for (int i = 0; i < lista.size(); i++) {
+            CondicionReglaRequest item = lista.get(i);
+            if (item == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Condición inválida en " + etiquetaBloque);
+            }
+            String cond = item.condicion() != null ? item.condicion().trim() : "";
+            if (!condicionesPermitidas.contains(cond)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Condición no válida en " + etiquetaBloque + ": " + cond);
+            }
+            boolean esInverso = "inverso_encendido".equals(cond);
+            String var = item.variable() != null ? item.variable().trim().toLowerCase() : "";
+            if (!esInverso && !VARIABLES_SENSOR.contains(var)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Variable de sensor no válida en " + etiquetaBloque + ": " + var);
+            }
+            boolean usaValor = cond.endsWith("_valor");
+            if (usaValor && (item.umbral() == null || !Double.isFinite(item.umbral()))) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Indica un valor numérico válido para " + etiquetaBloque);
+            }
+            Map<String, Object> mapa = new LinkedHashMap<>();
+            if (!esInverso) {
+                mapa.put("variable", var);
+            }
+            mapa.put("condicion", cond);
+            if (usaValor) {
+                mapa.put("umbral", item.umbral());
+            }
+            if (i > 0) {
+                String con = item.conector() != null ? item.conector().trim().toUpperCase() : "OR";
+                if (!"AND".equals(con) && !"OR".equals(con)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Conector lógico no válido en " + etiquetaBloque + ": " + con);
+                }
+                mapa.put("conector", con);
+            }
+            resultado.add(mapa);
+        }
+        return resultado;
     }
 
     @PutMapping("/{canal}/regla")
@@ -122,50 +210,65 @@ public class ReleController {
         ReleCanal rele = releRepo.findById(canal)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Canal de relé no encontrado"));
 
-        String variable = (req != null && req.variable() != null) ? req.variable().trim().toLowerCase() : "ninguna";
-        if (!VARIABLES_REGLA.contains(variable)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Variable de sensor no válida: " + variable);
-        }
-
         Map<String, Object> regla = new LinkedHashMap<>();
-        regla.put("variable", variable);
+        String resumenAuditoria;
 
-        if (!"ninguna".equals(variable)) {
-            String enc = (req.encenderCuando() != null) ? req.encenderCuando().trim() : "";
-            String apa = (req.apagarCuando() != null) ? req.apagarCuando().trim() : "";
-            if (!CONDICIONES_ENCENDIDO.contains(enc)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Condición de encendido no válida");
+        boolean esFormatoCompuesto = req != null && (req.activa() != null || req.encender() != null || req.apagar() != null);
+        if (esFormatoCompuesto) {
+            boolean activa = Boolean.TRUE.equals(req.activa());
+            if (!activa) {
+                regla.put("activa", false);
+                regla.put("variable", "ninguna");
+                regla.put("encender", List.of());
+                regla.put("apagar", List.of());
+                resumenAuditoria = "Sin regla";
+            } else {
+                List<Map<String, Object>> encList = validarCondiciones(req.encender(), CONDICIONES_ENCENDIDO, "encender");
+                List<Map<String, Object>> apaList = validarCondiciones(req.apagar(), CONDICIONES_APAGADO, "apagar");
+                regla.put("activa", true);
+                regla.put("encender", encList);
+                regla.put("apagar", apaList);
+                resumenAuditoria = encList.size() + " cond. encender / " + apaList.size() + " cond. apagar";
             }
-            if (!CONDICIONES_APAGADO.contains(apa)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Condición de apagado no válida");
-            }
-
-            boolean usaValorEnc = enc.endsWith("_valor");
-            boolean usaValorApa = apa.endsWith("_valor");
-            if (usaValorEnc && (req.umbralEncendido() == null || !Double.isFinite(req.umbralEncendido()))) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica un valor numérico válido para encender");
-            }
-            if (usaValorApa && (req.umbralApagado() == null || !Double.isFinite(req.umbralApagado()))) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica un valor numérico válido para apagar");
-            }
-            if ("menor_valor".equals(enc) && "mayor_igual_valor".equals(apa)
-                    && req.umbralApagado() < req.umbralEncendido()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "El umbral de apagado debe ser mayor o igual al umbral de encendido");
-            }
-            if ("mayor_valor".equals(enc) && "menor_igual_valor".equals(apa)
-                    && req.umbralApagado() > req.umbralEncendido()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "El umbral de apagado debe ser menor o igual al umbral de encendido");
+        } else {
+            String variable = (req != null && req.variable() != null) ? req.variable().trim().toLowerCase() : "ninguna";
+            if (!VARIABLES_REGLA.contains(variable)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Variable de sensor no válida: " + variable);
             }
 
-            regla.put("encenderCuando", enc);
-            if (usaValorEnc) {
-                regla.put("umbralEncendido", req.umbralEncendido());
-            }
-            regla.put("apagarCuando", apa);
-            if (usaValorApa) {
-                regla.put("umbralApagado", req.umbralApagado());
+            regla.put("variable", variable);
+            if (!"ninguna".equals(variable)) {
+                String enc = (req.encenderCuando() != null) ? req.encenderCuando().trim() : "";
+                String apa = (req.apagarCuando() != null) ? req.apagarCuando().trim() : "";
+                if (!CONDICIONES_ENCENDIDO.contains(enc)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Condición de encendido no válida");
+                }
+                if (!CONDICIONES_APAGADO.contains(apa)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Condición de apagado no válida");
+                }
+
+                boolean usaValorEnc = enc.endsWith("_valor");
+                boolean usaValorApa = apa.endsWith("_valor");
+                if (usaValorEnc && (req.umbralEncendido() == null || !Double.isFinite(req.umbralEncendido()))) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica un valor numérico válido para encender");
+                }
+                if (usaValorApa && (req.umbralApagado() == null || !Double.isFinite(req.umbralApagado()))) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica un valor numérico válido para apagar");
+                }
+
+                regla.put("activa", true);
+                regla.put("encenderCuando", enc);
+                if (usaValorEnc) {
+                    regla.put("umbralEncendido", req.umbralEncendido());
+                }
+                regla.put("apagarCuando", apa);
+                if (usaValorApa) {
+                    regla.put("umbralApagado", req.umbralApagado());
+                }
+                resumenAuditoria = variable;
+            } else {
+                regla.put("activa", false);
+                resumenAuditoria = "Sin regla";
             }
         }
 
@@ -174,7 +277,7 @@ public class ReleController {
         releRepo.save(rele);
 
         auditService.registrar("Control de Equipos", "Regla Automática Relé " + canal,
-                "Anterior", "ninguna".equals(variable) ? "Sin regla" : variable);
+                "Anterior", resumenAuditoria);
 
         if ("automatico".equalsIgnoreCase(rele.getModoOperacion())) {
             telemetryService.recalcularModoAutomaticoReles("ESP32_HIDRO_01");
@@ -204,7 +307,7 @@ public class ReleController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "El pin GPIO " + gpio + " está reservado en el ESP32-S3-WROOM-1 o fuera de rango");
         }
-        return "GPIO " + gpio;
+        return String.valueOf(gpio);
     }
 
     @PutMapping("/tecnico")

@@ -2,24 +2,30 @@ package com.axion.hidroponia.service;
 
 import com.axion.hidroponia.model.Alerta;
 import com.axion.hidroponia.model.SensorConfiguracion;
+import com.axion.hidroponia.model.SensorEstado;
 import com.axion.hidroponia.model.TelemetriaLectura;
 import com.axion.hidroponia.repository.AlertaRepository;
 import com.axion.hidroponia.repository.SensorConfiguracionRepository;
+import com.axion.hidroponia.repository.SensorEstadoRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.Map;
 
 @Service
 public class AlertEvaluationService {
 
     private final SensorConfiguracionRepository sensorRepo;
+    private final SensorEstadoRepository sensorEstadoRepo;
     private final AlertaRepository alertaRepo;
 
     public AlertEvaluationService(
             SensorConfiguracionRepository sensorRepo,
+            SensorEstadoRepository sensorEstadoRepo,
             AlertaRepository alertaRepo) {
         this.sensorRepo = sensorRepo;
+        this.sensorEstadoRepo = sensorEstadoRepo;
         this.alertaRepo = alertaRepo;
     }
 
@@ -27,7 +33,10 @@ public class AlertEvaluationService {
         Map<String, SensorConfiguracion> configs = sensorRepo.findAll().stream()
                 .collect(java.util.stream.Collectors.toMap(SensorConfiguracion::getModulo, s -> s));
 
-        Map<String, Object> estados = lectura.getEstadoSensores();
+        Map<String, Object> estados = new HashMap<>();
+        for (SensorEstado se : sensorEstadoRepo.findByDispositivoId(lectura.getDispositivoId())) {
+            estados.put(se.getSensor(), se.getEstado());
+        }
         if (sensorOperativo(estados, "ph")) {
             evaluarSensor(configs.get("ph"), lectura.getPh(), "pH fuera de umbral", "pH", "/sensores/ph");
         }

@@ -89,6 +89,21 @@ export function AxionProvider({ children }) {
   const sesionVigente = sesion || leerSesionGuardada();
   const esAdministrador = Boolean(sesionVigente && sesionVigente.autenticado);
 
+  const cambiarModoTema = (nuevoModo) => {
+    const modoValido = ["oscuro", "claro", "sistema"].includes(nuevoModo) ? nuevoModo : "oscuro";
+    const claro = resolverTemaClaro(modoValido);
+    localStorage.setItem(CLAVE_TEMA, modoValido);
+    document.body.classList.toggle("tema-claro", claro);
+    setEsClaro(claro);
+    setModoTema(modoValido);
+  };
+
+  const alternarTema = () => {
+    const actualmenteClaro = document.body.classList.contains("tema-claro");
+    const nuevoModo = actualmenteClaro ? "oscuro" : "claro";
+    cambiarModoTema(nuevoModo);
+  };
+
   // Actualizar helpers globales sincrónicamente durante el render
   window.AxionAuth = {
     obtenerSesionActiva: () => leerSesionGuardada(),
@@ -100,11 +115,23 @@ export function AxionProvider({ children }) {
   window.AxionNavigate = (ruta) => {
     navigate(normalizarRutaSpa(ruta));
   };
+  window.AxionCambiarTema = (nuevoModo) => {
+    cambiarModoTema(nuevoModo);
+  };
 
   useEffect(() => {
-    const claro = resolverTemaClaro(modoTema);
-    setEsClaro(claro);
-    document.body.classList.toggle("tema-claro", claro);
+    const aplicar = () => {
+      const claro = resolverTemaClaro(modoTema);
+      setEsClaro(claro);
+      document.body.classList.toggle("tema-claro", claro);
+    };
+    aplicar();
+
+    if (modoTema === "sistema" && window.matchMedia) {
+      const mq = window.matchMedia("(prefers-color-scheme: light)");
+      mq.addEventListener("change", aplicar);
+      return () => mq.removeEventListener("change", aplicar);
+    }
   }, [modoTema]);
 
   useEffect(() => {
@@ -125,10 +152,11 @@ export function AxionProvider({ children }) {
       // Ignorar
     }
 
+    const temaLocal = localStorage.getItem(CLAVE_TEMA);
     apiGet("/configuracion/apariencia")
       .then((ap) => {
         if (!ap) return;
-        if (ap.tema && ["oscuro", "claro", "sistema"].includes(ap.tema)) {
+        if (!temaLocal && ap.tema && ["oscuro", "claro", "sistema"].includes(ap.tema)) {
           localStorage.setItem(CLAVE_TEMA, ap.tema);
           setModoTema(ap.tema);
         }
@@ -136,18 +164,6 @@ export function AxionProvider({ children }) {
       })
       .catch(() => {});
   }, []);
-
-  const alternarTema = () => {
-    const actualmenteClaro = document.body.classList.contains("tema-claro");
-    const nuevoModo = actualmenteClaro ? "oscuro" : "claro";
-    localStorage.setItem(CLAVE_TEMA, nuevoModo);
-    setModoTema(nuevoModo);
-  };
-
-  const cambiarModoTema = (nuevoModo) => {
-    localStorage.setItem(CLAVE_TEMA, nuevoModo);
-    setModoTema(nuevoModo);
-  };
 
   const iniciarSesionAdmin = (correoOrObj, mantenerSesion = false) => {
     const esObj = correoOrObj && typeof correoOrObj === "object";
@@ -192,7 +208,12 @@ export function AxionProvider({ children }) {
         const firmaReles = Array.isArray(resumen.reles)
           ? resumen.reles.map((r) => `${r.canal}:${r.encendido}`).join(",")
           : "";
-        const firmaActual = `${idActual}|${conectadoActual}|${rssiActual}|${firmaReles}`;
+        const firmaEstados = resumen.estadosSensores
+          ? Object.entries(resumen.estadosSensores)
+              .map(([k, v]) => `${k}:${v}`)
+              .join(",")
+          : "";
+        const firmaActual = `${idActual}|${conectadoActual}|${rssiActual}|${firmaReles}|${firmaEstados}`;
 
         if (resumen.ultimaLectura && idActual !== ultimaLecturaId) {
           ultimaLecturaId = idActual;

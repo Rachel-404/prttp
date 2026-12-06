@@ -3,10 +3,12 @@ package com.axion.hidroponia.controller;
 import com.axion.hidroponia.model.Dispositivo;
 import com.axion.hidroponia.model.ReleCanal;
 import com.axion.hidroponia.model.SensorConfiguracion;
+import com.axion.hidroponia.model.SensorEstado;
 import com.axion.hidroponia.model.TelemetriaLectura;
 import com.axion.hidroponia.repository.DispositivoRepository;
 import com.axion.hidroponia.repository.ReleCanalRepository;
 import com.axion.hidroponia.repository.SensorConfiguracionRepository;
+import com.axion.hidroponia.repository.SensorEstadoRepository;
 import com.axion.hidroponia.repository.TelemetriaLecturaRepository;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,16 +21,19 @@ public class DashboardController {
 
     private final DispositivoRepository dispositivoRepo;
     private final SensorConfiguracionRepository sensorRepo;
+    private final SensorEstadoRepository sensorEstadoRepo;
     private final TelemetriaLecturaRepository telemetriaRepo;
     private final ReleCanalRepository releRepo;
 
     public DashboardController(
             DispositivoRepository dispositivoRepo,
             SensorConfiguracionRepository sensorRepo,
+            SensorEstadoRepository sensorEstadoRepo,
             TelemetriaLecturaRepository telemetriaRepo,
             ReleCanalRepository releRepo) {
         this.dispositivoRepo = dispositivoRepo;
         this.sensorRepo = sensorRepo;
+        this.sensorEstadoRepo = sensorEstadoRepo;
         this.telemetriaRepo = telemetriaRepo;
         this.releRepo = releRepo;
     }
@@ -36,9 +41,21 @@ public class DashboardController {
     @GetMapping("/resumen")
     public Map<String, Object> obtenerResumen(@RequestParam(defaultValue = "ESP32_HIDRO_01") String dispositivoId) {
         Dispositivo disp = dispositivoRepo.findById(dispositivoId).orElse(null);
-        TelemetriaLectura ultima = telemetriaRepo.findTopByDispositivoIdOrderByTsDesc(dispositivoId).orElse(null);
+        TelemetriaLectura ultima = telemetriaRepo.findTopByDispositivoIdOrderByIdDesc(dispositivoId).orElse(null);
         List<SensorConfiguracion> sensores = sensorRepo.findAll();
         List<ReleCanal> reles = releRepo.findAllByOrderByCanalAsc();
+        List<SensorEstado> listaEstados = sensorEstadoRepo.findByDispositivoId(dispositivoId);
+
+        Map<String, String> estadosSensores = new LinkedHashMap<>();
+        boolean espConectado = disp != null && disp.isConectado();
+        for (String clave : List.of("ph", "tds", "pt100", "dht22", "nivel")) {
+            estadosSensores.put(clave, "desconectado");
+        }
+        if (espConectado) {
+            for (SensorEstado se : listaEstados) {
+                estadosSensores.put(se.getSensor(), se.getEstado());
+            }
+        }
 
         Map<String, Object> dispositivoResumen = null;
         if (disp != null) {
@@ -62,6 +79,7 @@ public class DashboardController {
         resp.put("dispositivo", dispositivoResumen);
         resp.put("ultimaLectura", ultima);
         resp.put("sensores", sensores);
+        resp.put("estadosSensores", estadosSensores);
         resp.put("reles", reles);
         return resp;
     }
@@ -79,18 +97,6 @@ public class DashboardController {
         List<Map<String, Object>> serie = new ArrayList<>();
 
         for (TelemetriaLectura l : lecturas) {
-            String claveEstado = switch (variable) {
-                case "ec" -> "tds";
-                case "temp_agua" -> "pt100";
-                case "temp_ambiente", "humedad_ambiente" -> "dht22";
-                case "nivel_agua" -> "nivel";
-                default -> "ph";
-            };
-            Map<String, Object> est = l.getEstadoSensores();
-            if (est != null && est.get(claveEstado) != null
-                    && !"ok".equalsIgnoreCase(String.valueOf(est.get(claveEstado)).trim())) {
-                continue;
-            }
             Double valor = switch (variable) {
                 case "ec" -> l.getEcUsCm();
                 case "temp_agua" -> l.getTempAguaC();

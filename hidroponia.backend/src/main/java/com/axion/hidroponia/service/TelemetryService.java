@@ -3,10 +3,12 @@ package com.axion.hidroponia.service;
 import com.axion.hidroponia.model.Dispositivo;
 import com.axion.hidroponia.model.ReleCanal;
 import com.axion.hidroponia.model.SensorConfiguracion;
+import com.axion.hidroponia.model.SensorEstado;
 import com.axion.hidroponia.model.TelemetriaLectura;
 import com.axion.hidroponia.repository.DispositivoRepository;
 import com.axion.hidroponia.repository.ReleCanalRepository;
 import com.axion.hidroponia.repository.SensorConfiguracionRepository;
+import com.axion.hidroponia.repository.SensorEstadoRepository;
 import com.axion.hidroponia.repository.TelemetriaLecturaRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,8 +25,11 @@ import java.util.Map;
 @Service
 public class TelemetryService {
 
+    private static final List<String> CLAVES_SENSORES_ESTADO = List.of("ph", "tds", "pt100", "dht22", "nivel");
+
     private final DispositivoRepository dispositivoRepo;
     private final SensorConfiguracionRepository sensorRepo;
+    private final SensorEstadoRepository sensorEstadoRepo;
     private final TelemetriaLecturaRepository telemetriaRepo;
     private final ReleCanalRepository releRepo;
     private final DeviceCommandService commandService;
@@ -33,16 +38,81 @@ public class TelemetryService {
     public TelemetryService(
             DispositivoRepository dispositivoRepo,
             SensorConfiguracionRepository sensorRepo,
+            SensorEstadoRepository sensorEstadoRepo,
             TelemetriaLecturaRepository telemetriaRepo,
             ReleCanalRepository releRepo,
             DeviceCommandService commandService,
             AlertEvaluationService alertEvaluationService) {
         this.dispositivoRepo = dispositivoRepo;
         this.sensorRepo = sensorRepo;
+        this.sensorEstadoRepo = sensorEstadoRepo;
         this.telemetriaRepo = telemetriaRepo;
         this.releRepo = releRepo;
         this.commandService = commandService;
         this.alertEvaluationService = alertEvaluationService;
+    }
+
+    @Transactional
+    public void actualizarEstadosSensores(String dispositivoId, Map<String, Object> estados, Integer rssi) {
+        String id = (dispositivoId != null && !dispositivoId.isBlank()) ? dispositivoId.trim() : "ESP32_HIDRO_01";
+        Dispositivo disp = dispositivoRepo.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Dispositivo no encontrado: " + id));
+        OffsetDateTime ahora = OffsetDateTime.now();
+        disp.setConectado(true);
+        if (rssi != null) {
+            disp.setRssi(rssi);
+        }
+        disp.setUltimoHeartbeat(ahora);
+        disp.setActualizadoEn(ahora);
+        dispositivoRepo.save(disp);
+
+        sincronizarTablaEstadosSensores(id, estados, ahora);
+    }
+
+    @Transactional
+    public void marcarSensoresDesconectados(String dispositivoId) {
+        String id = (dispositivoId != null && !dispositivoId.isBlank()) ? dispositivoId.trim() : "ESP32_HIDRO_01";
+        OffsetDateTime ahora = OffsetDateTime.now();
+        for (String clave : CLAVES_SENSORES_ESTADO) {
+            SensorEstado se = sensorEstadoRepo.findById(clave).orElseGet(() -> {
+                SensorEstado nuevo = new SensorEstado();
+                nuevo.setSensor(clave);
+                nuevo.setDispositivoId(id);
+                return nuevo;
+            });
+            se.setDispositivoId(id);
+            se.setEstado("desconectado");
+            se.setActualizadoEn(ahora);
+            sensorEstadoRepo.save(se);
+        }
+    }
+
+    private void sincronizarTablaEstadosSensores(String dispositivoId, Map<String, Object> estados, OffsetDateTime ahora) {
+        if (estados == null || estados.isEmpty()) {
+            return;
+        }
+        for (String clave : CLAVES_SENSORES_ESTADO) {
+            if (!estados.containsKey(clave) || estados.get(clave) == null) {
+                continue;
+            }
+            String valor = String.valueOf(estados.get(clave)).trim().toLowerCase();
+            if (valor.isEmpty()) {
+                valor = "desconectado";
+            }
+            if (valor.length() > 32) {
+                valor = valor.substring(0, 32);
+            }
+            SensorEstado se = sensorEstadoRepo.findById(clave).orElseGet(() -> {
+                SensorEstado nuevo = new SensorEstado();
+                nuevo.setSensor(clave);
+                nuevo.setDispositivoId(dispositivoId);
+                return nuevo;
+            });
+            se.setDispositivoId(dispositivoId);
+            se.setEstado(valor);
+            se.setActualizadoEn(ahora);
+            sensorEstadoRepo.save(se);
+        }
     }
 
     @Transactional
@@ -111,9 +181,6 @@ public class TelemetryService {
             lectura.setNivelPct(toDouble(datos.get("nivel_tanque_pct")));
         }
 
-        lectura.setRssi(trama.get("rssi") instanceof Number n ? n.intValue() : -60);
-        lectura.setEstadoSensores(estado);
-
         TelemetriaLectura guardada = telemetriaRepo.save(lectura);
 
         Object fwObj = trama.get("fw");
@@ -121,7 +188,9 @@ public class TelemetryService {
 
         OffsetDateTime ahora = OffsetDateTime.now();
         disp.setConectado(true);
-        disp.setRssi(guardada.getRssi());
+        if (trama.get("rssi") instanceof Number n) {
+            disp.setRssi(n.intValue());
+        }
         if (!fw.isBlank() && !"null".equalsIgnoreCase(fw)) {
             disp.setFirmware(fw);
         }
@@ -130,6 +199,7 @@ public class TelemetryService {
         disp.setActualizadoEn(ahora);
         dispositivoRepo.save(disp);
 
+        sincronizarTablaEstadosSensores(dispositivoId, estado, ahora);
         alertEvaluationService.evaluarYNotificar(guardada);
         evaluarModoAutomaticoReles(dispositivoId, guardada);
         return guardada;
@@ -155,7 +225,7 @@ public class TelemetryService {
         disp.setConfigRed(red);
 
         Double envioSeg = toDouble(nodo.get("envioSeg"));
-        if (envioSeg != null && envioSeg >= 15 && envioSeg <= 3600) {
+        if (envioSeg != null && envioSeg >= 180 && envioSeg <= 900) {
             int seg = (int) Math.round(envioSeg);
             Map<String, Object> buf = new HashMap<>(disp.getConfigBuffer() != null ? disp.getConfigBuffer() : Map.of());
             buf.put("muestreoSeg", seg);
@@ -170,7 +240,7 @@ public class TelemetryService {
         if (disp == null || !disp.isConectado()) {
             return;
         }
-        telemetriaRepo.findTopByDispositivoIdOrderByTsDesc(id)
+        telemetriaRepo.findTopByDispositivoIdOrderByIdDesc(id)
                 .ifPresent(ultima -> evaluarModoAutomaticoReles(id, ultima));
     }
 
@@ -181,7 +251,13 @@ public class TelemetryService {
             return;
         }
         List<ReleCanal> reles = releRepo.findAllByOrderByCanalAsc();
-        if (reles.isEmpty() || !"automatico".equalsIgnoreCase(reles.get(0).getModoOperacion())) {
+        if (reles.isEmpty()) {
+            return;
+        }
+
+        boolean hayAlgunAutomatico = reles.stream()
+                .anyMatch(r -> "automatico".equalsIgnoreCase(r.getModoOperacion()));
+        if (!hayAlgunAutomatico) {
             return;
         }
 
@@ -190,39 +266,55 @@ public class TelemetryService {
 
         OffsetDateTime ahora = OffsetDateTime.now();
         for (ReleCanal r : reles) {
+            if (!"automatico".equalsIgnoreCase(r.getModoOperacion())) {
+                continue;
+            }
             Map<String, Object> regla = r.getReglaAuto();
             if (regla == null || regla.isEmpty()) {
                 continue;
             }
-            String variable = String.valueOf(regla.getOrDefault("variable", "ninguna")).trim();
-            if (variable.isEmpty() || "ninguna".equalsIgnoreCase(variable)) {
+
+            List<Map<String, Object>> encenderList = extraerListaCondiciones(regla.get("encender"));
+            List<Map<String, Object>> apagarList = extraerListaCondiciones(regla.get("apagar"));
+
+            if (encenderList.isEmpty()) {
+                Object activaObj = regla.get("activa");
+                if (Boolean.FALSE.equals(activaObj)) {
+                    continue;
+                }
+                String variable = String.valueOf(regla.getOrDefault("variable", "ninguna")).trim();
+                if (variable.isEmpty() || "ninguna".equalsIgnoreCase(variable)) {
+                    continue;
+                }
+                Map<String, Object> encLegacy = new LinkedHashMap<>();
+                encLegacy.put("variable", variable);
+                encLegacy.put("condicion", String.valueOf(regla.getOrDefault("encenderCuando", "menor_min")).trim());
+                if (regla.get("umbralEncendido") != null) {
+                    encLegacy.put("umbral", regla.get("umbralEncendido"));
+                }
+                encenderList = List.of(encLegacy);
+
+                Map<String, Object> apaLegacy = new LinkedHashMap<>();
+                apaLegacy.put("variable", variable);
+                apaLegacy.put("condicion", String.valueOf(regla.getOrDefault("apagarCuando", "en_rango")).trim());
+                if (regla.get("umbralApagado") != null) {
+                    apaLegacy.put("umbral", regla.get("umbralApagado"));
+                }
+                apagarList = List.of(apaLegacy);
+            } else if (Boolean.FALSE.equals(regla.get("activa"))) {
                 continue;
             }
 
-            ContextoVariable ctx = obtenerContextoVariable(variable, lectura, configs);
-            if (!ctx.disponible() || ctx.valor() == null) {
-                continue;
-            }
-
-            String encenderCuando = String.valueOf(regla.getOrDefault("encenderCuando", "menor_min")).trim();
-            String apagarCuando = String.valueOf(regla.getOrDefault("apagarCuando", "en_rango")).trim();
-            Double umbralEnc = toDouble(regla.get("umbralEncendido"));
-            Double umbralApa = toDouble(regla.get("umbralApagado"));
-
-            Boolean cumpleEnc = evaluarCondicionEncendido(encenderCuando, ctx, umbralEnc);
-            if (cumpleEnc == null) {
-                continue;
-            }
-            Boolean cumpleApa = evaluarCondicionApagado(apagarCuando, ctx, umbralApa, cumpleEnc);
-            if (cumpleApa == null) {
-                continue;
-            }
+            Boolean cumpleEnc = evaluarListaCondiciones(encenderList, lectura, configs, null);
+            Boolean cumpleApa = apagarList.isEmpty()
+                    ? (cumpleEnc != null ? !cumpleEnc : null)
+                    : evaluarListaCondiciones(apagarList, lectura, configs, cumpleEnc);
 
             boolean deseado = r.isEncendido();
-            if (!r.isEncendido() && cumpleEnc) {
-                deseado = true;
-            } else if (r.isEncendido() && cumpleApa && !cumpleEnc) {
+            if (Boolean.TRUE.equals(cumpleApa)) {
                 deseado = false;
+            } else if (Boolean.TRUE.equals(cumpleEnc)) {
+                deseado = true;
             }
 
             if (r.isEncendido() != deseado) {
@@ -234,11 +326,102 @@ public class TelemetryService {
         }
     }
 
+    private List<Map<String, Object>> extraerListaCondiciones(Object raw) {
+        if (!(raw instanceof List<?> rawList) || rawList.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        for (Object item : rawList) {
+            if (item instanceof Map<?, ?> m) {
+                Map<String, Object> mapa = new LinkedHashMap<>();
+                m.forEach((k, v) -> {
+                    if (k != null) {
+                        mapa.put(String.valueOf(k), v);
+                    }
+                });
+                out.add(mapa);
+            }
+        }
+        return out;
+    }
+
+    private Boolean combinarAnd(Boolean a, Boolean b) {
+        if (Boolean.FALSE.equals(a) || Boolean.FALSE.equals(b)) {
+            return Boolean.FALSE;
+        }
+        if (Boolean.TRUE.equals(a) && Boolean.TRUE.equals(b)) {
+            return Boolean.TRUE;
+        }
+        return null;
+    }
+
+    private Boolean evaluarListaCondiciones(
+            List<Map<String, Object>> lista,
+            TelemetriaLectura lectura,
+            Map<String, SensorConfiguracion> configs,
+            Boolean cumpleEncendido) {
+        if (lista == null || lista.isEmpty()) {
+            return null;
+        }
+        Boolean resultadoOr = Boolean.FALSE;
+        boolean hayOrDesconocido = false;
+        Boolean terminoAnd = evaluarItemCondicion(lista.get(0), lectura, configs, cumpleEncendido);
+
+        for (int i = 1; i < lista.size(); i++) {
+            Map<String, Object> item = lista.get(i);
+            String conector = String.valueOf(item.getOrDefault("conector", "OR")).trim().toUpperCase();
+            Boolean val = evaluarItemCondicion(item, lectura, configs, cumpleEncendido);
+
+            if ("AND".equals(conector)) {
+                terminoAnd = combinarAnd(terminoAnd, val);
+            } else {
+                if (Boolean.TRUE.equals(terminoAnd)) {
+                    resultadoOr = Boolean.TRUE;
+                } else if (terminoAnd == null) {
+                    hayOrDesconocido = true;
+                }
+                terminoAnd = val;
+            }
+        }
+
+        if (Boolean.TRUE.equals(terminoAnd)) {
+            resultadoOr = Boolean.TRUE;
+        } else if (terminoAnd == null) {
+            hayOrDesconocido = true;
+        }
+
+        if (Boolean.TRUE.equals(resultadoOr)) {
+            return Boolean.TRUE;
+        }
+        return hayOrDesconocido ? null : Boolean.FALSE;
+    }
+
+    private Boolean evaluarItemCondicion(
+            Map<String, Object> item,
+            TelemetriaLectura lectura,
+            Map<String, SensorConfiguracion> configs,
+            Boolean cumpleEncendido) {
+        String cond = String.valueOf(item.getOrDefault("condicion", "")).trim();
+        if ("inverso_encendido".equals(cond)) {
+            return cumpleEncendido != null ? !cumpleEncendido : null;
+        }
+        String variable = String.valueOf(item.getOrDefault("variable", "")).trim().toLowerCase();
+        ContextoVariable ctx = obtenerContextoVariable(variable, lectura, configs);
+        if (!ctx.disponible() || ctx.valor() == null) {
+            return null;
+        }
+        Double umbral = toDouble(item.get("umbral"));
+        return evaluarCondicionSensor(cond, ctx, umbral);
+    }
+
     private ContextoVariable obtenerContextoVariable(
             String variable,
             TelemetriaLectura lectura,
             Map<String, SensorConfiguracion> configs) {
-        Map<String, Object> est = lectura.getEstadoSensores();
+        Map<String, Object> est = new HashMap<>();
+        for (SensorEstado se : sensorEstadoRepo.findByDispositivoId(lectura.getDispositivoId())) {
+            est.put(se.getSensor(), se.getEstado());
+        }
         return switch (variable) {
             case "ph" -> {
                 SensorConfiguracion c = configs.get("ph");
@@ -288,28 +471,19 @@ public class TelemetryService {
         };
     }
 
-    private Boolean evaluarCondicionEncendido(String cond, ContextoVariable ctx, Double umbral) {
+    private Boolean evaluarCondicionSensor(String cond, ContextoVariable ctx, Double umbral) {
         double v = ctx.valor();
         return switch (cond) {
             case "menor_min" -> ctx.min() != null ? (v < ctx.min()) : null;
-            case "mayor_max" -> ctx.max() != null ? (v > ctx.max()) : null;
-            case "fuera_rango" -> (ctx.min() != null && ctx.max() != null) ? (v < ctx.min() || v > ctx.max()) : null;
-            case "dentro_rango" -> (ctx.min() != null && ctx.max() != null) ? (v >= ctx.min() && v <= ctx.max()) : null;
-            case "menor_valor" -> umbral != null ? (v < umbral) : null;
-            case "mayor_valor" -> umbral != null ? (v > umbral) : null;
-            default -> null;
-        };
-    }
-
-    private Boolean evaluarCondicionApagado(String cond, ContextoVariable ctx, Double umbral, boolean cumpleEncendido) {
-        double v = ctx.valor();
-        return switch (cond) {
-            case "en_rango" -> (ctx.min() != null && ctx.max() != null) ? (v >= ctx.min() && v <= ctx.max()) : null;
-            case "inverso_encendido" -> !cumpleEncendido;
-            case "mayor_igual_max" -> ctx.max() != null ? (v >= ctx.max()) : null;
             case "menor_igual_min" -> ctx.min() != null ? (v <= ctx.min()) : null;
-            case "mayor_igual_valor" -> umbral != null ? (v >= umbral) : null;
+            case "mayor_max" -> ctx.max() != null ? (v > ctx.max()) : null;
+            case "mayor_igual_max" -> ctx.max() != null ? (v >= ctx.max()) : null;
+            case "fuera_rango" -> (ctx.min() != null && ctx.max() != null) ? (v < ctx.min() || v > ctx.max()) : null;
+            case "dentro_rango", "en_rango" -> (ctx.min() != null && ctx.max() != null) ? (v >= ctx.min() && v <= ctx.max()) : null;
+            case "menor_valor" -> umbral != null ? (v < umbral) : null;
             case "menor_igual_valor" -> umbral != null ? (v <= umbral) : null;
+            case "mayor_valor" -> umbral != null ? (v > umbral) : null;
+            case "mayor_igual_valor" -> umbral != null ? (v >= umbral) : null;
             default -> null;
         };
     }
@@ -336,17 +510,22 @@ public class TelemetryService {
     }
 
     private OffsetDateTime parsearTimestampObligatorio(Object rawTs) {
+        OffsetDateTime ahora = OffsetDateTime.now();
         if (rawTs == null) {
-            return OffsetDateTime.now();
+            return ahora;
         }
         String texto = String.valueOf(rawTs).trim();
         if (texto.isEmpty()) {
-            return OffsetDateTime.now();
+            return ahora;
         }
         try {
-            return OffsetDateTime.parse(texto);
+            OffsetDateTime parsed = OffsetDateTime.parse(texto);
+            // Si el reloj del ESP32 (NTP) y el del servidor difieren más de 5 min, usar la hora del servidor
+            // para mantener consistencia en el Dashboard y las gráficas de últimas 24 h.
+            long diffSeg = Math.abs(java.time.Duration.between(parsed, ahora).getSeconds());
+            return diffSeg > 300 ? ahora : parsed;
         } catch (DateTimeParseException e) {
-            return OffsetDateTime.now();
+            return ahora;
         }
     }
 

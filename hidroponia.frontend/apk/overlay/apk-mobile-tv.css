@@ -1,0 +1,441 @@
+/* ============================================================================
+   AXIÓN - IOT | Estilos Exclusivos APK (Móvil + Modo Corporativo Android TV)
+   ============================================================================ */
+
+/* Respetar notch / cámara frontal en celulares Android */
+#contenedor-navbar {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Foco nítido para control remoto D-Pad en televisores TCL (Android TV / Google TV) */
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2.5px solid #38bdf8 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.24) !important;
+}
+
+/* Indicador verde cuando un input está desbloqueado para edición con OK/Enter en TV */
+input.tv-input-editando {
+  outline: 2.5px solid #22c55e !important;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.28) !important;
+}
+
+/* ============================================================================
+   MODO WALLBOARD CORPORATIVO 16:9 PARA ANDROID TV / GOOGLE TV (TCL)
+   Fuerza las 6 cards en 1 sola fila horizontal compacta incluso a 960px CSS,
+   dejando protagonismo inmediato a los gráficos sin necesidad de hacer scroll.
+   ============================================================================ */
+
+html.axion-tv-mode .layout-container,
+body.axion-tv-mode .layout-container {
+  grid-template-rows: 44px minmax(0, 1fr) !important;
+}
+
+body.axion-tv-mode #contenedor-navbar .navbar-contenido {
+  padding: 0 20px !important;
+  height: 44px !important;
+}
+
+body.axion-tv-mode #contenedor-base {
+  padding: 10px 20px 18px 20px !important;
+  scroll-behavior: smooth;
+}
+
+/* Las 6 tarjetas KPI fijas en UNA SOLA FILA (6x1) ultra-compacta en TV */
+body.axion-tv-mode .dashboard-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+}
+
+body.axion-tv-mode .card-sensor {
+  min-height: 98px !important;
+  border-radius: 9px !important;
+  border-top: 2px solid rgba(56, 189, 248, 0.32) !important;
+}
+
+body.axion-tv-mode .card-sensor .titulo-card {
+  padding: 6px 9px !important;
+}
+
+body.axion-tv-mode .card-sensor .titulo-card h3 {
+  font-size: 11px !important;
+}
+
+body.axion-tv-mode .badge-conexion {
+  padding: 2px 6px !important;
+  font-size: 9px !important;
+  gap: 4px !important;
+}
+
+body.axion-tv-mode .cuerpo-sensor {
+  padding: 4px 9px 4px 9px !important;
+  gap: 2px !important;
+}
+
+body.axion-tv-mode .valor-principal {
+  font-size: 17px !important;
+  line-height: 1.05 !important;
+}
+
+body.axion-tv-mode .rango-referencia {
+  font-size: 9.5px !important;
+}
+
+body.axion-tv-mode .sparkline-wrap {
+  margin-top: 2px !important;
+  height: 18px !important;
+}
+
+body.axion-tv-mode .sparkline-canvas {
+  height: 18px !important;
+}
+
+body.axion-tv-mode .pie-sensor {
+  padding: 4px 9px !important;
+}
+
+body.axion-tv-mode .dato-inferior {
+  font-size: 9.5px !important;
+}
+
+body.axion-tv-mode .lista-estado-sistema {
+  padding: 4px 9px !important;
+  gap: 3px !important;
+}
+
+body.axion-tv-mode .item-estado-sistema {
+  font-size: 9.5px !important;
+  padding-bottom: 2px !important;
+}
+
+/* Barra de pestañas compacta en TV */
+body.axion-tv-mode .dash-tabs-bar {
+  margin-top: 8px !important;
+  padding: 3px !important;
+}
+
+body.axion-tv-mode .dash-tab-btn {
+  padding: 5px 12px !important;
+  font-size: 11.5px !important;
+}
+
+/* Grilla analítica corporativa 6 columnas (2 arriba + 3 abajo) en TV */
+body.axion-tv-mode .analytics-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  margin-top: 8px !important;
+}
+
+body.axion-tv-mode .card-analitica-mitad {
+  grid-column: span 3 !important;
+}
+
+body.axion-tv-mode .card-analitica-tercio {
+  grid-column: span 2 !important;
+}
+
+body.axion-tv-mode .card-analitica .encabezado-analitica {
+  padding: 7px 12px !important;
+}
+
+body.axion-tv-mode .card-analitica .encabezado-analitica h3 {
+  font-size: 12px !important;
+}
+
+body.axion-tv-mode .subtitulo-analitica {
+  font-size: 10px !important;
+}
+
+body.axion-tv-mode .pill-analitica {
+  padding: 2px 8px !important;
+  font-size: 10px !important;
+}
+
+body.axion-tv-mode .cuerpo-analitica {
+  padding: 6px 12px 10px 12px !important;
+}
+
+body.axion-tv-mode .canvas-analitica-wrap {
+  height: 155px !important;
+}
+
+body.axion-tv-mode .canvas-analitica-wrap.compacto {
+  height: 145px !important;
+}
+
+/* Pestaña 2 en TV: Explorador de tendencias horizontal + 8 relés en 4x2 */
+body.axion-tv-mode .card-tendencias {
+  margin-top: 8px !important;
+}
+
+body.axion-tv-mode .card-tendencias .titulo-card {
+  padding: 8px 14px !important;
+}
+
+body.axion-tv-mode .cuerpo-tendencias {
+  padding: 10px 14px !important;
+}
+
+body.axion-tv-mode .tendencias-layout {
+  display: flex !important;
+  flex-direction: row !important;
+  gap: 14px !important;
+}
+
+body.axion-tv-mode .tendencias-filtros-panel {
+  flex: 0 0 210px !important;
+  width: 210px !important;
+  border-top: none !important;
+  border-left: 1px solid var(--border-color) !important;
+  padding: 4px 0 4px 14px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+
+body.axion-tv-mode .contenedor-canvas-tendencias {
+  height: 190px !important;
+}
+
+body.axion-tv-mode .card-equipos {
+  margin-top: 10px !important;
+}
+
+body.axion-tv-mode .card-equipos .titulo-card {
+  padding: 8px 14px !important;
+}
+
+body.axion-tv-mode .grid-equipos-dashboard {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  padding: 8px 14px 10px 14px !important;
+}
+
+body.axion-tv-mode .item-equipo {
+  padding: 6px 10px !important;
+  font-size: 11px !important;
+}
+
+/* Orbe flotante proporcionado en TV */
+body.axion-tv-mode .voice-orb-root {
+  right: 22px !important;
+  bottom: 16px !important;
+}
+
+/* ============================================================================
+   BOTÓN Y MODAL DE SERVIDOR API
+   ============================================================================ */
+.axion-apk-server-btn {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 1900;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.92);
+  color: #e2e8f0;
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(2, 6, 23, 0.45);
+  transition: opacity 0.25s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+
+.axion-apk-server-btn.discreto {
+  opacity: 0.35;
+  padding: 7px 10px;
+}
+
+.axion-apk-server-btn.discreto .axion-apk-label {
+  display: none;
+}
+
+.axion-apk-server-btn:hover,
+.axion-apk-server-btn:focus-visible {
+  opacity: 1;
+  transform: translateY(-1px);
+  border-color: #38bdf8;
+}
+
+.axion-apk-server-btn:hover .axion-apk-label,
+.axion-apk-server-btn:focus-visible .axion-apk-label {
+  display: inline;
+}
+
+.axion-apk-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+}
+
+.axion-apk-server-btn.conectado .axion-apk-dot {
+  background: #22c55e;
+  box-shadow: 0 0 6px rgba(34, 197, 94, 0.7);
+}
+
+.axion-apk-server-btn.sin-conexion .axion-apk-dot {
+  background: #ef4444;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.75);
+}
+
+.axion-apk-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.axion-apk-modal-backdrop[hidden] {
+  display: none !important;
+}
+
+.axion-apk-modal {
+  width: 100%;
+  max-width: 420px;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: #162032;
+  color: #f8fafc;
+  padding: 20px;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55);
+  font-family: "Inter", system-ui, sans-serif;
+}
+
+.axion-apk-modal h3 {
+  margin: 0 0 8px 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.axion-apk-desc {
+  margin: 0 0 14px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #94a3b8;
+}
+
+.axion-apk-desc code {
+  background: rgba(15, 23, 42, 0.7);
+  padding: 2px 5px;
+  border-radius: 4px;
+  color: #7dd3fc;
+}
+
+.axion-apk-input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: #0b1120;
+  color: #f8fafc;
+  font-size: 14px;
+  outline: none;
+}
+
+.axion-apk-input:focus {
+  border-color: #38bdf8;
+}
+
+.axion-apk-status-msg {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  background: rgba(56, 189, 248, 0.12);
+  color: #bae6fd;
+}
+
+.axion-apk-status-msg.ok {
+  background: rgba(34, 197, 94, 0.15);
+  color: #86efac;
+}
+
+.axion-apk-status-msg.warn {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fde68a;
+}
+
+.axion-apk-status-msg.err {
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+}
+
+.axion-apk-actions {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.axion-apk-btn {
+  padding: 9px 15px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.axion-apk-btn.sec {
+  background: transparent;
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #cbd5e1;
+}
+
+.axion-apk-btn.pri {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.axion-apk-btn.pri:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* Tema Claro */
+body.tema-claro .axion-apk-server-btn {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: #cbd5e1;
+  color: #0f172a;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+}
+
+body.tema-claro .axion-apk-modal {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+body.tema-claro .axion-apk-desc {
+  color: #475569;
+}
+
+body.tema-claro .axion-apk-desc code {
+  background: #f1f5f9;
+  color: #0369a1;
+}
+
+body.tema-claro .axion-apk-input {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+body.tema-claro .axion-apk-btn.sec {
+  border-color: #cbd5e1;
+  color: #334155;
+}

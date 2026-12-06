@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AXIÓN - IOT</string>
+    <string name="title_activity_main">AXIÓN - IOT</string>
+    <string name="package_name">com.axion.hidroponia</string>
+    <string name="custom_url_scheme">com.axion.hidroponia</string>
+</resources>

@@ -24,6 +24,7 @@ export default defineConfig({
   plugins: [react(), spaHtmlFallbackPlugin()],
   server: {
     port: 5173,
-    open: false
+    open: false,
+    host:true
   }
 });

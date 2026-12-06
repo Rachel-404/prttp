@@ -28,12 +28,14 @@ export default function initController() {
     try {
         (function () {
             const MODULO = "dht22";
-            const GPIOS_VALIDOS = ["GPIO 4", "GPIO 5", "GPIO 6", "GPIO 15", "GPIO 16", "GPIO 17", "GPIO 18", "GPIO 21"];
-            const PULLUPS_VALIDOS = ["externa_10k", "interna_esp32"];
+            const GPIOS_RESERVADOS_S3 = new Set([
+                0, 3, 19, 20, 22, 23, 24, 25,
+                26, 27, 28, 29, 30, 31, 32,
+                33, 34, 35, 36, 37, 45, 46
+            ]);
 
             const DEFAULTS_TECNICOS_DHT22 = {
-                pinGpio: "GPIO 6",
-                resistenciaPullUp: "externa_10k"
+                pinGpio: "6"
             };
 
             const estadoModuloDht22 = {
@@ -64,7 +66,6 @@ export default function initController() {
 
             const formTecnico = document.getElementById("form-tecnico-dht22");
             const selectGpio = document.getElementById("tec-dht22-gpio");
-            const selectPullUp = document.getElementById("tec-dht22-pullup");
             const errorTecnico = document.getElementById("error-tecnico-dht22");
             const btnRestaurarFabrica = document.getElementById("btn-restaurar-fabrica-dht22");
 
@@ -119,8 +120,10 @@ export default function initController() {
                 if (Number.isFinite(Number(p.humMax))) estadoModuloDht22.humedadMaxima = Number(p.humMax);
                 if (Number.isFinite(Number(p.offsetTemperatura))) estadoModuloDht22.offsetTemperatura = Number(p.offsetTemperatura);
                 if (Number.isFinite(Number(p.offsetHumedad))) estadoModuloDht22.offsetHumedad = Number(p.offsetHumedad);
-                if (GPIOS_VALIDOS.includes(p.pinGpio)) estadoTecnicoDht22.pinGpio = p.pinGpio;
-                if (PULLUPS_VALIDOS.includes(p.resistenciaPullUp)) estadoTecnicoDht22.resistenciaPullUp = p.resistenciaPullUp;
+                if (p.pinGpio != null) {
+                    const soloNum = String(p.pinGpio).replace(/\D+/g, "");
+                    if (soloNum) estadoTecnicoDht22.pinGpio = soloNum;
+                }
 
                 sincronizarFormulario();
             }
@@ -175,7 +178,6 @@ export default function initController() {
                 if (inputOffsetTemp) inputOffsetTemp.value = estadoModuloDht22.offsetTemperatura.toFixed(1);
                 if (inputOffsetHum) inputOffsetHum.value = estadoModuloDht22.offsetHumedad.toFixed(1);
                 if (selectGpio) selectGpio.value = estadoTecnicoDht22.pinGpio;
-                if (selectPullUp) selectPullUp.value = estadoTecnicoDht22.resistenciaPullUp;
             }
 
             function mostrarError(el, msg) {
@@ -282,19 +284,15 @@ export default function initController() {
                     e.preventDefault();
                     limpiarError(errorTecnico);
 
-                    const pinGpio = selectGpio.value;
-                    const resistenciaPullUp = selectPullUp.value;
+                    const rawPin = String(selectGpio.value || "").trim().replace(/\D+/g, "");
+                    const numGpio = Number.parseInt(rawPin, 10);
 
-                    if (!GPIOS_VALIDOS.includes(pinGpio)) {
-                        mostrarError(errorTecnico, "Selecciona un pin GPIO válido.");
-                        return;
-                    }
-                    if (!PULLUPS_VALIDOS.includes(resistenciaPullUp)) {
-                        mostrarError(errorTecnico, "Selecciona una resistencia Pull-Up válida.");
+                    if (!rawPin || !Number.isFinite(numGpio) || numGpio < 1 || numGpio > 48 || GPIOS_RESERVADOS_S3.has(numGpio)) {
+                        mostrarError(errorTecnico, "Indica un número de pin GPIO válido del ESP32-S3 (1–48, no reservado).");
                         return;
                     }
 
-                    estadoTecnicoDht22 = { pinGpio, resistenciaPullUp };
+                    estadoTecnicoDht22 = { pinGpio: String(numGpio) };
                     try {
                         await guardarTecnicoEnBackend();
                         mostrarToast("Configuración técnica DHT22 guardada.");
@@ -308,7 +306,7 @@ export default function initController() {
                 btnRestaurarFabrica.addEventListener("click", () => {
                     abrirModalConfirmacion({
                         titulo: "¿Restaurar valores de fábrica?",
-                        mensaje: "Se restablecerán el pin GPIO 6 y la resistencia Pull-Up integrada de 10 kΩ.",
+                        mensaje: "Se restablecerá el pin GPIO 6 por defecto.",
                         claseBoton: "btn-modal-pausar",
                         onAceptar: async () => {
                             estadoTecnicoDht22 = { ...DEFAULTS_TECNICOS_DHT22 };

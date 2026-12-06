@@ -171,7 +171,8 @@ export default function initController() {
                 [inputIpLocal, inputMascara, inputGateway, inputDns].forEach((el) => {
                     if (!el) return;
                     el.readOnly = !esEstatica;
-                    el.style.opacity = esEstatica ? "1" : "0.75";
+                    el.disabled = !esEstatica;
+                    el.classList.toggle("campo-solo-lectura", !esEstatica);
                 });
                 if (grupoIpEstatica) grupoIpEstatica.hidden = false;
             }
@@ -223,8 +224,8 @@ export default function initController() {
 
                     const buf = disp.configBuffer || {};
                     if (inputMuestreo && (buf.muestreoSeg || buf.envioSeg) && document.activeElement !== inputMuestreo) {
-                        const val = Math.min(3600, Math.max(15, Number(buf.muestreoSeg || buf.envioSeg) || 300));
-                        inputMuestreo.value = String(val);
+                        const segs = Math.min(900, Math.max(180, Number(buf.muestreoSeg || buf.envioSeg) || 300));
+                        inputMuestreo.value = String(Math.round(segs / 60));
                     }
 
                     if (incluirRedesWifi) {
@@ -349,11 +350,12 @@ export default function initController() {
             if (formBuffer) {
                 formBuffer.addEventListener("submit", async (e) => {
                     e.preventDefault();
-                    const muestreoSeg = Number(inputMuestreo?.value || 300);
-                    if (!Number.isFinite(muestreoSeg) || muestreoSeg < 15 || muestreoSeg > 3600) {
-                        mostrarToast("La frecuencia de muestreo debe estar entre 15 s y 3600 s.");
+                    const muestreoMin = Number(inputMuestreo?.value || 5);
+                    if (!Number.isFinite(muestreoMin) || !Number.isInteger(muestreoMin) || muestreoMin < 3 || muestreoMin > 15) {
+                        mostrarToast("La frecuencia de recolección debe estar entre 3 y 15 minutos.");
                         return;
                     }
+                    const muestreoSeg = muestreoMin * 60;
                     const payloadBuffer = {
                         muestreoSeg,
                         envioSeg: muestreoSeg

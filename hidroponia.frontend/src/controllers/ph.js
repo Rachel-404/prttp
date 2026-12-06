@@ -32,14 +32,11 @@ export default function initController() {
                 "4.00": "Buffer Ácido pH 4.00",
                 "10.00": "Buffer Alcalino pH 10.00"
             };
-            const GPIOS_ADC_VALIDOS = [
-                "GPIO1_ADC1", "GPIO2_ADC1", "GPIO3_ADC1", "GPIO4_ADC1",
-                "GPIO5_ADC1", "GPIO6_ADC1", "GPIO7_ADC1"
-            ];
+            const GPIOS_ADC_VALIDOS = ["1", "2", "4", "5", "6", "7", "8", "9", "10"];
             const ATENUACIONES_VALIDAS = ["11db", "6db", "2.5db", "0db"];
 
             const DEFAULTS_TECNICOS_PH = {
-                gpioAdc: "GPIO4_ADC1",
+                gpioAdc: "4",
                 atenuacionAdc: "11db"
             };
 
@@ -118,7 +115,10 @@ export default function initController() {
                 const p = cfg.parametrosTecnicos || {};
                 if (Number.isFinite(Number(p.voltajeNeutroMv))) estadoModuloPh.voltajeNeutroMv = Number(p.voltajeNeutroMv);
                 if (Number.isFinite(Number(p.voltajeAcidoMv))) estadoModuloPh.voltajeAcidoMv = Number(p.voltajeAcidoMv);
-                if (GPIOS_ADC_VALIDOS.includes(p.gpioAdc)) estadoTecnicoPh.gpioAdc = p.gpioAdc;
+                if (p.gpioAdc != null) {
+                    const num = (String(p.gpioAdc).match(/(\d+)/) || [])[1];
+                    if (num && GPIOS_ADC_VALIDOS.includes(num)) estadoTecnicoPh.gpioAdc = num;
+                }
                 if (ATENUACIONES_VALIDAS.includes(p.atenuacionAdc)) estadoTecnicoPh.atenuacionAdc = p.atenuacionAdc;
                 sincronizarFormulario();
             }
@@ -291,11 +291,11 @@ export default function initController() {
                     e.preventDefault();
                     limpiarError(errorTecnico);
 
-                    const gpioAdc = selectGpioAdc ? selectGpioAdc.value : "GPIO4_ADC1";
+                    const gpioAdc = String(selectGpioAdc ? selectGpioAdc.value : "4").trim();
                     const atenuacionAdc = selectAtenuacion ? selectAtenuacion.value : "11db";
 
                     if (!GPIOS_ADC_VALIDOS.includes(gpioAdc)) {
-                        mostrarError(errorTecnico, "Selecciona un canal GPIO / ADC1 válido.");
+                        mostrarError(errorTecnico, "Indica un pin ADC1 válido del ESP32-S3 (1–10, excepto GPIO 3).");
                         return;
                     }
                     if (!ATENUACIONES_VALIDAS.includes(atenuacionAdc)) {

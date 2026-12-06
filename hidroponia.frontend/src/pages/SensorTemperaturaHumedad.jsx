@@ -110,29 +110,23 @@ export default function SensorTemperaturaHumedad() {
 
             <form id="form-tecnico-dht22" className="cuerpo-card" noValidate>
               <fieldset className="subseccion-tecnica">
-                <legend className="subtitulo-tecnico">Pin Digital One-Wire y Resistencia Pull-Up</legend>
+                <legend className="subtitulo-tecnico">Pin Digital One-Wire</legend>
 
-                <div className="fila-dos-cols">
-                  <div className="grupo-campo">
-                    <label htmlFor="tec-dht22-gpio" className="etiqueta-campo">Pin Digital de Datos</label>
-                    <select id="tec-dht22-gpio" name="pinGpio" className="campo-control" defaultValue="GPIO 6">
-                      <option value="GPIO 4">GPIO 4</option>
-                      <option value="GPIO 5">GPIO 5</option>
-                      <option value="GPIO 6">GPIO 6</option>
-                      <option value="GPIO 15">GPIO 15</option>
-                      <option value="GPIO 16">GPIO 16</option>
-                      <option value="GPIO 17">GPIO 17</option>
-                      <option value="GPIO 18">GPIO 18</option>
-                      <option value="GPIO 21">GPIO 21</option>
-                    </select>
-                  </div>
-
-                  <div className="grupo-campo">
-                    <label htmlFor="tec-dht22-pullup" className="etiqueta-campo">Resistencia Pull-Up</label>
-                    <select id="tec-dht22-pullup" name="resistenciaPullUp" className="campo-control" defaultValue="externa_10k">
-                      <option value="externa_10k">Externa 10 kΩ instalada</option>
-                      <option value="interna_esp32">Interna del ESP32-S3</option>
-                    </select>
+                <div className="grupo-campo">
+                  <label htmlFor="tec-dht22-gpio" className="etiqueta-campo">Pin Digital de Datos</label>
+                  <div className="campo-gpio-prefijo">
+                    <span className="prefijo-gpio" aria-hidden="true">GPIO</span>
+                    <input
+                      type="number"
+                      id="tec-dht22-gpio"
+                      name="pinGpio"
+                      className="campo-control input-gpio-num"
+                      min="1"
+                      max="48"
+                      step="1"
+                      defaultValue="6"
+                      required
+                    />
                   </div>
                 </div>
               </fieldset>

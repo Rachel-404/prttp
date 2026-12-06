@@ -19,8 +19,9 @@ function obtenerTokenJwt() {
 
 async function request(path, options = {}) {
   const token = obtenerTokenJwt();
+  const esFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   const headers = {
-    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(options.body && !esFormData ? { "Content-Type": "application/json" } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {})
   };
@@ -89,6 +90,23 @@ export const apiPut = (path, body) =>
   request(path, { method: "PUT", body: body !== undefined ? JSON.stringify(body) : undefined });
 export const apiPatch = (path, body) =>
   request(path, { method: "PATCH", body: body !== undefined ? JSON.stringify(body) : undefined });
+export const apiDelete = (path) => request(path, { method: "DELETE" });
+export const apiUpload = (path, formData) => request(path, { method: "POST", body: formData });
+export async function apiFetchBlobUrl(path) {
+  const resp = await request(path, { method: "GET", rawResponse: true });
+  const blob = await resp.blob();
+  return URL.createObjectURL(blob);
+}
+
+export async function apiPostBlobUrl(path, body) {
+  const resp = await request(path, {
+    method: "POST",
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    rawResponse: true
+  });
+  const blob = await resp.blob();
+  return URL.createObjectURL(blob);
+}
 
 export async function apiDownload(path, filename) {
   const resp = await request(path, { method: "GET", rawResponse: true });

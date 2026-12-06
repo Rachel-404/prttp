@@ -127,16 +127,21 @@ export default function SensorPh() {
 
                 <div className="fila-dos-cols">
                   <div className="grupo-campo">
-                    <label htmlFor="tec-ph-gpio" className="etiqueta-campo">Pin GPIO / Canal ADC1</label>
-                    <select id="tec-ph-gpio" name="gpioAdc" className="campo-control" defaultValue="GPIO4_ADC1">
-                      <option value="GPIO1_ADC1">GPIO 1</option>
-                      <option value="GPIO2_ADC1">GPIO 2</option>
-                      <option value="GPIO3_ADC1">GPIO 3</option>
-                      <option value="GPIO4_ADC1">GPIO 4</option>
-                      <option value="GPIO5_ADC1">GPIO 5</option>
-                      <option value="GPIO6_ADC1">GPIO 6</option>
-                      <option value="GPIO7_ADC1">GPIO 7</option>
-                    </select>
+                    <label htmlFor="tec-ph-gpio" className="etiqueta-campo">Pin ADC1</label>
+                    <div className="campo-gpio-prefijo">
+                      <span className="prefijo-gpio" aria-hidden="true">GPIO</span>
+                      <input
+                        type="number"
+                        id="tec-ph-gpio"
+                        name="gpioAdc"
+                        className="campo-control input-gpio-num"
+                        min="1"
+                        max="10"
+                        step="1"
+                        defaultValue="4"
+                        required
+                      />
+                    </div>
                   </div>
 
                   <div className="grupo-campo">
