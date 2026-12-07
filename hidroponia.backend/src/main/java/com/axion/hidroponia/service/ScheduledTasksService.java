@@ -58,6 +58,19 @@ public class ScheduledTasksService {
     }
 
     /**
+     * Evalúa cada 10 segundos los relés programados por ciclo (X min ON / Y min OFF) o por horario (ej. 18:00 a 06:00).
+     */
+    @Scheduled(fixedDelay = 10000)
+    public void evaluarProgramacionHorariaReles() {
+        List<Dispositivo> dispositivos = dispositivoRepo.findAll();
+        for (Dispositivo disp : dispositivos) {
+            if (disp.isConectado()) {
+                telemetryService.evaluarRelesTemporizados(disp.getId());
+            }
+        }
+    }
+
+    /**
      * Watchdog de conectividad del ESP32-S3 cada 15 segundos (límite dinámico: máx(60s, 3 * envioSeg)).
      */
     @Scheduled(fixedDelay = 15000)

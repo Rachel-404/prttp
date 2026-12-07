@@ -240,8 +240,84 @@ public class TelemetryService {
         if (disp == null || !disp.isConectado()) {
             return;
         }
+        evaluarRelesTemporizados(id);
         telemetriaRepo.findTopByDispositivoIdOrderByIdDesc(id)
                 .ifPresent(ultima -> evaluarModoAutomaticoReles(id, ultima));
+    }
+
+    /**
+     * Evalúa cada 10 s los relés en modo automático configurados por 'ciclo' (X min ON / Y min OFF)
+     * o por 'horario' diario (ej. 18:00 a 06:00). Respeta el Fail-Safe si el ESP32 está desconectado.
+     */
+    public void evaluarRelesTemporizados(String dispositivoId) {
+        String id = (dispositivoId != null && !dispositivoId.isBlank()) ? dispositivoId.trim() : "ESP32_HIDRO_01";
+        Dispositivo disp = dispositivoRepo.findById(id).orElse(null);
+        if (disp == null || !disp.isConectado()) {
+            return;
+        }
+        List<ReleCanal> reles = releRepo.findAllByOrderByCanalAsc();
+        if (reles.isEmpty()) {
+            return;
+        }
+
+        OffsetDateTime ahora = OffsetDateTime.now();
+        long ahoraEpochSeg = ahora.toEpochSecond();
+        java.time.LocalTime horaActual = ahora.toLocalTime();
+        int minutosAhora = horaActual.getHour() * 60 + horaActual.getMinute();
+
+        for (ReleCanal r : reles) {
+            if (!"automatico".equalsIgnoreCase(r.getModoOperacion())) {
+                continue;
+            }
+            Map<String, Object> regla = r.getReglaAuto();
+            if (regla == null || regla.isEmpty() || Boolean.FALSE.equals(regla.get("activa"))) {
+                continue;
+            }
+            String tipo = String.valueOf(regla.getOrDefault("tipo", "sensores")).trim().toLowerCase();
+            Boolean deseado = null;
+
+            if ("ciclo".equals(tipo)) {
+                Double onD = toDouble(regla.get("encendidoMin"));
+                Double offD = toDouble(regla.get("apagadoMin"));
+                Double inicioD = toDouble(regla.get("inicioCicloEpochSeg"));
+                if (onD != null && offD != null && onD >= 1 && offD >= 1) {
+                    long durOn = Math.round(onD) * 60L;
+                    long durOff = Math.round(offD) * 60L;
+                    long periodo = durOn + durOff;
+                    long baseEpoch = inicioD != null ? Math.round(inicioD) : 0L;
+                    long pos = Math.floorMod(ahoraEpochSeg - baseEpoch, periodo);
+                    deseado = (pos < durOn);
+                }
+            } else if ("horario".equals(tipo)) {
+                String hIni = String.valueOf(regla.getOrDefault("horaInicio", "")).trim();
+                String hFin = String.valueOf(regla.getOrDefault("horaFin", "")).trim();
+                Integer iniMin = parsearMinutosDelDia(hIni);
+                Integer finMin = parsearMinutosDelDia(hFin);
+                if (iniMin != null && finMin != null && !iniMin.equals(finMin)) {
+                    if (iniMin < finMin) {
+                        deseado = (minutosAhora >= iniMin && minutosAhora < finMin);
+                    } else {
+                        // Intervalo que cruza medianoche (ej. 18:00 a 06:00)
+                        deseado = (minutosAhora >= iniMin || minutosAhora < finMin);
+                    }
+                }
+            }
+
+            if (deseado != null && r.isEncendido() != deseado) {
+                r.setEncendido(deseado);
+                r.setActualizadoEn(ahora);
+                releRepo.save(r);
+                commandService.encolarComando(id, "SET_RELE", Map.of("canal", r.getCanal(), "encendido", deseado));
+            }
+        }
+    }
+
+    private Integer parsearMinutosDelDia(String hhmm) {
+        if (hhmm == null || !hhmm.matches("^([01]\\d|2[0-3]):[0-5]\\d$")) {
+            return null;
+        }
+        String[] partes = hhmm.split(":");
+        return Integer.parseInt(partes[0]) * 60 + Integer.parseInt(partes[1]);
     }
 
     private record ContextoVariable(Double valor, Double min, Double max, boolean disponible) {}
@@ -272,6 +348,10 @@ public class TelemetryService {
             Map<String, Object> regla = r.getReglaAuto();
             if (regla == null || regla.isEmpty()) {
                 continue;
+            }
+            String tipoRegla = String.valueOf(regla.getOrDefault("tipo", "sensores")).trim().toLowerCase();
+            if ("ciclo".equals(tipoRegla) || "horario".equals(tipoRegla)) {
+                continue; // Evaluados cada 10 s por evaluarRelesTemporizados()
             }
 
             List<Map<String, Object>> encenderList = extraerListaCondiciones(regla.get("encender"));

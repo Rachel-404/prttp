@@ -6,7 +6,7 @@ import Sidebar from "./Sidebar";
 import VoiceOrb from "./VoiceOrb";
 
 export default function Layout({ children, plana = false }) {
-  const { sidebarOculto, esAdministrador } = useAxion();
+  const { sidebarOculto, setSidebarOculto, esAdministrador } = useAxion();
   const navigate = useNavigate();
 
   const handleMainClick = (e) => {
@@ -23,7 +23,7 @@ export default function Layout({ children, plana = false }) {
   return (
     <>
       <div
-        className="layout-container"
+        className={`layout-container${sidebarOculto ? " sidebar-oculto" : ""}`}
         style={{
           gridTemplateColumns: sidebarOculto ? "0px minmax(0, 1fr)" : "250px minmax(0, 1fr)"
         }}
@@ -38,6 +38,13 @@ export default function Layout({ children, plana = false }) {
           {children}
         </main>
       </div>
+      {!sidebarOculto && (
+        <div
+          className="sidebar-mobile-backdrop"
+          aria-hidden="true"
+          onClick={() => setSidebarOculto(true)}
+        />
+      )}
       {esAdministrador && <VoiceOrb />}
     </>
   );

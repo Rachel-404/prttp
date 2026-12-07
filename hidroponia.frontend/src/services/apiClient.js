@@ -1,6 +1,24 @@
-const API_BASE_URL =
-  (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_API_BASE_URL) ||
-  "http://localhost:8080/api/v1";
+function resolverApiBaseUrl() {
+  const envUrl =
+    (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_API_BASE_URL) ||
+    "http://localhost:8080/api/v1";
+
+  // Si se abre por IP de red local (ej. http://192.168.0.105:5173) y el .env apunta a localhost,
+  // usar automáticamente el mismo hostname de la barra de direcciones para llegar al backend del PC.
+  if (
+    typeof window !== "undefined" &&
+    window.location &&
+    window.location.hostname &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1" &&
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(envUrl)
+  ) {
+    return envUrl.replace(/\/\/(localhost|127\.0\.0\.1)/i, `//${window.location.hostname}`);
+  }
+  return envUrl;
+}
+
+const API_BASE_URL = resolverApiBaseUrl();
 
 const CLAVE_SESION_ADMIN = "axion_sesion_activa";
 

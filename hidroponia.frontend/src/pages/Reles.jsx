@@ -21,7 +21,7 @@ export default function Reles() {
 
             <header className="encabezado-modulo">
                 <h1>Control de Equipos y Relés</h1>
-                <p className="subtitulo-modulo">Activación manual, automatización inteligente por sensores y asignación de pines GPIO.</p>
+                <p className="subtitulo-modulo">Activación manual, automatización por sensores, ciclos temporizados, horarios diarios y asignación de pines GPIO.</p>
             </header>
             <div className="reles-columna-unica">
 

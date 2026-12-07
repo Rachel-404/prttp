@@ -69,11 +69,16 @@ export function AxionProvider({ children }) {
   const [esClaro, setEsClaro] = useState(() =>
     resolverTemaClaro(localStorage.getItem(CLAVE_TEMA) || "oscuro")
   );
-  const [sidebarOculto, setSidebarOculto] = useState(false);
+  const [sidebarOculto, setSidebarOculto] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 768 : false
+  );
 
-  // Sincronizar sesión cada vez que cambia la ruta o el almacenamiento
+  // Sincronizar sesión cada vez que cambia la ruta o el almacenamiento; en móvil cerrar drawer al navegar
   useEffect(() => {
     setSesion(leerSesionGuardada());
+    if (typeof window !== "undefined" && window.innerWidth <= 768) {
+      setSidebarOculto(true);
+    }
   }, [location.pathname, location.search]);
 
   useEffect(() => {

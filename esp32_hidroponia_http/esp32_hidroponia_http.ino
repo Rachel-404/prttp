@@ -43,6 +43,7 @@
 #include <HTTPClient.h>
 #include <WebServer.h>
 #include <DNSServer.h>
+#include <ArduinoOTA.h>
 #include <Preferences.h>
 #include <ArduinoJson.h>
 #include <DHT.h>
@@ -75,7 +76,9 @@ enum EstadoLedConexion {
   LED_SIN_WIFI
 };
 
-void iniciarPortalCautivo(const String& motivo = "Sin conexión Wi-Fi o sin respuesta HTTP 200 del Backend");
+void iniciarApYPortalPermanente();
+void iniciarArduinoOta();
+void registrarFalloApi(const String& motivo);
 float leerEcBaseUsCm(float temperaturaAgua, bool pt100Valida, bool* tdsOkOut = nullptr);
 void aplicarEstadoRele(int canal, bool encendido, bool forzarLog = false);
 void apagarTodosLosReles(const String& motivo);
@@ -93,9 +96,11 @@ const char* EP_ESTADO          = "/api/v1/iot/estado";
 const char* DEFAULT_DEVICE_ID  = "ESP32_HIDRO_01";
 const char* DEFAULT_DEVICE_KEY = "axion_dev_esp32_key_2026";
 
-const char* PORTAL_AP_SSID            = "AXION_HIDRO_SETUP";
-const unsigned long PORTAL_TIMEOUT_MS = 180000; // 3 minutos
-const int MAX_FALLOS_HTTP_PORTAL      = 10;     // ~30 s sin recibir HTTP 200 del API -> abre portal
+const char* PORTAL_AP_SSID       = "AXION_HIDRO_SETUP";
+const char* PORTAL_AP_PASS       = "20140878";
+const char* OTA_HOSTNAME         = "axion-esp32";
+const char* OTA_PASSWORD         = "20140878";
+const int MAX_FALLOS_HTTP_PORTAL = 10; // ~30 s sin recibir HTTP 200 del API -> Fail-Safe apaga relés
 
 // Cadencia global configurable desde el Nodo Maestro (3 min a 15 min: 180 s a 900 s; defecto 300 s = 5 min)
 unsigned long intervaloTelemetriaMs       = 300000;
@@ -422,6 +427,18 @@ void guardarConfiguracionNvs(
   prefs.putString("devId", devId);
   prefs.putString("devKey", devKey);
   prefs.end();
+
+  // Sincronizar también en RAM para que la aplicación en caliente tome los cambios al instante
+  cfgSsid         = ssid;
+  cfgPass         = pass;
+  cfgAsignacionIp = (asignacionIp == "estatica") ? "estatica" : "dhcp";
+  cfgIpLocal      = ipLocal;
+  cfgMascara      = mascara;
+  cfgGateway      = gateway;
+  cfgDns          = dns;
+  cfgServerUrl    = normalizarServerUrl(serverUrl);
+  cfgDeviceId     = devId.length() > 0 ? devId : String(DEFAULT_DEVICE_ID);
+  cfgDeviceKey    = devKey.length() > 0 ? devKey : String(DEFAULT_DEVICE_KEY);
 }
 
 void cargarConfiguracionNvs() {
@@ -561,33 +578,102 @@ String escanearRedesHtml() {
   return html;
 }
 
-void iniciarPortalCautivo(const String& motivo) {
-  apagarTodosLosReles("Portal cautivo por pérdida de conexión: " + motivo);
-  establecerEstadoLed(LED_PORTAL_CAUTIVO);
-  Serial.println("\n[PORTAL] Iniciando SoftAP AXIÓN - IOT: " + String(PORTAL_AP_SSID));
-  Serial.println("[PORTAL] Motivo: " + motivo);
+WebServer portalServer(80);
+DNSServer portalDns;
+bool portalIniciado         = false;
+bool otaIniciado            = false;
+bool escaneoPortalPendiente = false;
+bool otaEnProgreso          = false;
+String listaRedesPortalHtml = "<p class='texto-guia'>Pulsa 'Buscar redes Wi-Fi' para escanear redes 2.4 GHz cercanas.</p>";
+String ultimoEstadoPortal   = "Portal permanente activo · Red propia siempre disponible en 192.168.4.1.";
 
-  WiFi.setAutoReconnect(false);
-  WiFi.disconnect(false, true);
-  WiFi.mode(WIFI_STA);
-  delay(50);
-  String listaRedesHtml = escanearRedesHtml();
+void registrarFalloApi(const String& motivo) {
+  ultimoEstadoPortal = motivo;
+  apagarTodosLosReles("Fail-Safe API: " + motivo);
+  establecerEstadoLed(WiFi.status() == WL_CONNECTED ? LED_WIFI_SIN_API : LED_SIN_WIFI);
+  Serial.println("[FAIL-SAFE] " + motivo + " (Portal permanente sigue activo en http://192.168.4.1)");
+}
 
-  // Modo WIFI_AP puro fija el radio en el canal 1 sin saltos de canal en segundo plano
-  WiFi.mode(WIFI_AP);
+void iniciarArduinoOta() {
+  if (otaIniciado) return;
+  ArduinoOTA.setHostname(OTA_HOSTNAME);
+  ArduinoOTA.setPassword(OTA_PASSWORD);
+
+  ArduinoOTA.onStart([]() {
+    otaEnProgreso = true;
+    apagarTodosLosReles("Actualización de firmware ArduinoOTA");
+    establecerEstadoLed(LED_PORTAL_CAUTIVO);
+    String tipo = (ArduinoOTA.getCommand() == U_FLASH) ? "sketch" : "filesystem";
+    Serial.println("\n[OTA] Iniciando carga inalámbrica (" + tipo + ")...");
+  });
+
+  ArduinoOTA.onEnd([]() {
+    otaEnProgreso = false;
+    Serial.println("\n[OTA] Firmware actualizado correctamente. Reiniciando...");
+  });
+
+  ArduinoOTA.onProgress([](unsigned int progreso, unsigned int total) {
+    static unsigned int ultimoPct = 999;
+    unsigned int pct = (total > 0) ? (progreso * 100U / total) : 0;
+    if (pct != ultimoPct && (pct % 10 == 0 || pct == 100)) {
+      ultimoPct = pct;
+      Serial.printf("[OTA] Progreso: %u%%\n", pct);
+    }
+  });
+
+  ArduinoOTA.onError([](ota_error_t error) {
+    otaEnProgreso = false;
+    Serial.printf("[OTA] Error[%u]: ", error);
+    if (error == OTA_AUTH_ERROR) Serial.println("Contraseña OTA incorrecta");
+    else if (error == OTA_BEGIN_ERROR) Serial.println("Error al iniciar partición");
+    else if (error == OTA_CONNECT_ERROR) Serial.println("Error de conexión");
+    else if (error == OTA_RECEIVE_ERROR) Serial.println("Error recibiendo datos");
+    else if (error == OTA_END_ERROR) Serial.println("Error al finalizar escritura");
+  });
+
+  ArduinoOTA.begin();
+  otaIniciado = true;
+  Serial.printf("[OTA] ArduinoOTA listo -> Puerto de red '%s' (IP AP: 192.168.4.1 | Clave: %s)\n",
+                OTA_HOSTNAME, OTA_PASSWORD);
+}
+
+void iniciarApYPortalPermanente() {
+  if (portalIniciado) return;
+
+  Serial.println("\n[PORTAL] Iniciando SoftAP permanente AXIÓN - IOT: " + String(PORTAL_AP_SSID));
+  WiFi.mode(WIFI_AP_STA);
+
   IPAddress apIp(192, 168, 4, 1);
   IPAddress apMask(255, 255, 255, 0);
   IPAddress dhcpStart(192, 168, 4, 2);
 
-  DNSServer dnsServer;
-  WebServer server(80);
-  unsigned long inicioPortal = millis();
-  bool escaneoPortalPendiente = false;
+  // Red propia WPA2 permanente (clave 20140878, canal inicial 1, hasta 4 clientes simultáneos)
+  WiFi.softAP(PORTAL_AP_SSID, PORTAL_AP_PASS, 1, 0, 4);
+#if CONFIG_LWIP_IPV6
+  WiFi.softAPenableIPv6(false);
+#endif
+  if (!WiFi.softAPConfig(apIp, apIp, apMask, dhcpStart, apIp)) {
+    Serial.println("[PORTAL] Advertencia: fallo al aplicar softAPConfig con DNS.");
+  }
+  apIp = WiFi.softAPIP();
 
-  auto enviarFormulario = [&]() {
+  auto enviarFormulario = [apIp]() {
+    bool staOk = (WiFi.status() == WL_CONNECTED);
+    bool apiOk = (staOk && (ultimoCodigoHttp == 200 || ultimoCodigoHttp == 201));
+    String estadoWifiTxt = staOk
+      ? ("Conectado a <strong>" + escaparHtml(cfgSsid) + "</strong> · IP <code>" + WiFi.localIP().toString() + "</code> · " + String(WiFi.RSSI()) + " dBm")
+      : (cfgSsid.length() > 0 ? ("Sin conexión a <strong>" + escaparHtml(cfgSsid) + "</strong>") : "Sin red Wi-Fi configurada");
+    String estadoApiTxt = apiOk
+      ? ("Backend OK (HTTP " + String(ultimoCodigoHttp) + ") -> <code>" + escaparHtml(cfgServerUrl) + "</code>")
+      : (cfgServerUrl.length() > 0
+          ? ("Sin respuesta del Backend (Último HTTP: " + String(ultimoCodigoHttp) + ") -> <code>" + escaparHtml(cfgServerUrl) + "</code>")
+          : "URL del Servidor Backend sin configurar");
+    String claseAlerta = apiOk ? "alerta ok" : (staOk ? "alerta warn" : "alerta");
+    long envioSegActual = (long)(intervaloTelemetriaMs / 1000UL);
+
     String html = "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'>"
       "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-      "<title>AXIÓN - IOT | Configuración ESP32-S3</title>"
+      "<title>AXIÓN - IOT | Portal Permanente ESP32-S3</title>"
       "<style>"
       ":root{--bg-nav:#111827;--bg-main:#0b1120;--bg-card:#162032;--text:#f8fafc;--muted:#94a3b8;"
       "--border:rgba(148,163,184,0.18);--ok:#16a34a;--ok-h:#15803d;--warn:#f59e0b;--crit:#dc2626;}"
@@ -597,14 +683,17 @@ void iniciarPortalCautivo(const String& motivo) {
       "display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}"
       ".brand{font-size:18px;font-weight:800;letter-spacing:.4px;}"
       ".badge{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;"
-      "font-size:12px;font-weight:700;background:rgba(245,158,11,0.16);color:#fbbf24;border:1px solid rgba(245,158,11,0.35);}"
-      ".dot{width:8px;height:8px;border-radius:50%;background:var(--warn);}"
-      ".wrap{max-width:680px;margin:20px auto;padding:0 16px 32px;display:flex;flex-direction:column;gap:18px;}"
-      ".alerta{background:rgba(220,38,38,0.15);border:1px solid #991b1b;color:#fee2e2;padding:10px 14px;border-radius:8px;font-size:13px;}"
+      "font-size:12px;font-weight:700;background:rgba(34,197,94,0.15);color:#4ade80;border:1px solid rgba(34,197,94,0.35);}"
+      ".dot{width:8px;height:8px;border-radius:50%;background:#22c55e;}"
+      ".wrap{max-width:700px;margin:20px auto;padding:0 16px 36px;display:flex;flex-direction:column;gap:16px;}"
+      ".alerta{background:rgba(220,38,38,0.14);border:1px solid #991b1b;color:#fee2e2;padding:12px 14px;border-radius:10px;font-size:13px;display:flex;flex-direction:column;gap:4px;}"
+      ".alerta.warn{background:rgba(245,158,11,0.14);border-color:#b45309;color:#fef3c7;}"
+      ".alerta.ok{background:rgba(22,163,74,0.14);border-color:#15803d;color:#dcfce7;}"
+      ".alerta code{background:rgba(0,0,0,0.28);padding:1px 5px;border-radius:4px;}"
       ".card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;box-shadow:0 4px 16px rgba(2,6,23,.28);}"
-      ".card-h{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}"
-      ".card-h h2{margin:0;font-size:16px;font-weight:700;}"
-      ".card-b{padding:16px 18px;display:flex;flex-direction:column;gap:14px;}"
+      ".card-h{padding:13px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}"
+      ".card-h h2{margin:0;font-size:15.5px;font-weight:700;}"
+      ".card-b{padding:15px 18px;display:flex;flex-direction:column;gap:13px;}"
       ".grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;}"
       ".campo{display:flex;flex-direction:column;gap:5px;}"
       ".pwd-wrap{position:relative;display:flex;align-items:center;}"
@@ -612,33 +701,37 @@ void iniciarPortalCautivo(const String& motivo) {
       ".pwd-btn{position:absolute;right:6px;border:1px solid var(--border);background:var(--bg-card);color:var(--muted);"
       "border-radius:6px;padding:4px 8px;font-size:12px;font-weight:600;cursor:pointer;}"
       ".pwd-btn:hover{color:var(--text);border-color:var(--muted);}"
-      "label{font-size:13px;font-weight:600;color:var(--muted);}"
+      "label{font-size:12.5px;font-weight:600;color:var(--muted);}"
       "input,select{width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-main);color:var(--text);font-size:14px;outline:none;}"
-      "input:focus,select:focus{border-color:var(--muted);}"
-      ".redes{display:flex;flex-direction:column;gap:8px;max-height:200px;overflow-y:auto;}"
-      ".red-btn{display:flex;justify-content:space-between;align-items:center;width:100%;padding:9px 12px;border-radius:8px;"
+      "input:focus,select:focus{border-color:#38bdf8;}"
+      ".redes{display:flex;flex-direction:column;gap:7px;max-height:180px;overflow-y:auto;}"
+      ".red-btn{display:flex;justify-content:space-between;align-items:center;width:100%;padding:8px 12px;border-radius:8px;"
       "border:1px solid var(--border);background:var(--bg-main);color:var(--text);cursor:pointer;text-align:left;font-size:13px;}"
       ".red-btn:hover{border-color:var(--ok);}"
       ".red-meta{color:var(--muted);font-size:12px;}"
       ".texto-guia{color:var(--muted);font-size:12.5px;margin:0;}"
-      ".acciones{display:flex;justify-content:flex-end;gap:10px;padding-top:6px;flex-wrap:wrap;}"
-      ".btn{border:none;border-radius:8px;padding:10px 16px;font-weight:600;font-size:13.5px;cursor:pointer;}"
+      ".acciones{display:flex;justify-content:flex-end;gap:10px;padding-top:4px;flex-wrap:wrap;}"
+      ".btn{border:none;border-radius:8px;padding:9px 15px;font-weight:600;font-size:13px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;}"
       ".btn-sec{background:var(--bg-main);color:var(--text);border:1px solid var(--border);}"
       ".btn-ok{background:var(--ok);color:#fff;}.btn-ok:hover{background:var(--ok-h);}"
       "</style></head><body>"
       "<header class='navbar'><span class='brand'>AXIÓN - IOT · ESP32-S3</span>"
-      "<span class='badge'><span class='dot'></span>Portal de Configuración Local</span></header>"
+      "<span class='badge'><span class='dot'></span>Wi-Fi Permanente 24/7</span></header>"
       "<main class='wrap'>"
-      "<div class='alerta'><strong>Estado:</strong> " + escaparHtml(motivo) + "</div>"
-      "<form method='POST' action='/guardar' style='display:flex;flex-direction:column;gap:18px;'>"
-      "<section class='card'><div class='card-h'><h2>1. Red Inalámbrica Wi-Fi 2.4 GHz</h2>"
-      "<a href='/escanear' class='btn btn-sec' style='text-decoration:none;padding:6px 12px;font-size:12px;'>Buscar redes Wi-Fi</a></div>"
-      "<div class='card-b'><p class='texto-guia'>Redes detectadas por el ESP32-S3:" +
-      (cfgSsid.length() > 0 ? " · Última red guardada en NVS: <strong>" + escaparHtml(cfgSsid) + "</strong>" : "") + "</p>"
-      "<div class='redes'>" + listaRedesHtml + "</div>"
+      "<div class='" + claseAlerta + "'>"
+      "<div><strong>Wi-Fi Salida:</strong> " + estadoWifiTxt + "</div>"
+      "<div><strong>Servidor API:</strong> " + estadoApiTxt + "</div>"
+      "<div style='margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;'>"
+      "<a href='/probar-envio' class='btn btn-sec' style='padding:5px 11px;font-size:12px;'>Probar envío ahora</a>"
+      "<a href='/portal' class='btn btn-sec' style='padding:5px 11px;font-size:12px;'>Actualizar estado</a>"
+      "</div></div>"
+      "<form method='POST' action='/guardar' style='display:flex;flex-direction:column;gap:16px;'>"
+      "<section class='card'><div class='card-h'><h2>1. Red Wi-Fi de Salida a Internet (2.4 GHz)</h2>"
+      "<a href='/escanear' class='btn btn-sec' style='padding:6px 12px;font-size:12px;'>Buscar redes Wi-Fi</a></div>"
+      "<div class='card-b'><div class='redes'>" + listaRedesPortalHtml + "</div>"
       "<div class='grid2'>"
       "<div class='campo'><label for='ssid'>SSID de Red Wi-Fi</label><input id='ssid' name='ssid' value='" + escaparHtml(cfgSsid) + "' placeholder='Ej. MiRed_2.4G' required></div>"
-      "<div class='campo'><label for='pass'>Contraseña Wi-Fi</label><div class='pwd-wrap'><input id='pass' type='password' name='pass' value='' placeholder='Dejar vacío para mantener actual'><button type='button' class='pwd-btn' onclick=\"togglePwd('pass',this)\">Ver</button></div></div>"
+      "<div class='campo'><label for='pass'>Contraseña Wi-Fi</label><div class='pwd-wrap'><input id='pass' type='password' name='pass' value='' placeholder='Vacío para mantener actual'><button type='button' class='pwd-btn' onclick=\"togglePwd('pass',this)\">Ver</button></div></div>"
       "</div>"
       "<div class='campo'><label for='asignacionIp'>Asignación IP</label>"
       "<select id='asignacionIp' name='asignacionIp' onchange='toggleIpEstatica()'>"
@@ -647,21 +740,21 @@ void iniciarPortalCautivo(const String& motivo) {
       "</select></div>"
       "<div id='grupo-ip-estatica' class='grid2'" + String(cfgAsignacionIp == "estatica" ? "" : " style='display:none'") + ">"
       "<div class='campo'><label for='ipLocal'>IP Local</label><input id='ipLocal' name='ipLocal' value='" + escaparHtml(cfgIpLocal) + "' placeholder='192.168.1.120'></div>"
-      "<div class='campo'><label for='mascara'>Máscara de Subred</label><input id='mascara' name='mascara' value='" + escaparHtml(cfgMascara.length() > 0 ? cfgMascara : "255.255.255.0") + "' placeholder='255.255.255.0'></div>"
+      "<div class='campo'><label for='mascara'>Máscara</label><input id='mascara' name='mascara' value='" + escaparHtml(cfgMascara.length() > 0 ? cfgMascara : "255.255.255.0") + "' placeholder='255.255.255.0'></div>"
       "<div class='campo'><label for='gateway'>Gateway</label><input id='gateway' name='gateway' value='" + escaparHtml(cfgGateway) + "' placeholder='192.168.1.1'></div>"
       "<div class='campo'><label for='dns'>DNS</label><input id='dns' name='dns' value='" + escaparHtml(cfgDns.length() > 0 ? cfgDns : "8.8.8.8") + "' placeholder='8.8.8.8'></div>"
       "</div></div></section>"
-      "<section class='card'><div class='card-h'><h2>2. Conexión HTTP al Servidor Backend</h2></div>"
+      "<section class='card'><div class='card-h'><h2>2. Servidor Backend (PC Local o VPS en Internet)</h2></div>"
       "<div class='card-b'>"
       "<div class='campo'><label for='serverUrl'>URL del Servidor Backend</label>"
       "<input id='serverUrl' name='serverUrl' value='" + escaparHtml(cfgServerUrl) + "' placeholder='http://192.168.1.100:8080 o https://api.tudominio.com' required></div>"
       "<div class='grid2'>"
-      "<div class='campo'><label for='devId'>Dispositivo ID</label>"
-      "<input id='devId' name='devId' value='" + escaparHtml(cfgDeviceId) + "' required></div>"
-      "<div class='campo'><label for='devKey'>Device Key</label>"
-      "<div class='pwd-wrap'><input id='devKey' type='password' name='devKey' value='' placeholder='Dejar vacío para mantener actual'><button type='button' class='pwd-btn' onclick=\"togglePwd('devKey',this)\">Ver</button></div></div>"
+      "<div class='campo'><label for='devId'>Dispositivo ID</label><input id='devId' name='devId' value='" + escaparHtml(cfgDeviceId) + "' required></div>"
+      "<div class='campo'><label for='devKey'>Device Key</label><div class='pwd-wrap'><input id='devKey' type='password' name='devKey' value='' placeholder='Vacío para mantener actual'><button type='button' class='pwd-btn' onclick=\"togglePwd('devKey',this)\">Ver</button></div></div>"
       "</div>"
-      "<div class='acciones'><button type='submit' class='btn btn-ok'>Guardar y Conectar al Backend</button></div>"
+      "<div class='campo'><label for='envioSeg'>Intervalo de envío de telemetría (180 a 900 seg)</label>"
+      "<input id='envioSeg' type='number' min='180' max='900' name='envioSeg' value='" + String(envioSegActual) + "' required></div>"
+      "<div class='acciones'><button type='submit' class='btn btn-ok'>Guardar Configuración</button></div>"
       "</div></section></form></main>"
       "<script>"
       "function togglePwd(id,btn){var el=document.getElementById(id);var ver=el.type==='password';el.type=ver?'text':'password';btn.textContent=ver?'Ocultar':'Ver';}"
@@ -669,126 +762,126 @@ void iniciarPortalCautivo(const String& motivo) {
       "function toggleIpEstatica(){"
       "var est=document.getElementById('asignacionIp').value==='estatica';"
       "document.getElementById('grupo-ip-estatica').style.display=est?'grid':'none';"
-      "document.getElementById('ipLocal').required=est;"
-      "document.getElementById('mascara').required=est;"
-      "document.getElementById('gateway').required=est;"
-      "}"
+      "document.getElementById('ipLocal').required=est;document.getElementById('mascara').required=est;document.getElementById('gateway').required=est;}"
       "toggleIpEstatica();"
-      "</script>"
-      "</body></html>";
-    inicioPortal = millis(); // Extiende el tiempo activo mientras el usuario tiene abierto el formulario
-    server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-    server.sendHeader("Connection", "close");
-    if (server.method() == HTTP_HEAD) {
-      server.send(200, "text/html", "");
+      "</script></body></html>";
+
+    portalServer.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    portalServer.sendHeader("Connection", "close");
+    if (portalServer.method() == HTTP_HEAD) {
+      portalServer.send(200, "text/html", "");
     } else {
-      server.send(200, "text/html", html);
+      portalServer.send(200, "text/html", html);
     }
   };
 
-  auto esHostDelPortal = [&]() -> bool {
-    String host = server.hostHeader();
+  auto esHostDelPortal = [apIp]() -> bool {
+    String host = portalServer.hostHeader();
     host.trim();
     int idxPuerto = host.indexOf(':');
     if (idxPuerto > 0) host = host.substring(0, idxPuerto);
-    String ipStr = apIp.toString();
-    // También contempla el caso borde en que falte espacio tras 'Host:' en cabeceras HTTP
-    return host.length() == 0 || host == ipStr || (ipStr.length() > 1 && host == ipStr.substring(1));
+    String ipApStr = apIp.toString();
+    String ipStaStr = (WiFi.status() == WL_CONNECTED) ? WiFi.localIP().toString() : "";
+    return host.length() == 0
+        || host == ipApStr
+        || (ipStaStr.length() > 0 && host == ipStaStr)
+        || host.equalsIgnoreCase(String(OTA_HOSTNAME) + ".local")
+        || (ipApStr.length() > 1 && host == ipApStr.substring(1));
   };
 
   const char* headerKeys[] = {"Accept", "User-Agent"};
-  server.collectHeaders(headerKeys, 2);
+  portalServer.collectHeaders(headerKeys, 2);
 
-  auto redirigirPortal = [&]() {
+  auto redirigirPortal = [apIp]() {
     String portalUrl = "http://" + apIp.toString() + "/portal";
-    Serial.println("[PORTAL HTTP] 302 " + server.hostHeader() + server.uri() + " -> " + portalUrl);
-    server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-    server.sendHeader("Pragma", "no-cache");
-    server.sendHeader("Expires", "-1");
-    server.sendHeader("Connection", "close");
-    server.sendHeader("Location", portalUrl, true);
-    server.send(302, "text/html",
+    portalServer.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    portalServer.sendHeader("Pragma", "no-cache");
+    portalServer.sendHeader("Expires", "-1");
+    portalServer.sendHeader("Connection", "close");
+    portalServer.sendHeader("Location", portalUrl, true);
+    portalServer.send(302, "text/html",
       "<!DOCTYPE html><html><head><meta http-equiv='refresh' content='0;url=" + portalUrl + "'></head>"
       "<body><a href='" + portalUrl + "'>Abrir portal AXION - IOT</a></body></html>");
   };
 
-  // Redirigir siempre '/' hacia '/portal' (o responder RFC 8908 si el cliente pide explícitamente captive+json)
-  server.on("/", HTTP_ANY, [&]() {
-    String accept = server.header("Accept");
+  portalServer.on("/", HTTP_ANY, [apIp, redirigirPortal]() {
+    String accept = portalServer.header("Accept");
     if (accept.indexOf("application/captive+json") >= 0) {
       String portalUrl = "http://" + apIp.toString() + "/portal";
       String json = "{\"captive\":true,\"user-portal-url\":\"" + portalUrl + "\"}";
-      Serial.println("[PORTAL HTTP] 200 application/captive+json -> " + portalUrl);
-      server.sendHeader("Cache-Control", "private, no-cache, no-store, must-revalidate");
-      server.send(200, "application/captive+json", json);
+      portalServer.sendHeader("Cache-Control", "private, no-cache, no-store, must-revalidate");
+      portalServer.send(200, "application/captive+json", json);
       return;
     }
     redirigirPortal();
   });
 
-  server.on("/portal", HTTP_ANY, [&]() {
+  portalServer.on("/portal", HTTP_ANY, [esHostDelPortal, redirigirPortal, enviarFormulario]() {
     if (!esHostDelPortal()) {
       redirigirPortal();
       return;
     }
-    Serial.println("[PORTAL HTTP] 200 /portal");
     enviarFormulario();
   });
 
-  server.on("/escanear", HTTP_GET, [&]() {
-    inicioPortal = millis();
+  portalServer.on("/escanear", HTTP_GET, []() {
     escaneoPortalPendiente = true;
-    server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-    server.sendHeader("Connection", "close");
-    server.send(200, "text/html",
-      "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'>"
-      "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+    portalServer.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    portalServer.sendHeader("Connection", "close");
+    portalServer.send(200, "text/html",
+      "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
       "<meta http-equiv='refresh' content='4;url=/portal'>"
-      "<style>body{font-family:Inter,system-ui,sans-serif;background:#0b1120;color:#f8fafc;"
-      "display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px}"
+      "<style>body{font-family:Inter,system-ui,sans-serif;background:#0b1120;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px}"
       ".card{background:#162032;border:1px solid rgba(148,163,184,0.18);border-radius:12px;padding:28px;max-width:420px;text-align:center}"
       "h2{color:#fbbf24;margin-top:0}p{color:#94a3b8}</style></head><body><div class='card'>"
       "<h2>Buscando redes Wi-Fi</h2><p>Escaneando banda 2.4 GHz, volverás al portal en unos segundos...</p></div>"
       "<script>setTimeout(function(){window.location.replace('/portal');},3800);</script></body></html>");
   });
 
-  // Endpoints estándar de detección de Portal Cautivo (Android, Samsung, iOS/macOS, Windows, Linux)
-  server.on("/generate_204", HTTP_ANY, redirigirPortal);
-  server.on("/gen_204", HTTP_ANY, redirigirPortal);
-  server.on("/mobile/status.php", HTTP_ANY, redirigirPortal);
-  server.on("/hotspot-detect.html", HTTP_ANY, redirigirPortal);
-  server.on("/library/test/success.html", HTTP_ANY, redirigirPortal);
-  server.on("/library/test/success.txt", HTTP_ANY, redirigirPortal);
-  server.on("/connecttest.txt", HTTP_ANY, redirigirPortal);
-  server.on("/ncsi.txt", HTTP_ANY, redirigirPortal);
-  server.on("/redirect", HTTP_ANY, redirigirPortal);
-  server.on("/canonical.html", HTTP_ANY, redirigirPortal);
-  server.on("/success.txt", HTTP_ANY, redirigirPortal);
-  server.on("/fwlink", HTTP_ANY, redirigirPortal);
-  server.on("/check_network_status.txt", HTTP_ANY, redirigirPortal);
-  server.on("/static/hotspot.txt", HTTP_ANY, redirigirPortal);
+  portalServer.on("/probar-envio", HTTP_GET, []() {
+    forzarEnvioTelemetriaPendiente = true;
+    portalServer.sendHeader("Location", "/portal", true);
+    portalServer.send(302, "text/plain", "Probando envio...");
+  });
 
-  server.onNotFound([&]() {
+  // Endpoints estándar de detección de Portal Cautivo
+  portalServer.on("/generate_204", HTTP_ANY, redirigirPortal);
+  portalServer.on("/gen_204", HTTP_ANY, redirigirPortal);
+  portalServer.on("/mobile/status.php", HTTP_ANY, redirigirPortal);
+  portalServer.on("/hotspot-detect.html", HTTP_ANY, redirigirPortal);
+  portalServer.on("/library/test/success.html", HTTP_ANY, redirigirPortal);
+  portalServer.on("/library/test/success.txt", HTTP_ANY, redirigirPortal);
+  portalServer.on("/connecttest.txt", HTTP_ANY, redirigirPortal);
+  portalServer.on("/ncsi.txt", HTTP_ANY, redirigirPortal);
+  portalServer.on("/redirect", HTTP_ANY, redirigirPortal);
+  portalServer.on("/canonical.html", HTTP_ANY, redirigirPortal);
+  portalServer.on("/success.txt", HTTP_ANY, redirigirPortal);
+  portalServer.on("/fwlink", HTTP_ANY, redirigirPortal);
+  portalServer.on("/check_network_status.txt", HTTP_ANY, redirigirPortal);
+  portalServer.on("/static/hotspot.txt", HTTP_ANY, redirigirPortal);
+
+  portalServer.onNotFound([esHostDelPortal, redirigirPortal, enviarFormulario]() {
     if (!esHostDelPortal()) {
       redirigirPortal();
-    } else if (server.uri() == "/favicon.ico") {
-      server.send(204, "text/plain", "");
+    } else if (portalServer.uri() == "/favicon.ico") {
+      portalServer.send(204, "text/plain", "");
     } else {
       enviarFormulario();
     }
   });
 
-  server.on("/guardar", HTTP_POST, [&]() {
-    String nuevoSsid = server.arg("ssid");
-    String nuevoPass = server.arg("pass");
-    String nuevaAsig = server.arg("asignacionIp");
-    String nuevaIp   = server.arg("ipLocal");
-    String nuevaMask = server.arg("mascara");
-    String nuevoGw   = server.arg("gateway");
-    String nuevoDns  = server.arg("dns");
-    String nuevoSrv  = normalizarServerUrl(server.arg("serverUrl"));
-    String nuevoId   = server.arg("devId");
-    String nuevaKey  = server.arg("devKey");
+  portalServer.on("/guardar", HTTP_POST, []() {
+    String nuevoSsid = portalServer.arg("ssid");
+    String nuevoPass = portalServer.arg("pass");
+    String nuevaAsig = portalServer.arg("asignacionIp");
+    String nuevaIp   = portalServer.arg("ipLocal");
+    String nuevaMask = portalServer.arg("mascara");
+    String nuevoGw   = portalServer.arg("gateway");
+    String nuevoDns  = portalServer.arg("dns");
+    String nuevoSrv  = normalizarServerUrl(portalServer.arg("serverUrl"));
+    String nuevoId   = portalServer.arg("devId");
+    String nuevaKey  = portalServer.arg("devKey");
+    long nuevoEnvio  = portalServer.arg("envioSeg").toInt();
     nuevoSsid.trim();
     nuevaAsig.trim();
     nuevaIp.trim();
@@ -799,93 +892,77 @@ void iniciarPortalCautivo(const String& motivo) {
     nuevaKey.trim();
 
     if (nuevoSsid.length() == 0 || nuevoSrv.length() == 0) {
-      server.send(400, "text/plain", "SSID y URL del Servidor Backend son obligatorios.");
+      portalServer.send(400, "text/plain", "SSID y URL del Servidor Backend son obligatorios.");
       return;
     }
     if (nuevaAsig != "estatica") nuevaAsig = "dhcp";
     if (nuevaAsig == "estatica") {
       IPAddress ipTest, maskTest, gwTest, dnsTest;
       if (!ipTest.fromString(nuevaIp) || !maskTest.fromString(nuevaMask) || !gwTest.fromString(nuevoGw)) {
-        server.send(400, "text/plain", "IP Local, Máscara de Subred y Gateway deben ser direcciones IPv4 válidas.");
+        portalServer.send(400, "text/plain", "IP Local, Máscara y Gateway deben ser IPv4 válidas.");
         return;
       }
       if (nuevoDns.length() > 0 && !dnsTest.fromString(nuevoDns)) {
-        server.send(400, "text/plain", "La dirección DNS no es una IPv4 válida.");
+        portalServer.send(400, "text/plain", "La dirección DNS no es una IPv4 válida.");
         return;
       }
       if (nuevoDns.length() == 0) nuevoDns = "8.8.8.8";
     }
     if (nuevoId.length() == 0) nuevoId = DEFAULT_DEVICE_ID;
+    if (nuevoEnvio < 180L || nuevoEnvio > 900L) nuevoEnvio = (long)(intervaloTelemetriaMs / 1000UL);
 
-    // Solo reutilizar la contraseña anterior si el usuario mantiene exactamente el mismo SSID
     String passFinal = (nuevoPass.length() > 0) ? nuevoPass : ((nuevoSsid == cfgSsid) ? cfgPass : "");
     String keyFinal  = nuevaKey.length() > 0 ? nuevaKey : cfgDeviceKey;
+
+    bool cambioRedWifi = (nuevoSsid != cfgSsid) || (passFinal != cfgPass)
+                      || (nuevaAsig != cfgAsignacionIp)
+                      || (nuevaAsig == "estatica" && (nuevaIp != cfgIpLocal || nuevaMask != cfgMascara || nuevoGw != cfgGateway || nuevoDns != cfgDns));
+
     guardarConfiguracionNvs(nuevoSsid, passFinal, nuevoSrv, nuevoId, keyFinal,
                             nuevaAsig, nuevaIp, nuevaMask, nuevoGw, nuevoDns);
+    intervaloTelemetriaMs = (unsigned long)nuevoEnvio * 1000UL;
+    prefs.begin("axion_cfg", false);
+    prefs.putLong("envioSeg", nuevoEnvio);
+    prefs.end();
 
-    String resumenIp = (nuevaAsig == "estatica") ? ("IP Estática <code>" + escaparHtml(nuevaIp) + "</code>") : "DHCP Automático";
-    server.sendHeader("Connection", "close");
-    server.send(200, "text/html",
-      "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-      "<style>body{font-family:Inter,system-ui,sans-serif;background:#0b1120;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px}"
-      ".card{background:#162032;border:1px solid rgba(148,163,184,0.18);border-radius:12px;padding:28px;max-width:440px;text-align:center}"
-      "h2{color:#22c55e;margin-top:0}p{color:#94a3b8}</style></head><body><div class='card'>"
-      "<h2>Configuración Guardada</h2><p>El controlador <strong>" + escaparHtml(nuevoId) +
-      "</strong> se conectará a <strong>" + escaparHtml(nuevoSsid) + "</strong> · " + resumenIp + " y enviará lecturas a <code>" +
-      escaparHtml(nuevoSrv) + "</code>...</p></div></body></html>");
-    apagarTodosLosReles("Reinicio tras guardar portal cautivo");
-    delay(1500);
-    ESP.restart();
+    portalServer.sendHeader("Connection", "close");
+    if (!cambioRedWifi && WiFi.status() == WL_CONNECTED) {
+      // Aplicación en caliente sin reiniciar ni apagar relés
+      fallosHttpConsecutivos = 0;
+      forzarEnvioTelemetriaPendiente = true;
+      portalServer.send(200, "text/html",
+        "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<meta http-equiv='refresh' content='3;url=/portal'>"
+        "<style>body{font-family:Inter,system-ui,sans-serif;background:#0b1120;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px}"
+        ".card{background:#162032;border:1px solid rgba(34,197,94,0.35);border-radius:12px;padding:28px;max-width:440px;text-align:center}"
+        "h2{color:#22c55e;margin-top:0}p{color:#94a3b8}</style></head><body><div class='card'>"
+        "<h2>Aplicado en Caliente</h2><p>Se actualizó el destino a <code>" + escaparHtml(nuevoSrv) +
+        "</code> sin interrumpir los relés. Volviendo al portal...</p></div></body></html>");
+    } else {
+      portalServer.send(200, "text/html",
+        "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<style>body{font-family:Inter,system-ui,sans-serif;background:#0b1120;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px}"
+        ".card{background:#162032;border:1px solid rgba(148,163,184,0.18);border-radius:12px;padding:28px;max-width:440px;text-align:center}"
+        "h2{color:#22c55e;margin-top:0}p{color:#94a3b8}</style></head><body><div class='card'>"
+        "<h2>Configuración Guardada</h2><p>Reiniciando para conectar a <strong>" + escaparHtml(nuevoSsid) +
+        "</strong> y enviar datos a <code>" + escaparHtml(nuevoSrv) + "</code>. La red <strong>" +
+        String(PORTAL_AP_SSID) + "</strong> seguirá activa al reiniciar.</p></div></body></html>");
+      apagarTodosLosReles("Reinicio por cambio de red Wi-Fi en portal");
+      delay(1200);
+      ESP.restart();
+    }
   });
 
-  // En ESP32 Core 4.0.0 el 5.º argumento (dns = apIp) es obligatorio para que DHCP anuncie DNS = 192.168.4.1.
-  // No habilitamos DHCP Option 114 (http://192.168.4.1) porque Android 11+ espera JSON RFC 8908 sobre HTTPS
-  // y omite las pruebas HTTP /generate_204, impidiendo que aparezca la notificación "Iniciar sesión en la red".
-  WiFi.softAP(PORTAL_AP_SSID, nullptr, 1, 0, 4);
-#if CONFIG_LWIP_IPV6
-  WiFi.softAPenableIPv6(false);
-#endif
-  if (!WiFi.softAPConfig(apIp, apIp, apMask, dhcpStart, apIp)) {
-    Serial.println("[PORTAL] Advertencia: fallo al aplicar softAPConfig con DNS.");
-  }
-  apIp = WiFi.softAPIP();
-
-  dnsServer.setErrorReplyCode(DNSReplyCode::NoError);
-  dnsServer.setTTL(60);
-  if (dnsServer.start(53, "*", apIp)) {
-    Serial.println("[PORTAL] DNS catch-all iniciado en UDP 53 -> " + apIp.toString());
-  } else {
-    Serial.println("[PORTAL] Error al iniciar servidor DNS en UDP 53.");
+  portalDns.setErrorReplyCode(DNSReplyCode::NoError);
+  portalDns.setTTL(60);
+  if (portalDns.start(53, "*", apIp)) {
+    Serial.println("[PORTAL] DNS cautivo activo en UDP 53 -> " + apIp.toString());
   }
 
-  server.begin();
-  Serial.print("[PORTAL] Listo. Conéctate a '" + String(PORTAL_AP_SSID) + "' -> http://");
-  Serial.println(apIp);
-
-  while (millis() - inicioPortal < PORTAL_TIMEOUT_MS) {
-    dnsServer.processNextRequest();
-    server.handleClient();
-    if (escaneoPortalPendiente) {
-      escaneoPortalPendiente = false;
-      delay(80); // Permite cerrar limpiamente el socket HTTP antes de escanear canales
-      WiFi.mode(WIFI_AP_STA);
-      listaRedesHtml = escanearRedesHtml();
-      WiFi.mode(WIFI_AP);
-      inicioPortal = millis();
-    }
-    actualizarLedEstado();
-    delay(10);
-  }
-
-  Serial.println("[PORTAL] Tiempo agotado sin cambios. Retornando a operación normal sin reiniciar relés...");
-  server.stop();
-  dnsServer.stop();
-  WiFi.softAPdisconnect(true);
-  WiFi.mode(WIFI_STA);
-  inicioDesconexionWifi = millis();
-  ultimoIntentoReconectarMs = 0;
-  fallosHttpConsecutivos = 0;
-  establecerEstadoLed(LED_SIN_WIFI);
+  portalServer.begin();
+  portalIniciado = true;
+  Serial.printf("[PORTAL] Permanente activo 24/7 -> Wi-Fi: '%s' | Clave: '%s' | URL: http://%s/portal\n",
+                PORTAL_AP_SSID, PORTAL_AP_PASS, apIp.toString().c_str());
 }
 
 // ============================================================================
@@ -1789,7 +1866,7 @@ bool enviarTelemetriaHttp() {
 
   if (!ok && fallosHttpConsecutivos >= MAX_FALLOS_HTTP_PORTAL) {
     fallosHttpConsecutivos = 0;
-    iniciarPortalCautivo("El servidor API no respondió a los envíos de telemetría · Último código: HTTP " + String(ultimoCodigoHttp) + ".");
+    registrarFalloApi("El servidor API no respondió a los envíos de telemetría · Último código: HTTP " + String(ultimoCodigoHttp) + ".");
   }
   return ok;
 }
@@ -1834,13 +1911,14 @@ void consultarComandosHttp() {
 
   if (fallosHttpConsecutivos >= MAX_FALLOS_HTTP_PORTAL) {
     fallosHttpConsecutivos = 0;
-    iniciarPortalCautivo("El servidor API no devolvió HTTP 200 · Último código: HTTP " + String(ultimoCodigoHttp) + ".");
+    registrarFalloApi("El servidor API no devolvió HTTP 200 · Último código: HTTP " + String(ultimoCodigoHttp) + ".");
   }
 }
 
-void asegurarWifi(bool abrirPortalSiFalla) {
+void asegurarWifi(bool primerIntento) {
   if (cfgSsid.length() == 0 || cfgServerUrl.length() == 0) {
-    iniciarPortalCautivo("Sin configuración inicial de red Wi-Fi o URL del servidor Backend.");
+    apagarTodosLosReles("Sin configuración inicial de red Wi-Fi o servidor");
+    establecerEstadoLed(LED_PORTAL_CAUTIVO);
     return;
   }
 
@@ -1849,17 +1927,21 @@ void asegurarWifi(bool abrirPortalSiFalla) {
     return;
   }
 
-  // Fail-Safe inmediato: apagar relés en cuanto se detecta caída de Wi-Fi (sin esperar los 20 s de reconexión)
+  // Fail-Safe inmediato: apagar relés en cuanto se detecta caída de Wi-Fi
   apagarTodosLosReles("Sin conexión Wi-Fi");
-  if (!abrirPortalSiFalla) {
+
+  // Protección anti-cortes de canal: si hay un celular/laptop conectado al AP del ESP32,
+  // no barrer canales intentando reconectar STA hasta que guarde o se desconecte.
+  if (!primerIntento && WiFi.softAPgetStationNum() > 0) {
+    establecerEstadoLed(LED_PORTAL_CAUTIVO);
+    return;
+  }
+
+  if (!primerIntento) {
     if (inicioDesconexionWifi == 0) {
       inicioDesconexionWifi = millis();
     }
-    if (millis() - inicioDesconexionWifi >= 60000UL) {
-      iniciarPortalCautivo("Sin conexión Wi-Fi a '" + cfgSsid + "' por más de 60 segundos.");
-      return;
-    }
-    if (ultimoIntentoReconectarMs != 0 && millis() - ultimoIntentoReconectarMs < 5000UL) {
+    if (ultimoIntentoReconectarMs != 0 && millis() - ultimoIntentoReconectarMs < 20000UL) {
       establecerEstadoLed(LED_SIN_WIFI);
       return;
     }
@@ -1867,8 +1949,9 @@ void asegurarWifi(bool abrirPortalSiFalla) {
   ultimoIntentoReconectarMs = millis();
 
   establecerEstadoLed(LED_CONECTANDO_WIFI);
-  Serial.printf("Conectando a Wi-Fi '%s' (%s)...", cfgSsid.c_str(), cfgAsignacionIp.c_str());
-  WiFi.mode(WIFI_STA);
+  Serial.printf("Conectando STA a Wi-Fi '%s' (%s) manteniendo AP '%s' activo...",
+                cfgSsid.c_str(), cfgAsignacionIp.c_str(), PORTAL_AP_SSID);
+  WiFi.mode(WIFI_AP_STA);
   if (cfgAsignacionIp == "estatica") {
     IPAddress ip, gw, mask, dns;
     bool dnsOk = (cfgDns.length() > 0 && dns.fromString(cfgDns));
@@ -1888,34 +1971,41 @@ void asegurarWifi(bool abrirPortalSiFalla) {
   WiFi.setAutoReconnect(true);
   WiFi.begin(cfgSsid.c_str(), cfgPass.c_str());
 
+  // En arranque inicial esperar hasta 12 s atendiendo el portal y OTA; en loop() es no bloqueante
+  unsigned long esperaMaxMs = primerIntento ? 12000UL : 0UL;
   unsigned long inicio = millis();
   unsigned long ultimoPunto = inicio;
-  while (WiFi.status() != WL_CONNECTED && millis() - inicio < 20000) {
+  while (esperaMaxMs > 0 && WiFi.status() != WL_CONNECTED && millis() - inicio < esperaMaxMs) {
+    if (portalIniciado) {
+      portalDns.processNextRequest();
+      portalServer.handleClient();
+    }
+    if (otaIniciado) {
+      ArduinoOTA.handle();
+    }
     actualizarLedEstado();
     if (millis() - ultimoPunto >= 500) {
       ultimoPunto = millis();
       Serial.print(".");
     }
-    delay(50);
+    delay(20);
   }
 
   if (WiFi.status() == WL_CONNECTED) {
     inicioDesconexionWifi = 0;
     establecerEstadoLed(ultimoCodigoHttp == 200 ? LED_CONECTADO_OK : LED_WIFI_SIN_API);
-    Serial.printf("\n[Wi-Fi] Conectado. IP: %s | RSSI: %d dBm\n",
-                  WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    Serial.printf("\n[Wi-Fi] Conectado. IP STA: %s | IP AP: %s | RSSI: %d dBm\n",
+                  WiFi.localIP().toString().c_str(), WiFi.softAPIP().toString().c_str(), WiFi.RSSI());
     configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-    if (!abrirPortalSiFalla) {
+    if (!otaIniciado) {
+      iniciarArduinoOta();
+    }
+    if (!primerIntento) {
       forzarEnvioTelemetriaPendiente = true;
     }
-  } else {
+  } else if (primerIntento) {
     establecerEstadoLed(LED_SIN_WIFI);
-    Serial.println("\n[Wi-Fi] No se pudo conectar.");
-    if (abrirPortalSiFalla) {
-      iniciarPortalCautivo("No se pudo conectar a la red Wi-Fi '" + cfgSsid + "'.");
-    } else if (millis() - inicioDesconexionWifi >= 60000UL) {
-      iniciarPortalCautivo("Sin conexión Wi-Fi a '" + cfgSsid + "' por más de 60 segundos.");
-    }
+    Serial.println("\n[Wi-Fi] Aún sin conexión STA; portal permanente disponible en http://192.168.4.1/portal");
   }
 }
 
@@ -1963,16 +2053,26 @@ void setup() {
   digitalWrite(PIN_PT100_CS, HIGH);
   SPI.begin(PIN_PT100_SCK, PIN_PT100_SDO, PIN_PT100_SDI, PIN_PT100_CS);
 
+  // 2. Encender siempre la red propia permanente (AXION_HIDRO_SETUP / 20140878)
+  iniciarApYPortalPermanente();
+
+  // 3. Conectar STA al router guardado (si existe) manteniendo el AP activo
   asegurarWifi(true);
+
+  // 4. Iniciar ArduinoOTA después de tener IP STA (o sobre AP si aún no hay router) para que mDNS anuncie el puerto de red
+  iniciarArduinoOta();
 
   if (WiFi.status() == WL_CONNECTED && cfgServerUrl.length() > 0) {
     unsigned long esperaNtp = millis();
     while (obtenerTimestampIsoUtc().length() == 0 && millis() - esperaNtp < 2500) {
+      portalDns.processNextRequest();
+      portalServer.handleClient();
+      ArduinoOTA.handle();
       actualizarLedEstado();
-      delay(100);
+      delay(50);
     }
     if (!enviarTelemetriaHttp()) {
-      iniciarPortalCautivo("El servidor API no respondió HTTP 200 al envío inicial de sensores · Código: HTTP " + String(ultimoCodigoHttp) + ".");
+      registrarFalloApi("El servidor API no respondió HTTP 200 al envío inicial · Código: HTTP " + String(ultimoCodigoHttp) + ".");
     }
   }
   ultimoEnvioTelemetria  = millis();
@@ -1980,6 +2080,27 @@ void setup() {
 }
 
 void loop() {
+  if (portalIniciado) {
+    portalDns.processNextRequest();
+    portalServer.handleClient();
+  }
+  if (otaIniciado) {
+    ArduinoOTA.handle();
+  }
+
+  // Mientras se actualiza el firmware por OTA (Arduino IDE o Web), pausar telemetría y relés
+  if (otaEnProgreso) {
+    actualizarLedEstado();
+    delay(5);
+    return;
+  }
+
+  if (escaneoPortalPendiente) {
+    escaneoPortalPendiente = false;
+    delay(60);
+    listaRedesPortalHtml = escanearRedesHtml();
+  }
+
   actualizarLedEstado();
   asegurarWifi(false);
 

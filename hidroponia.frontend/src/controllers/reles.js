@@ -253,8 +253,33 @@ export default function initController() {
             }
 
             function normalizarReglaCanal(reglaRaw) {
-                if (reglaRaw && typeof reglaRaw === "object") {
-                    if (Array.isArray(reglaRaw.encender) && reglaRaw.encender.length > 0 && reglaRaw.activa !== false) {
+                if (reglaRaw && typeof reglaRaw === "object" && reglaRaw.activa !== false) {
+                    const tipoRaw = String(reglaRaw.tipo || "").toLowerCase();
+                    if (tipoRaw === "ciclo") {
+                        return {
+                            activa: true,
+                            tipo: "ciclo",
+                            encendidoMin: String(reglaRaw.encendidoMin ?? 5),
+                            apagadoMin: String(reglaRaw.apagadoMin ?? 5),
+                            horaInicio: "18:00",
+                            horaFin: "06:00",
+                            encender: [],
+                            apagar: []
+                        };
+                    }
+                    if (tipoRaw === "horario") {
+                        return {
+                            activa: true,
+                            tipo: "horario",
+                            encendidoMin: "5",
+                            apagadoMin: "5",
+                            horaInicio: reglaRaw.horaInicio || "18:00",
+                            horaFin: reglaRaw.horaFin || "06:00",
+                            encender: [],
+                            apagar: []
+                        };
+                    }
+                    if (Array.isArray(reglaRaw.encender) && reglaRaw.encender.length > 0) {
                         const encender = reglaRaw.encender.map((c, idx) => ({
                             variable: c.variable || "temp_aire",
                             condicion: c.condicion || "mayor_max",
@@ -270,11 +295,25 @@ export default function initController() {
                             umbral: c.umbral != null ? String(c.umbral) : "",
                             conector: idx === 0 ? null : (String(c.conector || "OR").toUpperCase() === "AND" ? "AND" : "OR")
                         }));
-                        return { activa: true, encender, apagar };
-                    }
-                    if (reglaRaw.variable && reglaRaw.variable !== "ninguna" && reglaRaw.activa !== false) {
                         return {
                             activa: true,
+                            tipo: "sensores",
+                            encendidoMin: "5",
+                            apagadoMin: "5",
+                            horaInicio: "18:00",
+                            horaFin: "06:00",
+                            encender,
+                            apagar
+                        };
+                    }
+                    if (reglaRaw.variable && reglaRaw.variable !== "ninguna") {
+                        return {
+                            activa: true,
+                            tipo: "sensores",
+                            encendidoMin: "5",
+                            apagadoMin: "5",
+                            horaInicio: "18:00",
+                            horaFin: "06:00",
                             encender: [{
                                 variable: reglaRaw.variable,
                                 condicion: reglaRaw.encenderCuando || "menor_min",
@@ -290,7 +329,16 @@ export default function initController() {
                         };
                     }
                 }
-                return { activa: false, encender: [], apagar: [] };
+                return {
+                    activa: false,
+                    tipo: "sensores",
+                    encendidoMin: "5",
+                    apagadoMin: "5",
+                    horaInicio: "18:00",
+                    horaFin: "06:00",
+                    encender: [],
+                    apagar: []
+                };
             }
 
             function renderizarTarjetasCanales() {
@@ -523,6 +571,7 @@ export default function initController() {
                             `;
                             contRegla.querySelector(".btn-crear-regla").addEventListener("click", () => {
                                 borrador.activa = true;
+                                borrador.tipo = "sensores";
                                 borrador.encender = [{ variable: "temp_aire", condicion: "mayor_max", umbral: "", conector: null }];
                                 borrador.apagar = [{ variable: "temp_aire", condicion: "en_rango", umbral: "", conector: null }];
                                 canalesConBorrador.add(canalObj.canal);
@@ -531,12 +580,107 @@ export default function initController() {
                             return;
                         }
 
-                        contRegla.appendChild(
-                            construirSubBloque("encender", "Encender si", "", borrador.encender, OPCIONES_ENCENDER)
-                        );
-                        contRegla.appendChild(
-                            construirSubBloque("apagar", "Apagar si", "Prioridad sobre encendido", borrador.apagar, OPCIONES_APAGAR)
-                        );
+                        // Selector de tipo de automatización: Sensores | Ciclo repetitivo | Horario diario
+                        const tipoWrap = document.createElement("div");
+                        tipoWrap.className = "subbloque-regla";
+                        tipoWrap.innerHTML = `
+                            <div class="cabecera-subbloque-regla">
+                                <span class="titulo-subbloque-regla">Tipo de automatización</span>
+                            </div>
+                            <select class="campo-control select-tipo-regla" aria-label="Tipo de automatización">
+                                <option value="sensores"${borrador.tipo === "sensores" ? " selected" : ""}>Por sensores (condiciones)</option>
+                                <option value="ciclo"${borrador.tipo === "ciclo" ? " selected" : ""}>Por ciclo repetitivo (min ON / min OFF)</option>
+                                <option value="horario"${borrador.tipo === "horario" ? " selected" : ""}>Por intervalo horario (ej. 18:00 a 06:00)</option>
+                            </select>
+                        `;
+                        const selTipo = tipoWrap.querySelector(".select-tipo-regla");
+                        selTipo.addEventListener("change", () => {
+                            borrador.tipo = selTipo.value;
+                            if (borrador.tipo === "sensores" && borrador.encender.length === 0) {
+                                borrador.encender = [{ variable: "temp_aire", condicion: "mayor_max", umbral: "", conector: null }];
+                                borrador.apagar = [{ variable: "temp_aire", condicion: "en_rango", umbral: "", conector: null }];
+                            }
+                            canalesConBorrador.add(canalObj.canal);
+                            renderizarBloqueRegla();
+                        });
+                        contRegla.appendChild(tipoWrap);
+
+                        if (borrador.tipo === "ciclo") {
+                            const secCiclo = document.createElement("div");
+                            secCiclo.className = "subbloque-regla";
+                            secCiclo.innerHTML = `
+                                <div class="cabecera-subbloque-regla">
+                                    <span class="titulo-subbloque-regla">Temporizador cíclico</span>
+                                    <span class="ayuda-subbloque-regla">1 a 1440 min</span>
+                                </div>
+                                <div class="grid-regla-tiempo">
+                                    <div class="campo-regla-tiempo">
+                                        <label class="etiqueta-campo">Encendido (min)</label>
+                                        <input type="number" min="1" max="1440" step="1" class="campo-control inp-ciclo-on" value="${borrador.encendidoMin}" />
+                                    </div>
+                                    <div class="campo-regla-tiempo">
+                                        <label class="etiqueta-campo">Apagado (min)</label>
+                                        <input type="number" min="1" max="1440" step="1" class="campo-control inp-ciclo-off" value="${borrador.apagadoMin}" />
+                                    </div>
+                                </div>
+                                <p class="ayuda-subbloque-regla resumen-tiempo-regla">Repite continuamente: ${borrador.encendidoMin} min encendido y ${borrador.apagadoMin} min apagado.</p>
+                            `;
+                            const inpOn = secCiclo.querySelector(".inp-ciclo-on");
+                            const inpOff = secCiclo.querySelector(".inp-ciclo-off");
+                            const resTxt = secCiclo.querySelector(".resumen-tiempo-regla");
+                            const actualizarResumenCiclo = () => {
+                                borrador.encendidoMin = inpOn.value;
+                                borrador.apagadoMin = inpOff.value;
+                                resTxt.textContent = `Repite continuamente: ${borrador.encendidoMin || "?"} min encendido y ${borrador.apagadoMin || "?"} min apagado.`;
+                                canalesConBorrador.add(canalObj.canal);
+                            };
+                            inpOn.addEventListener("input", actualizarResumenCiclo);
+                            inpOff.addEventListener("input", actualizarResumenCiclo);
+                            contRegla.appendChild(secCiclo);
+                        } else if (borrador.tipo === "horario") {
+                            const secHorario = document.createElement("div");
+                            secHorario.className = "subbloque-regla";
+                            const textoCruce = (ini, fin) =>
+                                ini && fin && ini > fin
+                                    ? `Encendido de ${ini} a ${fin} (cruce nocturno hasta el día siguiente).`
+                                    : `Encendido diariamente de ${ini || "--:--"} a ${fin || "--:--"}.`;
+                            secHorario.innerHTML = `
+                                <div class="cabecera-subbloque-regla">
+                                    <span class="titulo-subbloque-regla">Intervalo horario diario</span>
+                                    <span class="ayuda-subbloque-regla">Soporta cruce nocturno</span>
+                                </div>
+                                <div class="grid-regla-tiempo">
+                                    <div class="campo-regla-tiempo">
+                                        <label class="etiqueta-campo">Hora encendido</label>
+                                        <input type="time" class="campo-control inp-hora-ini" value="${borrador.horaInicio}" />
+                                    </div>
+                                    <div class="campo-regla-tiempo">
+                                        <label class="etiqueta-campo">Hora apagado</label>
+                                        <input type="time" class="campo-control inp-hora-fin" value="${borrador.horaFin}" />
+                                    </div>
+                                </div>
+                                <p class="ayuda-subbloque-regla resumen-tiempo-regla">${textoCruce(borrador.horaInicio, borrador.horaFin)}</p>
+                            `;
+                            const inpIni = secHorario.querySelector(".inp-hora-ini");
+                            const inpFin = secHorario.querySelector(".inp-hora-fin");
+                            const resTxt = secHorario.querySelector(".resumen-tiempo-regla");
+                            const actualizarResumenHorario = () => {
+                                borrador.horaInicio = inpIni.value;
+                                borrador.horaFin = inpFin.value;
+                                resTxt.textContent = textoCruce(borrador.horaInicio, borrador.horaFin);
+                                canalesConBorrador.add(canalObj.canal);
+                            };
+                            inpIni.addEventListener("change", actualizarResumenHorario);
+                            inpFin.addEventListener("change", actualizarResumenHorario);
+                            contRegla.appendChild(secHorario);
+                        } else {
+                            contRegla.appendChild(
+                                construirSubBloque("encender", "Encender si", "", borrador.encender, OPCIONES_ENCENDER)
+                            );
+                            contRegla.appendChild(
+                                construirSubBloque("apagar", "Apagar si", "Prioridad sobre encendido", borrador.apagar, OPCIONES_APAGAR)
+                            );
+                        }
 
                         const acciones = document.createElement("div");
                         acciones.className = "acciones-regla-auto";
@@ -549,6 +693,7 @@ export default function initController() {
                             try {
                                 const actualizado = await window.AxionApi.put(`/reles/${canalObj.canal}/regla`, {
                                     activa: false,
+                                    tipo: "ninguna",
                                     encender: [],
                                     apagar: []
                                 });
@@ -563,16 +708,33 @@ export default function initController() {
                         });
 
                         acciones.querySelector(".btn-guardar-regla").addEventListener("click", async () => {
-                            const encenderPayload = compilarListaPayload(borrador.encender, "Encender si");
-                            if (!encenderPayload) return;
-                            const apagarPayload = compilarListaPayload(borrador.apagar, "Apagar si");
-                            if (!apagarPayload) return;
-
-                            const payload = {
-                                activa: true,
-                                encender: encenderPayload,
-                                apagar: apagarPayload
-                            };
+                            let payload;
+                            if (borrador.tipo === "ciclo") {
+                                const onMin = Number.parseInt(borrador.encendidoMin, 10);
+                                const offMin = Number.parseInt(borrador.apagadoMin, 10);
+                                if (!Number.isInteger(onMin) || onMin < 1 || onMin > 1440 || !Number.isInteger(offMin) || offMin < 1 || offMin > 1440) {
+                                    mostrarToast("Ingresa minutos válidos entre 1 y 1440 para encendido y apagado.");
+                                    return;
+                                }
+                                payload = { activa: true, tipo: "ciclo", encendidoMin: onMin, apagadoMin: offMin };
+                            } else if (borrador.tipo === "horario") {
+                                if (!borrador.horaInicio || !borrador.horaFin || borrador.horaInicio === borrador.horaFin) {
+                                    mostrarToast("Selecciona horas de encendido y apagado válidas y distintas.");
+                                    return;
+                                }
+                                payload = { activa: true, tipo: "horario", horaInicio: borrador.horaInicio, horaFin: borrador.horaFin };
+                            } else {
+                                const encenderPayload = compilarListaPayload(borrador.encender, "Encender si");
+                                if (!encenderPayload) return;
+                                const apagarPayload = compilarListaPayload(borrador.apagar, "Apagar si");
+                                if (!apagarPayload) return;
+                                payload = {
+                                    activa: true,
+                                    tipo: "sensores",
+                                    encender: encenderPayload,
+                                    apagar: apagarPayload
+                                };
+                            }
                             try {
                                 const actualizado = await window.AxionApi.put(`/reles/${canalObj.canal}/regla`, payload);
                                 canalesConBorrador.delete(canalObj.canal);

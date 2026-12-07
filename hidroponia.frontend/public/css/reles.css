@@ -408,3 +408,20 @@ body.tema-claro .estado-rele-badge.apagado {
         max-width: 100%;
     }
 }
+
+.grid-regla-tiempo {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.campo-regla-tiempo {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.resumen-tiempo-regla {
+    margin: 4px 0 0 0;
+    line-height: 1.35;
+}

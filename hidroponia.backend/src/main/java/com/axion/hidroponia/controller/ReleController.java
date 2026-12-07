@@ -47,6 +47,11 @@ public class ReleController {
             String conector) {}
     public record ReglaAutoRequest(
             Boolean activa,
+            String tipo,
+            Integer encendidoMin,
+            Integer apagadoMin,
+            String horaInicio,
+            String horaFin,
             List<CondicionReglaRequest> encender,
             List<CondicionReglaRequest> apagar,
             String variable,
@@ -213,22 +218,57 @@ public class ReleController {
         Map<String, Object> regla = new LinkedHashMap<>();
         String resumenAuditoria;
 
-        boolean esFormatoCompuesto = req != null && (req.activa() != null || req.encender() != null || req.apagar() != null);
+        boolean esFormatoCompuesto = req != null
+                && (req.activa() != null || req.tipo() != null || req.encender() != null || req.apagar() != null);
         if (esFormatoCompuesto) {
             boolean activa = Boolean.TRUE.equals(req.activa());
             if (!activa) {
                 regla.put("activa", false);
+                regla.put("tipo", "ninguna");
                 regla.put("variable", "ninguna");
                 regla.put("encender", List.of());
                 regla.put("apagar", List.of());
                 resumenAuditoria = "Sin regla";
             } else {
-                List<Map<String, Object>> encList = validarCondiciones(req.encender(), CONDICIONES_ENCENDIDO, "encender");
-                List<Map<String, Object>> apaList = validarCondiciones(req.apagar(), CONDICIONES_APAGADO, "apagar");
-                regla.put("activa", true);
-                regla.put("encender", encList);
-                regla.put("apagar", apaList);
-                resumenAuditoria = encList.size() + " cond. encender / " + apaList.size() + " cond. apagar";
+                String tipo = req.tipo() != null ? req.tipo().trim().toLowerCase() : "sensores";
+                if ("ciclo".equals(tipo)) {
+                    int onMin = req.encendidoMin() != null ? req.encendidoMin() : 0;
+                    int offMin = req.apagadoMin() != null ? req.apagadoMin() : 0;
+                    if (onMin < 1 || onMin > 1440 || offMin < 1 || offMin > 1440) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                                "Los tiempos de encendido y apagado deben estar entre 1 y 1440 minutos.");
+                    }
+                    regla.put("activa", true);
+                    regla.put("tipo", "ciclo");
+                    regla.put("encendidoMin", onMin);
+                    regla.put("apagadoMin", offMin);
+                    regla.put("inicioCicloEpochSeg", OffsetDateTime.now().toEpochSecond());
+                    resumenAuditoria = "Ciclo: " + onMin + " min ON / " + offMin + " min OFF";
+                } else if ("horario".equals(tipo)) {
+                    String hIni = req.horaInicio() != null ? req.horaInicio().trim() : "";
+                    String hFin = req.horaFin() != null ? req.horaFin().trim() : "";
+                    if (!hIni.matches("^([01]\\d|2[0-3]):[0-5]\\d$") || !hFin.matches("^([01]\\d|2[0-3]):[0-5]\\d$")) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                                "Las horas de inicio y fin deben tener formato HH:mm (ej. 18:00 y 06:00).");
+                    }
+                    if (hIni.equals(hFin)) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                                "La hora de inicio y la hora de fin no pueden ser iguales.");
+                    }
+                    regla.put("activa", true);
+                    regla.put("tipo", "horario");
+                    regla.put("horaInicio", hIni);
+                    regla.put("horaFin", hFin);
+                    resumenAuditoria = "Horario: " + hIni + " a " + hFin;
+                } else {
+                    List<Map<String, Object>> encList = validarCondiciones(req.encender(), CONDICIONES_ENCENDIDO, "encender");
+                    List<Map<String, Object>> apaList = validarCondiciones(req.apagar(), CONDICIONES_APAGADO, "apagar");
+                    regla.put("activa", true);
+                    regla.put("tipo", "sensores");
+                    regla.put("encender", encList);
+                    regla.put("apagar", apaList);
+                    resumenAuditoria = encList.size() + " cond. encender / " + apaList.size() + " cond. apagar";
+                }
             }
         } else {
             String variable = (req != null && req.variable() != null) ? req.variable().trim().toLowerCase() : "ninguna";
