@@ -8,7 +8,6 @@ const PAGE_CSS = ["/css/reportes.css"];
 export default function NodoMaestro() {
   usePageStyles(PAGE_CSS);
   const [verWifiPass, setVerWifiPass] = useState(false);
-  const [verDeviceKey, setVerDeviceKey] = useState(false);
 
   useEffect(() => {
     const c1 = initCtrl1();
@@ -34,8 +33,8 @@ export default function NodoMaestro() {
                 </div>
 
                 <div className="tarjeta-metrica-contraste">
-                    <span className="etiqueta-metrica-contraste">Alimentación y Consumo</span>
-                    <strong id="nodo-alimentacion" className="valor-metrica-contraste">--</strong>
+                    <span className="etiqueta-metrica-contraste">IP Local</span>
+                    <strong id="nodo-ip-actual" className="valor-metrica-contraste">--</strong>
                 </div>
 
                 <div className="tarjeta-metrica-contraste">
@@ -62,9 +61,12 @@ export default function NodoMaestro() {
                             <legend className="subtitulo-tecnico">Red Inalámbrica</legend>
 
                             <div className="grupo-campo" style={{ marginBottom: "12px" }}>
-                                <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                                     <button type="button" id="btn-escanear-wifi" className="btn-modal btn-modal-cancelar">
                                         Buscar redes Wi-Fi
+                                    </button>
+                                    <button type="button" id="btn-cerrar-redes-wifi" className="btn-modal btn-modal-cancelar" hidden>
+                                        Ocultar redes
                                     </button>
                                     <span id="estado-escaneo-wifi" className="texto-guia"></span>
                                 </div>
@@ -149,36 +151,9 @@ export default function NodoMaestro() {
                                 <input type="text" id="nodo-server-url" name="serverUrl" className="campo-control campo-solo-lectura" defaultValue="--" readOnly disabled />
                             </div>
 
-                            <div className="fila-dos-cols">
-                                <div className="grupo-campo">
-                                    <label htmlFor="nodo-usuario" className="etiqueta-campo">Dispositivo ID</label>
-                                    <input type="text" id="nodo-usuario" name="usuario" className="campo-control campo-solo-lectura" defaultValue="ESP32_HIDRO_01" readOnly disabled />
-                                </div>
-
-                                <div className="grupo-campo">
-                                    <label htmlFor="nodo-pass-transporte" className="etiqueta-campo">Device Key</label>
-                                    <div className="campo-password-wrapper">
-                                        <input
-                                            type={verDeviceKey ? "text" : "password"}
-                                            id="nodo-pass-transporte"
-                                            name="passTransporte"
-                                            className="campo-control campo-password"
-                                            defaultValue=""
-                                            placeholder="Dejar vacío para mantener actual"
-                                        />
-                                        <button
-                                            type="button"
-                                            className="btn-ver-password"
-                                            aria-label={verDeviceKey ? "Ocultar Device Key" : "Mostrar Device Key"}
-                                            aria-pressed={verDeviceKey}
-                                            onClick={() => setVerDeviceKey((v) => !v)}
-                                        >
-                                            <span className="material-symbols-outlined" aria-hidden="true">
-                                                {verDeviceKey ? "visibility_off" : "visibility"}
-                                            </span>
-                                        </button>
-                                    </div>
-                                </div>
+                            <div className="grupo-campo">
+                                <label htmlFor="nodo-usuario" className="etiqueta-campo">Dispositivo ID</label>
+                                <input type="text" id="nodo-usuario" name="usuario" className="campo-control campo-solo-lectura" defaultValue="ESP32_HIDRO_01" readOnly disabled />
                             </div>
                         </fieldset>
 
@@ -225,11 +200,11 @@ export default function NodoMaestro() {
                 
                 <div className="card">
                     <header className="titulo-card">
-                        <h3>Pinout Manager Interactivo</h3>
-                        <span className="texto-guia">Matriz de asignación y reserva de pines GPIO</span>
+                        <h3>Mapa de Pines GPIO</h3>
+                        <span className="texto-guia">Vista informativa de pines asignados</span>
                     </header>
 
-                    <form id="form-pinout-nodo" className="cuerpo-card" noValidate>
+                    <div id="panel-pinout-nodo" className="cuerpo-card">
                         <div className="contenedor-tabla-registros">
                             <table className="tabla-historial" aria-label="Matriz de asignación de pines GPIO del ESP32-S3">
                                 <thead>
@@ -249,16 +224,7 @@ export default function NodoMaestro() {
                                 </tbody>
                             </table>
                         </div>
-
-                        <footer className="acciones-card acciones-tecnicas">
-                            <button type="button" id="btn-validar-pinout" className="btn-modal btn-modal-cancelar">
-                                Validar Mapa de Pines
-                            </button>
-                            <button type="submit" className="btn-modal btn-modal-activar">
-                                Guardar y Sincronizar Nodo
-                            </button>
-                        </footer>
-                    </form>
+                    </div>
                 </div>
 
             </div>

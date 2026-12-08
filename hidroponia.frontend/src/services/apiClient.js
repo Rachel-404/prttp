@@ -3,7 +3,7 @@ function resolverApiBaseUrl() {
     (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_API_BASE_URL) ||
     "http://localhost:8080/api/v1";
 
-  // Si se abre por IP de red local (ej. http://192.168.0.105:5173) y el .env apunta a localhost,
+  // Si se abre por IP de red local y el .env apunta a localhost,
   // usar automáticamente el mismo hostname de la barra de direcciones para llegar al backend del PC.
   if (
     typeof window !== "undefined" &&

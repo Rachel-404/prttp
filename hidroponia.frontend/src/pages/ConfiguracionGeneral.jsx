@@ -55,11 +55,6 @@ export default function ConfiguracionGeneral() {
                             </div>
 
                             <div className="grupo-campo">
-                                <label htmlFor="expiracion-sesion" className="etiqueta-campo">Expiración de Sesión</label>
-                                <input type="number" id="expiracion-sesion" name="expiracionSesion" className="campo-control" min="1" max="1440" step="1" defaultValue="30" required />
-                            </div>
-
-                            <div className="grupo-campo">
                                 <label htmlFor="password-actual" className="etiqueta-campo">Contraseña Actual</label>
                                 <input type="password" id="password-actual" name="passwordActual" className="campo-control" autoComplete="current-password" />
                             </div>
@@ -162,27 +157,52 @@ export default function ConfiguracionGeneral() {
                     <div className="cuerpo-card">
                         <p className="texto-guia">Registro cronológico inmutable de modificaciones realizadas sobre parámetros críticos, umbrales y hardware.</p>
 
-                        <div className="fila-dos-cols barra-filtros-auditoria">
+                        <div className="barra-filtros-auditoria-grid">
+                            <div className="grupo-campo campo-busqueda-auditoria">
+                                <label htmlFor="filtro-auditoria-busqueda" className="etiqueta-campo">Buscar</label>
+                                <input
+                                    type="search"
+                                    id="filtro-auditoria-busqueda"
+                                    className="campo-control"
+                                    placeholder="Parámetro, valor o responsable..."
+                                    autoComplete="off"
+                                />
+                            </div>
+
                             <div className="grupo-campo">
-                                <label htmlFor="filtro-auditoria-modulo" className="etiqueta-campo">Filtrar por módulo</label>
+                                <label htmlFor="filtro-auditoria-modulo" className="etiqueta-campo">Módulo</label>
                                 <select id="filtro-auditoria-modulo" className="campo-control" defaultValue="todos">
                                     <option value="todos">Todos los módulos</option>
-                                    <option value="pH">Sensor de pH Analógico</option>
+                                    <option value="pH">Sensor de pH</option>
                                     <option value="Conductividad">Conductividad / TDS</option>
                                     <option value="Nivel">Nivel de Agua</option>
                                     <option value="Temperatura del Agua">Temperatura del Agua</option>
                                     <option value="Microclima">Microclima Ambiental</option>
                                     <option value="Control de Equipos">Control de Equipos</option>
-                                    <option value="Nodo ESP32-S3">Nodo Maestro ESP32-S3</option>
+                                    <option value="Asistente Voz">Asistente Axion</option>
+                                    <option value="Nodo ESP32-S3">Controlador Maestro</option>
                                     <option value="Cuenta Administrativa">Cuenta Administrativa</option>
                                     <option value="Respaldos y Retención">Respaldos y Retención</option>
                                     <option value="Sistema y Tipografía">Sistema y Tipografía</option>
                                 </select>
                             </div>
 
-                            <div className="acciones-card acciones-en-linea">
+                            <div className="grupo-campo">
+                                <label htmlFor="filtro-auditoria-desde" className="etiqueta-campo">Desde</label>
+                                <input type="date" id="filtro-auditoria-desde" className="campo-control campo-fecha-auditoria" />
+                            </div>
+
+                            <div className="grupo-campo">
+                                <label htmlFor="filtro-auditoria-hasta" className="etiqueta-campo">Hasta</label>
+                                <input type="date" id="filtro-auditoria-hasta" className="campo-control campo-fecha-auditoria" />
+                            </div>
+
+                            <div className="acciones-filtros-auditoria">
+                                <button type="button" id="btn-limpiar-auditoria" className="btn-modal btn-modal-cancelar">
+                                    Limpiar
+                                </button>
                                 <button type="button" id="btn-exportar-auditoria-csv" className="btn-modal btn-modal-activar">
-                                    Exportar Bitácora CSV
+                                    Exportar PDF
                                 </button>
                             </div>
                         </div>
@@ -200,6 +220,25 @@ export default function ConfiguracionGeneral() {
                                 </thead>
                                 <tbody id="tbody-auditoria-sistema" aria-live="polite"></tbody>
                             </table>
+                        </div>
+
+                        <div className="paginacion-auditoria">
+                            <span id="resumen-auditoria" className="texto-guia">0 registros</span>
+                            <div className="controles-paginacion-auditoria">
+                                <label htmlFor="tamano-pagina-auditoria" className="sr-only">Registros por página</label>
+                                <select id="tamano-pagina-auditoria" className="campo-control select-tamano-auditoria" defaultValue="15">
+                                    <option value="15">15 por página</option>
+                                    <option value="30">30 por página</option>
+                                    <option value="50">50 por página</option>
+                                </select>
+                                <button type="button" id="btn-auditoria-anterior" className="btn-modal btn-modal-cancelar" disabled>
+                                    Anterior
+                                </button>
+                                <span id="info-pagina-auditoria" className="info-pagina-auditoria">Página 1 de 1</span>
+                                <button type="button" id="btn-auditoria-siguiente" className="btn-modal btn-modal-cancelar" disabled>
+                                    Siguiente
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </section>

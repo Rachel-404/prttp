@@ -10,6 +10,7 @@
     --font-size-title: 24px;
     --font-size-subtitle: 18px;
     --font-size-base: 14px;
+    --navbar-height: 52px;
 
     /* ===== TOKENS DEL SISTEMA DE DISEÑO (comunes a ambos temas) ===== */
     /* Semáforo: Verde = Normal/Óptimo */
@@ -110,8 +111,8 @@ a {
 
 .layout-container {
     display: grid;
-    grid-template-columns: 250px minmax(0, 1fr);
-    grid-template-rows: 60px minmax(0, 1fr);
+    grid-template-columns: 244px minmax(0, 1fr);
+    grid-template-rows: var(--navbar-height) minmax(0, 1fr);
     grid-template-areas:
         "navbar navbar"
         "sidebar main";
@@ -193,6 +194,8 @@ body.tema-claro .opcionII:hover {
     border: 1px solid var(--border-color);
     min-height: 200px;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     border-radius: var(--radio-md);
 }
 
@@ -256,12 +259,50 @@ body.tema-claro .opcionII:hover {
     gap: 16px;
     padding: 18px 20px 20px 20px;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .grupo-campo {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.campo-password-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+}
+
+.campo-password-wrapper .campo-password {
+    padding-right: 40px;
+}
+
+.btn-ver-password {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.btn-ver-password:hover {
+    color: var(--text-main);
+    background-color: var(--hover-bg);
 }
 
 .etiqueta-campo {
@@ -398,6 +439,9 @@ body.tema-claro .opcionII:hover {
     border: 1px solid var(--border-color);
     border-radius: var(--radio-sm);
     background-color: var(--bg-main);
+    min-width: 0;
+    min-inline-size: 0;
+    max-width: 100%;
 }
 
 .subtitulo-tecnico {
@@ -460,6 +504,7 @@ body.tema-claro .opcionII:hover {
     top: calc(100% + 6px);
     left: 0;
     width: 260px;
+    max-width: calc(100vw - 32px);
     padding: 10px 12px;
     border-radius: var(--radio-sm);
     border: 1px solid var(--border-color);
@@ -629,16 +674,20 @@ body.tema-claro .opcionII:hover {
     }
 
     /* Drawer flotante para el Sidebar en pantallas móviles (<= 768px) */
+    :root {
+        --navbar-height: 48px;
+    }
+
     .layout-container {
         grid-template-columns: 0px minmax(0, 1fr) !important;
     }
 
     #contenedor-sidebar {
         position: fixed;
-        top: 60px;
+        top: var(--navbar-height);
         left: 0;
         bottom: 0;
-        width: 250px;
+        width: 244px;
         height: auto;
         z-index: 1600;
         box-shadow: 12px 0 32px rgba(2, 6, 23, 0.55);
@@ -655,7 +704,7 @@ body.tema-claro .opcionII:hover {
     .sidebar-mobile-backdrop {
         display: block;
         position: fixed;
-        top: 60px;
+        top: var(--navbar-height);
         left: 0;
         right: 0;
         bottom: 0;
@@ -666,6 +715,25 @@ body.tema-claro .opcionII:hover {
 
     #contenedor-base {
         padding: 14px;
+        overflow-x: hidden;
+    }
+
+    .toast-notificacion {
+        left: 12px;
+        right: 12px;
+        bottom: 14px;
+        max-width: none;
+        width: auto;
+    }
+
+    .popover-ayuda {
+        left: auto;
+        right: 0;
+    }
+
+    .modal-acciones,
+    .acciones-card {
+        flex-wrap: wrap;
     }
 }
 
@@ -686,7 +754,7 @@ body.tema-claro .opcionII:hover {
 
 .vista-config-plana .ordenar-div,
 .vista-config-plana .config-dos-columnas {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 32px;
 }
 
@@ -756,7 +824,10 @@ body.tema-claro .opcionII:hover {
    ========================================================================== */
 .contenedor-tabla-registros {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     border: 1px solid var(--border-color);
     border-radius: var(--radio-sm);
 }
@@ -869,6 +940,25 @@ body.tema-claro .opcionII:hover {
 
 .valor-principal {
     font-variant-numeric: tabular-nums;
+}
+
+.wifi-indicador {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    vertical-align: middle;
+}
+
+.wifi-svg {
+    flex-shrink: 0;
+    display: inline-block;
+}
+
+.wifi-texto-truncado {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .badge-conexion.conectado {

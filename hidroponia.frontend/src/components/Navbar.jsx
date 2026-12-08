@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { normalizarRutaSpa, useAxion } from "../context/AxionContext";
-import { apiGet, apiPatch } from "../services/apiClient";
+import { apiGet } from "../services/apiClient";
 
 export default function Navbar() {
   const {
@@ -18,25 +18,9 @@ export default function Navbar() {
   const [alertas, setAlertas] = useState([]);
   const [alertasAbiertas, setAlertasAbiertas] = useState(false);
   const [perfilAbierto, setPerfilAbierto] = useState(false);
-  const [errorAlertas, setErrorAlertas] = useState("");
 
   const refAlertas = useRef(null);
   const refPerfil = useRef(null);
-  const refErrorTimer = useRef(null);
-
-  const mostrarErrorAlertas = useCallback((msg) => {
-    setErrorAlertas(msg || "No se pudo actualizar el estado de las alertas.");
-    if (refErrorTimer.current) clearTimeout(refErrorTimer.current);
-    refErrorTimer.current = setTimeout(() => {
-      setErrorAlertas("");
-    }, 4000);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (refErrorTimer.current) clearTimeout(refErrorTimer.current);
-    };
-  }, []);
 
   const refrescarAlertas = useCallback(async () => {
     try {
@@ -44,11 +28,11 @@ export default function Navbar() {
       if (Array.isArray(remotas)) {
         const normalizadas = remotas.map((a) => ({
           id: String(a.id),
+          modulo: a.modulo || "",
           nivel: a.nivel || "normal",
           titulo: a.titulo,
           detalle: a.detalle,
           tiempo: a.creadaEn ? new Date(a.creadaEn).toLocaleString("es-PE") : "Reciente",
-          leida: Boolean(a.leida),
           urlDestino: normalizarRutaSpa(a.urlDestino || "/")
         }));
         setAlertas(normalizadas);
@@ -89,37 +73,24 @@ export default function Navbar() {
     };
   }, []);
 
-  const marcarAlerta = async (alerta) => {
-    const leidaPrevia = Boolean(alerta.leida);
-    setAlertas((prev) => prev.map((a) => (a.id === alerta.id ? { ...a, leida: true } : a)));
-    if (esAdministrador && /^\d+$/.test(String(alerta.id))) {
-      try {
-        await apiPatch(`/alertas/${alerta.id}/leer`);
-      } catch (err) {
-        setAlertas((prev) => prev.map((a) => (a.id === alerta.id ? { ...a, leida: leidaPrevia } : a)));
-        mostrarErrorAlertas(err?.message || "No se pudo marcar la alerta como leída.");
-        return;
-      }
-    }
+  const abrirAlerta = (alerta) => {
     setAlertasAbiertas(false);
     if (esAdministrador && alerta.urlDestino) {
       navigate(normalizarRutaSpa(alerta.urlDestino));
     }
   };
 
-  const marcarTodasLeidas = async () => {
-    if (!esAdministrador) return;
-    const prevAlertas = alertas;
-    setAlertas((prev) => prev.map((a) => ({ ...a, leida: true })));
-    try {
-      await apiPatch("/alertas/leer-todas");
-    } catch (err) {
-      setAlertas(prevAlertas);
-      mostrarErrorAlertas(err?.message || "No se pudieron marcar las alertas como leídas.");
+  const alertasActivas = (() => {
+    const vistos = new Set();
+    let count = 0;
+    for (const a of alertas) {
+      const clave = a.modulo || a.id;
+      if (vistos.has(clave)) continue;
+      vistos.add(clave);
+      if (a.nivel !== "normal") count++;
     }
-  };
-
-  const noLeidas = alertas.filter((a) => !a.leida).length;
+    return count;
+  })();
 
   return (
     <header id="contenedor-navbar">
@@ -189,9 +160,9 @@ export default function Navbar() {
               <span
                 id="badge-alertas-count"
                 className="badge-alertas-contador"
-                hidden={noLeidas === 0}
+                hidden={alertasActivas === 0}
               >
-                {noLeidas}
+                {alertasActivas}
               </span>
             </button>
 
@@ -204,42 +175,29 @@ export default function Navbar() {
             >
               <div className="encabezado-alertas-dropdown">
                 <span className="titulo-alertas-dropdown">Alertas del Sistema</span>
-                <button
-                  type="button"
-                  id="btn-marcar-todas-leidas"
-                  className="enlace-alertas-leidas"
-                  onClick={marcarTodasLeidas}
-                >
-                  Marcar todas como leídas
-                </button>
               </div>
               <ul id="lista-alertas-header" className="lista-alertas-header" aria-live="polite">
                 {alertas.length === 0 ? (
-                  <li className="item-alerta-header alerta-leida">
+                  <li className="item-alerta-header">
                     <span className="detalle-item-alerta">No hay alertas registradas.</span>
                   </li>
                 ) : (
                   alertas.map((alerta) => (
                     <li
                       key={alerta.id}
-                      className={`item-alerta-header alerta-${alerta.nivel}${
-                        alerta.leida ? " alerta-leida" : ""
-                      }`}
+                      className={`item-alerta-header alerta-${alerta.nivel}`}
                       role="button"
                       tabIndex={0}
-                      onClick={() => marcarAlerta(alerta)}
+                      onClick={() => abrirAlerta(alerta)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
-                          marcarAlerta(alerta);
+                          abrirAlerta(alerta);
                         }
                       }}
                     >
                       <div className="cabecera-item-alerta">
                         <span className="titulo-item-alerta">{alerta.titulo}</span>
-                        {!alerta.leida && (
-                          <span className="punto-alerta-no-leida" aria-hidden="true"></span>
-                        )}
                       </div>
                       <span className="detalle-item-alerta">{alerta.detalle}</span>
                       <div className="pie-item-alerta">
@@ -390,15 +348,6 @@ export default function Navbar() {
           </div>
         </div>
       </nav>
-      <div
-        id="toast-alertas-navbar"
-        className="toast-notificacion"
-        role="alert"
-        aria-live="assertive"
-        hidden={!errorAlertas}
-      >
-        {errorAlertas}
-      </div>
     </header>
   );
 }

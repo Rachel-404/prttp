@@ -52,10 +52,6 @@ export default function Login() {
                 </div>
 
                 <div className="login-opciones">
-                    <label htmlFor="login-recordar" className="checkbox-etiqueta">
-                        <input type="checkbox" id="login-recordar" name="recordar" className="checkbox-control" />
-                        <span>Mantener sesión iniciada</span>
-                    </label>
                     <button type="button" id="btn-recuperar-acceso" className="enlace-recuperar">
                         Recuperar acceso
                     </button>

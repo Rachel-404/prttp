@@ -3,10 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { normalizarRutaSpa, useAxion } from "../context/AxionContext";
 import Navbar from "./Navbar";
 import Sidebar from "./Sidebar";
-import VoiceOrb from "./VoiceOrb";
 
 export default function Layout({ children, plana = false }) {
-  const { sidebarOculto, setSidebarOculto, esAdministrador } = useAxion();
+  const { sidebarOculto, setSidebarOculto } = useAxion();
   const navigate = useNavigate();
 
   const handleMainClick = (e) => {
@@ -45,7 +44,6 @@ export default function Layout({ children, plana = false }) {
           onClick={() => setSidebarOculto(true)}
         />
       )}
-      {esAdministrador && <VoiceOrb />}
     </>
   );
 }

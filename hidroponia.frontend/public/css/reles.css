@@ -56,6 +56,8 @@
     border-radius: var(--radio-md);
     border: 1px solid var(--border-color);
     background-color: var(--bg-main);
+    min-width: 0;
+    max-width: 100%;
 }
 
 .cabecera-canal {
@@ -145,6 +147,14 @@ body.tema-claro .estado-rele-badge.apagado {
     gap: 12px;
     padding-top: 10px;
     border-top: 1px dashed var(--border-color);
+    min-width: 0;
+    max-width: 100%;
+}
+
+.bloque-regla-auto .campo-control {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .regla-vacia-bar {
@@ -168,6 +178,8 @@ body.tema-claro .estado-rele-badge.apagado {
     border-radius: var(--radio-sm);
     border: 1px solid var(--border-color);
     background-color: var(--bg-card);
+    min-width: 0;
+    max-width: 100%;
 }
 
 .cabecera-subbloque-regla {
@@ -283,6 +295,7 @@ body.tema-claro .estado-rele-badge.apagado {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
+    flex-wrap: wrap;
 }
 
 .input-umbral-regla {
@@ -394,9 +407,10 @@ body.tema-claro .estado-rele-badge.apagado {
     }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 768px) {
 
     .grid-reles-canales,
+    .grid-reles-canales.modo-auto-grid,
     .grid-pines-reles {
         grid-template-columns: 1fr;
     }
@@ -413,6 +427,12 @@ body.tema-claro .estado-rele-badge.apagado {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+}
+
+@media (max-width: 420px) {
+    .grid-regla-tiempo {
+        grid-template-columns: 1fr;
+    }
 }
 
 .campo-regla-tiempo {

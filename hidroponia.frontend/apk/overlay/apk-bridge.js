@@ -23,8 +23,22 @@
       window.matchMedia &&
       !window.matchMedia("(pointer: coarse)").matches);
 
+  var ultimoGestoUsuarioTvMs = 0;
+
   if (ES_TV) {
     document.documentElement.classList.add("axion-tv-mode");
+    // En Android TV no se permite login ni sesión administrativa
+    try {
+      localStorage.removeItem("axion_admin_sesion");
+      sessionStorage.removeItem("axion_admin_sesion");
+    } catch (_) {}
+    var registrarGestoTv = function (e) {
+      if (e && e.isTrusted === false) return;
+      if (e && e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+      ultimoGestoUsuarioTvMs = Date.now();
+    };
+    window.addEventListener("click", registrarGestoTv, true);
+    window.addEventListener("keydown", registrarGestoTv, true);
   }
 
   function normalizarBaseApi(entrada) {
@@ -50,7 +64,7 @@
 
   function obtenerBaseApiActiva() {
     var guardada = normalizarBaseApi(obtenerUrlGuardada());
-    return guardada || "http://localhost:8080/api/v1";
+    return guardada || "https://axion-hidroponia.duckdns.org/api/v1";
   }
 
   function reescribirUrl(urlStr) {
@@ -68,9 +82,10 @@
     return urlStr;
   }
 
-  // 1. Interceptar window.fetch para redirigir al PC local o VPS
+  // 1. Interceptar window.fetch para redirigir al servidor configurado y saltar advertencia de ngrok
   window.fetch = function (input, init) {
     var nuevoInput = input;
+    var nuevoInit = init;
     var esApi = false;
 
     if (typeof input === "string") {
@@ -85,7 +100,15 @@
       }
     }
 
-    return origFetch(nuevoInput, init).then(
+    if (esApi) {
+      var hdrs = new Headers((init && init.headers) || (typeof Request !== "undefined" && nuevoInput instanceof Request ? nuevoInput.headers : undefined));
+      if (!hdrs.has("ngrok-skip-browser-warning")) {
+        hdrs.set("ngrok-skip-browser-warning", "1");
+      }
+      nuevoInit = Object.assign({}, init || {}, { headers: hdrs });
+    }
+
+    return origFetch(nuevoInput, nuevoInit).then(
       function (resp) {
         if (esApi) actualizarEstadoChip("conectado");
         return resp;
@@ -147,6 +170,18 @@
 
     CapacitorSpeechRecognition.prototype.start = function () {
       var self = this;
+
+      // En Android TV, el diálogo de voz nativo es pantalla completa: solo abrirlo
+      // por acción explícita del control remoto, nunca por reescucha automática en bucle.
+      if (ES_TV && Date.now() - ultimoGestoUsuarioTvMs > 1800) {
+        self._activo = false;
+        setTimeout(function () {
+          var btnOrbe = document.querySelector(".voice-orb-btn");
+          if (btnOrbe) btnOrbe.click();
+        }, 40);
+        return;
+      }
+
       var NativeSR = obtenerPluginVoz();
       if (!NativeSR) {
         if (typeof self.onerror === "function") {
@@ -301,11 +336,11 @@
     window.webkitSpeechRecognition = CapacitorSpeechRecognition;
   }
 
-  // 4. Protección D-Pad en TV: evitar que Arriba/Abajo cambie números en <input> al scrollear
+  // 4. Protección D-Pad en TV: evitar cambios accidentales en <input>, <textarea> y <select> al navegar
   function esInputBloqueableTv(el) {
     if (!el || !el.tagName) return false;
     var tag = el.tagName.toUpperCase();
-    if (tag === "TEXTAREA") return true;
+    if (tag === "TEXTAREA" || tag === "SELECT") return true;
     if (tag === "INPUT") {
       var tipo = (el.getAttribute("type") || "text").toLowerCase();
       return (
@@ -424,6 +459,13 @@
   var btnChip = null;
 
   window.__axionHandleBack = function () {
+    // 0) Cerrar modal de Actualización si está abierto
+    var modalUpd = document.getElementById("axion-tv-update-modal");
+    if (modalUpd && !modalUpd.hidden) {
+      modalUpd.hidden = true;
+      return "handled";
+    }
+
     // a) Cerrar modal de Servidor API si está abierto
     if (modalEl && !modalEl.hidden) {
       modalEl.hidden = true;
@@ -440,7 +482,7 @@
 
     // c) Cerrar panel del Orbe de Voz si está abierto
     var btnCerrarOrbe = document.querySelector(
-      '.voice-orb-card button[title="Ocultar panel"]'
+      '.voice-orb-card button[title*="Cerrar"], .voice-orb-card button[title*="Ocultar"], .voice-orb-card .voice-orb-header-actions button:last-child'
     );
     if (btnCerrarOrbe) {
       btnCerrarOrbe.click();
@@ -496,7 +538,7 @@
     btnChip = document.createElement("button");
     btnChip.type = "button";
     btnChip.className = "axion-apk-server-btn";
-    btnChip.title = "Configurar URL del Servidor Backend (PC o VPS)";
+    btnChip.title = "Configurar servidor";
     btnChip.setAttribute("aria-label", "Configurar Servidor Backend");
     btnChip.innerHTML =
       '<span class="axion-apk-dot" aria-hidden="true"></span>' +
@@ -508,7 +550,7 @@
     modalEl.innerHTML =
       '<div class="axion-apk-modal" role="dialog" aria-modal="true" aria-labelledby="axion-apk-modal-title">' +
       '  <h3 id="axion-apk-modal-title">Servidor AXIÓN - IOT</h3>' +
-      '  <p class="axion-apk-desc">Ingresa la IP local de tu PC (ej. <code>http://192.168.1.50:8080</code>) o el dominio HTTPS de tu VPS.</p>' +
+      '  <p class="axion-apk-desc">Ingresa la URL del servidor, como <code>http://192.168.1.50:8080</code> o tu dominio HTTPS.</p>' +
       '  <input type="url" id="axion-apk-input-url" class="axion-apk-input" placeholder="http://192.168.1.50:8080" autocomplete="off" />' +
       '  <div id="axion-apk-status-msg" class="axion-apk-status-msg" hidden></div>' +
       '  <div class="axion-apk-actions">' +
@@ -566,9 +608,16 @@
       btnTest.disabled = true;
       mostrarMensaje("Verificando conexión con " + basePrueba + " ...", "info");
 
-      origFetch(basePrueba + "/dashboard/resumen", { method: "GET" })
+      origFetch(basePrueba + "/dashboard/resumen", {
+        method: "GET",
+        headers: { "ngrok-skip-browser-warning": "1" }
+      })
         .then(function (resp) {
           if (!resp.ok) throw new Error("HTTP " + resp.status);
+          var ct = (resp.headers.get("content-type") || "").toLowerCase();
+          if (ct.indexOf("application/json") === -1) {
+            throw new Error("Respuesta no JSON");
+          }
           try {
             localStorage.setItem(
               CLAVE_SERVIDOR,
@@ -588,7 +637,7 @@
             );
           } catch (_) {}
           mostrarMensaje(
-            "Guardado, pero el servidor aún no responde (revisa IP, puerto 8080 y CORS).",
+            "Guardado, pero el servidor aún no responde: revisa IP, puerto 8080 y CORS.",
             "warn"
           );
           btnTest.disabled = false;
@@ -598,18 +647,216 @@
     actualizarEstadoChip(estadoConexion);
   }
 
+  function obtenerOrigenServidor() {
+    return obtenerBaseApiActiva().replace(/\/api\/v1$/i, "");
+  }
+
+  function forzarSoloDashboardTv() {
+    if (!ES_TV) return;
+    var ruta = window.location.pathname || "/";
+    if (ruta !== "/" && ruta !== "/index.html") {
+      if (typeof window.AxionNavigate === "function") {
+        window.AxionNavigate("/");
+      } else {
+        window.location.replace("/");
+      }
+    }
+  }
+
+  function montarModuloActualizacionTv() {
+    if (!ES_TV) return;
+
+    var modalUpd = document.getElementById("axion-tv-update-modal");
+    if (!modalUpd) {
+      modalUpd = document.createElement("div");
+      modalUpd.id = "axion-tv-update-modal";
+      modalUpd.className = "axion-apk-modal-backdrop";
+      modalUpd.hidden = true;
+      modalUpd.innerHTML =
+        '<div class="axion-apk-modal" role="dialog" aria-modal="true" aria-labelledby="axion-upd-title">' +
+        '  <h3 id="axion-upd-title">Actualización de AXIÓN - IOT</h3>' +
+        '  <p class="axion-apk-help">Verifica si hay una nueva compilación disponible en tu servidor y descárgala directamente en el televisor.</p>' +
+        '  <div class="axion-upd-info">' +
+        '    <div class="axion-upd-fila"><span>Compilación instalada</span><strong id="axion-upd-local">--</strong></div>' +
+        '    <div class="axion-upd-fila"><span>Compilación en servidor</span><strong id="axion-upd-remota">Consultando...</strong></div>' +
+        '    <div class="axion-upd-fila"><span>Tamaño del paquete</span><strong id="axion-upd-size">--</strong></div>' +
+        '  </div>' +
+        '  <div id="axion-upd-progress-wrap" hidden>' +
+        '    <div class="axion-upd-progress-track"><div id="axion-upd-progress-fill" class="axion-upd-progress-fill"></div></div>' +
+        '  </div>' +
+        '  <div id="axion-upd-status" class="axion-apk-status" hidden></div>' +
+        '  <div class="axion-apk-actions">' +
+        '    <button type="button" id="axion-upd-cerrar" class="axion-apk-btn-sec">Cerrar</button>' +
+        '    <button type="button" id="axion-upd-check" class="axion-apk-btn-sec">Buscar actualización</button>' +
+        '    <button type="button" id="axion-upd-install" class="axion-apk-btn-pri" disabled>Descargar e instalar</button>' +
+        '  </div>' +
+        '</div>';
+      document.body.appendChild(modalUpd);
+    }
+
+    var elLocal = document.getElementById("axion-upd-local");
+    var elRemota = document.getElementById("axion-upd-remota");
+    var elSize = document.getElementById("axion-upd-size");
+    var elStatus = document.getElementById("axion-upd-status");
+    var elProgWrap = document.getElementById("axion-upd-progress-wrap");
+    var elProgFill = document.getElementById("axion-upd-progress-fill");
+    var btnCerrar = document.getElementById("axion-upd-cerrar");
+    var btnCheck = document.getElementById("axion-upd-check");
+    var btnInstall = document.getElementById("axion-upd-install");
+    var apkUrlRemota = "";
+
+    function fmtFecha(ms) {
+      if (!ms || !Number.isFinite(Number(ms))) return "Desconocida";
+      try {
+        return new Date(Number(ms)).toLocaleString("es-PE", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+      } catch (_) {
+        return "Desconocida";
+      }
+    }
+
+    function setEstadoUpd(texto, tipo) {
+      if (!elStatus) return;
+      elStatus.textContent = texto;
+      elStatus.className = "axion-apk-status " + (tipo || "info");
+      elStatus.hidden = !texto;
+    }
+
+    window.__axionUpdateProgress = function (pct, estado, msg) {
+      if (elProgWrap) elProgWrap.hidden = estado === "error" || estado === "permiso";
+      if (elProgFill) elProgFill.style.width = Math.max(0, Math.min(100, Number(pct) || 0)) + "%";
+      if (estado === "error") {
+        setEstadoUpd(msg || "Error al descargar la actualización.", "err");
+        if (btnInstall) btnInstall.disabled = false;
+      } else if (estado === "permiso") {
+        setEstadoUpd(msg || "Habilita el permiso de instalación y vuelve a intentar.", "warn");
+        if (btnInstall) btnInstall.disabled = false;
+      } else if (estado === "instalando") {
+        setEstadoUpd(msg || "Abriendo instalador de Android...", "ok");
+        if (btnInstall) btnInstall.disabled = false;
+      } else {
+        setEstadoUpd(msg || "Descargando...", "info");
+      }
+    };
+
+    function consultarVersionServidor() {
+      var tsLocal = Number(window.__AXION_APK_BUILD_TS || 0);
+      if (elLocal) elLocal.textContent = fmtFecha(tsLocal);
+      if (elRemota) elRemota.textContent = "Consultando...";
+      if (elSize) elSize.textContent = "--";
+      if (btnInstall) btnInstall.disabled = true;
+      if (elProgWrap) elProgWrap.hidden = true;
+      setEstadoUpd("Verificando servidor...", "info");
+
+      var origen = obtenerOrigenServidor();
+      origFetch(origen + "/app-version.json?t=" + Date.now(), {
+        method: "GET",
+        headers: { "ngrok-skip-browser-warning": "1" }
+      })
+        .then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        })
+        .then(function (info) {
+          if (!info || !info.disponible) {
+            throw new Error("No hay APK disponible en el servidor.");
+          }
+          var tsRemoto = Number(info.buildTimestamp || 0);
+          var mb = info.sizeBytes ? (Number(info.sizeBytes) / (1024 * 1024)).toFixed(1) + " MB" : "--";
+          apkUrlRemota = origen + (info.apkUrl || "/axion-iot-debug.apk");
+          if (elRemota) elRemota.textContent = fmtFecha(tsRemoto);
+          if (elSize) elSize.textContent = mb;
+          if (btnInstall) btnInstall.disabled = false;
+
+          if (tsRemoto > tsLocal + 60000) {
+            setEstadoUpd("Hay una actualización nueva lista para instalar.", "ok");
+          } else {
+            setEstadoUpd("Tu televisor ya tiene la última versión instalada.", "info");
+          }
+        })
+        .catch(function (err) {
+          if (elRemota) elRemota.textContent = "Sin respuesta";
+          setEstadoUpd("No se pudo verificar actualizaciones: " + (err && err.message ? err.message : "sin conexión"), "err");
+        });
+    }
+
+    function abrirModalActualizacion() {
+      modalUpd.hidden = false;
+      consultarVersionServidor();
+      setTimeout(function () {
+        if (btnCheck) btnCheck.focus();
+      }, 60);
+    }
+
+    if (btnCerrar && !btnCerrar.dataset.bound) {
+      btnCerrar.dataset.bound = "1";
+      btnCerrar.addEventListener("click", function () {
+        modalUpd.hidden = true;
+      });
+      modalUpd.addEventListener("click", function (e) {
+        if (e.target === modalUpd) modalUpd.hidden = true;
+      });
+    }
+    if (btnCheck && !btnCheck.dataset.bound) {
+      btnCheck.dataset.bound = "1";
+      btnCheck.addEventListener("click", consultarVersionServidor);
+    }
+    if (btnInstall && !btnInstall.dataset.bound) {
+      btnInstall.dataset.bound = "1";
+      btnInstall.addEventListener("click", function () {
+        if (!apkUrlRemota) return;
+        btnInstall.disabled = true;
+        if (window.AxionUpdater && typeof window.AxionUpdater.descargarEInstalar === "function") {
+          window.AxionUpdater.descargarEInstalar(apkUrlRemota);
+        } else {
+          window.location.href = apkUrlRemota;
+        }
+      });
+    }
+
+    function asegurarItemSidebar() {
+      var lista = document.querySelector(".sidebar-lista");
+      if (!lista || document.getElementById("nav-item-tv-actualizar")) return;
+      var li = document.createElement("li");
+      li.id = "nav-item-tv-actualizar";
+      li.className = "sidebar-item";
+      li.innerHTML =
+        '<button type="button" class="contenedor-opcion" style="width:100%;background:none;border:none;cursor:pointer;text-align:left">' +
+        '  <span class="material-symbols-outlined icono-sidebar" aria-hidden="true">system_update</span>' +
+        '  <span class="texto-opcion">Actualización</span>' +
+        '</button>';
+      li.querySelector("button").addEventListener("click", abrirModalActualizacion);
+      lista.appendChild(li);
+    }
+
+    asegurarItemSidebar();
+    var obs = new MutationObserver(function () {
+      asegurarItemSidebar();
+      forzarSoloDashboardTv();
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+
   // 7. En modo TV Corporativo, iniciar con el menú lateral retraído para aprovechar todo el ancho 16:9
   function optimizarVistaInicialTv() {
     if (!ES_TV) return;
     document.body.classList.add("axion-tv-mode");
+    forzarSoloDashboardTv();
+    montarModuloActualizacionTv();
     setTimeout(function () {
       var layout = document.querySelector(".layout-container");
       var btnMenu = document.getElementById("sidebar");
       if (
         layout &&
         btnMenu &&
+        !layout.classList.contains("sidebar-oculto") &&
         layout.style.gridTemplateColumns &&
-        layout.style.gridTemplateColumns.indexOf("250px") === 0
+        layout.style.gridTemplateColumns.indexOf("0px") !== 0
       ) {
         btnMenu.click();
       }
@@ -635,6 +882,7 @@
   });
 
   window.addEventListener("popstate", function () {
+    forzarSoloDashboardTv();
     actualizarEstadoChip(estadoConexion);
   });
 })();

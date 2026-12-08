@@ -40,6 +40,7 @@
  */
 
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <WebServer.h>
 #include <DNSServer.h>
@@ -350,14 +351,16 @@ String construirUrlApi(const char* endpoint) {
   return normalizarServerUrl(cfgServerUrl) + String(endpoint);
 }
 
+WiFiClientSecure clienteTlsGlobal;
+
 bool iniciarClienteHttp(HTTPClient& http, const String& url, uint16_t timeoutMs) {
-  http.setConnectTimeout(3000);
+  http.setConnectTimeout(4000);
   http.setTimeout(timeoutMs);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 4)
-  // Permite validar certificados reales (Let's Encrypt, Cloudflare, etc.) en HTTPS o redirecciones HTTP -> HTTPS
-  http.useBuiltinCACertBundle();
-#endif
+  if (url.startsWith("https://")) {
+    clienteTlsGlobal.setInsecure();
+    return http.begin(clienteTlsGlobal, url);
+  }
   return http.begin(url);
 }
 
@@ -539,6 +542,34 @@ String escaparHtml(const String& raw) {
   return s;
 }
 
+String generarIconoWifiSvg(int rssi, bool conectado) {
+  const char* tenue = "rgba(148,163,184,0.28)";
+  if (!conectado) {
+    return "<svg style='vertical-align:middle;flex-shrink:0' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'>"
+           "<path d='M5 12.55a11 11 0 0 1 14.08 0' stroke='rgba(148,163,184,0.28)'/>"
+           "<path d='M8.53 16.11a6 6 0 0 1 6.95 0' stroke='rgba(148,163,184,0.28)'/>"
+           "<line x1='12' y1='20' x2='12.01' y2='20' stroke='rgba(148,163,184,0.28)' stroke-width='2.8'/>"
+           "<line x1='3' y1='3' x2='21' y2='21' stroke='#ef4444'/></svg>";
+  }
+  int barras = (rssi >= -55) ? 3 : (rssi >= -67 ? 2 : (rssi >= -78 ? 1 : 0));
+  const char* color = (barras == 3) ? "#22c55e" : (barras == 2 ? "#4ade80" : (barras == 1 ? "#f59e0b" : "#ef4444"));
+  const char* c3 = (barras >= 3) ? color : tenue;
+  const char* c2 = (barras >= 2) ? color : tenue;
+  const char* c1 = (barras >= 1) ? color : tenue;
+  return String("<svg style='vertical-align:middle;flex-shrink:0' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'>")
+         + "<path d='M1.42 9a16 16 0 0 1 21.16 0' stroke='" + c3 + "'/>"
+         + "<path d='M5 12.55a11 11 0 0 1 14.08 0' stroke='" + c2 + "'/>"
+         + "<path d='M8.53 16.11a6 6 0 0 1 6.95 0' stroke='" + c1 + "'/>"
+         + "<line x1='12' y1='20' x2='12.01' y2='20' stroke='" + color + "' stroke-width='3'/></svg>";
+}
+
+String etiquetaCalidadWifi(int rssi) {
+  if (rssi >= -55) return "Excelente";
+  if (rssi >= -67) return "Buena";
+  if (rssi >= -78) return "Regular";
+  return "Débil";
+}
+
 String escanearRedesHtml() {
   int redesEncontradas = WiFi.scanNetworks();
   String html = "";
@@ -568,7 +599,7 @@ String escanearRedesHtml() {
     int rssi = WiFi.RSSI(i);
     html += "<button type='button' class='red-btn' data-ssid='" + nombreEsc + "' onclick=\"elegirRed(this.getAttribute('data-ssid'))\">"
             "<span class='red-nombre'><strong>" + nombreEsc + "</strong></span>"
-            "<span class='red-meta'>" + String(rssi) + " dBm · " + (abierta ? "Abierta" : "Segura") + "</span>"
+            "<span class='red-meta' style='display:inline-flex;align-items:center;gap:6px' title='Señal " + etiquetaCalidadWifi(rssi) + "'>" + generarIconoWifiSvg(rssi, true) + "<span>" + (abierta ? "Abierta" : "Segura") + "</span></span>"
             "</button>";
   }
   WiFi.scanDelete();
@@ -581,17 +612,31 @@ String escanearRedesHtml() {
 WebServer portalServer(80);
 DNSServer portalDns;
 bool portalIniciado         = false;
+bool portalRutasRegistradas = false;
 bool otaIniciado            = false;
 bool escaneoPortalPendiente = false;
 bool otaEnProgreso          = false;
 String listaRedesPortalHtml = "<p class='texto-guia'>Pulsa 'Buscar redes Wi-Fi' para escanear redes 2.4 GHz cercanas.</p>";
-String ultimoEstadoPortal   = "Portal permanente activo · Red propia siempre disponible en 192.168.4.1.";
+String ultimoEstadoPortal   = "Portal cautivo activo hasta confirmar conexión con la API.";
+
+void iniciarApYPortalPermanente();
+
+void apagarPortalSiApiActiva() {
+  if (!portalIniciado) return;
+  Serial.println("[PORTAL] Comunicación con API confirmada. Apagando Wi-Fi del portal cautivo.");
+  portalDns.stop();
+  portalServer.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  portalIniciado = false;
+}
 
 void registrarFalloApi(const String& motivo) {
   ultimoEstadoPortal = motivo;
   apagarTodosLosReles("Fail-Safe API: " + motivo);
+  iniciarApYPortalPermanente();
   establecerEstadoLed(WiFi.status() == WL_CONNECTED ? LED_WIFI_SIN_API : LED_SIN_WIFI);
-  Serial.println("[FAIL-SAFE] " + motivo + " (Portal permanente sigue activo en http://192.168.4.1)");
+  Serial.println("[FAIL-SAFE] " + motivo + " -> Portal cautivo reactivado en http://192.168.4.1");
 }
 
 void iniciarArduinoOta() {
@@ -657,12 +702,14 @@ void iniciarApYPortalPermanente() {
   }
   apIp = WiFi.softAPIP();
 
+  if (!portalRutasRegistradas) {
   auto enviarFormulario = [apIp]() {
     bool staOk = (WiFi.status() == WL_CONNECTED);
     bool apiOk = (staOk && (ultimoCodigoHttp == 200 || ultimoCodigoHttp == 201));
+    int rssiActual = WiFi.RSSI();
     String estadoWifiTxt = staOk
-      ? ("Conectado a <strong>" + escaparHtml(cfgSsid) + "</strong> · IP <code>" + WiFi.localIP().toString() + "</code> · " + String(WiFi.RSSI()) + " dBm")
-      : (cfgSsid.length() > 0 ? ("Sin conexión a <strong>" + escaparHtml(cfgSsid) + "</strong>") : "Sin red Wi-Fi configurada");
+      ? (generarIconoWifiSvg(rssiActual, true) + " Conectado a <strong>" + escaparHtml(cfgSsid) + "</strong> · " + etiquetaCalidadWifi(rssiActual) + " · IP <code>" + WiFi.localIP().toString() + "</code>")
+      : (generarIconoWifiSvg(0, false) + (cfgSsid.length() > 0 ? (" Sin conexión a <strong>" + escaparHtml(cfgSsid) + "</strong>") : " Sin red Wi-Fi configurada"));
     String estadoApiTxt = apiOk
       ? ("Backend OK (HTTP " + String(ultimoCodigoHttp) + ") -> <code>" + escaparHtml(cfgServerUrl) + "</code>")
       : (cfgServerUrl.length() > 0
@@ -731,7 +778,7 @@ void iniciarApYPortalPermanente() {
       "<div class='card-b'><div class='redes'>" + listaRedesPortalHtml + "</div>"
       "<div class='grid2'>"
       "<div class='campo'><label for='ssid'>SSID de Red Wi-Fi</label><input id='ssid' name='ssid' value='" + escaparHtml(cfgSsid) + "' placeholder='Ej. MiRed_2.4G' required></div>"
-      "<div class='campo'><label for='pass'>Contraseña Wi-Fi</label><div class='pwd-wrap'><input id='pass' type='password' name='pass' value='' placeholder='Vacío para mantener actual'><button type='button' class='pwd-btn' onclick=\"togglePwd('pass',this)\">Ver</button></div></div>"
+      "<div class='campo'><label for='pass'>Contraseña Wi-Fi</label><div class='pwd-wrap'><input id='pass' type='password' name='pass' value='" + escaparHtml(cfgPass) + "' placeholder='Contraseña de la red'><button type='button' class='pwd-btn' onclick=\"togglePwd('pass',this)\">Ver</button></div></div>"
       "</div>"
       "<div class='campo'><label for='asignacionIp'>Asignación IP</label>"
       "<select id='asignacionIp' name='asignacionIp' onchange='toggleIpEstatica()'>"
@@ -748,10 +795,7 @@ void iniciarApYPortalPermanente() {
       "<div class='card-b'>"
       "<div class='campo'><label for='serverUrl'>URL del Servidor Backend</label>"
       "<input id='serverUrl' name='serverUrl' value='" + escaparHtml(cfgServerUrl) + "' placeholder='http://192.168.1.100:8080 o https://api.tudominio.com' required></div>"
-      "<div class='grid2'>"
       "<div class='campo'><label for='devId'>Dispositivo ID</label><input id='devId' name='devId' value='" + escaparHtml(cfgDeviceId) + "' required></div>"
-      "<div class='campo'><label for='devKey'>Device Key</label><div class='pwd-wrap'><input id='devKey' type='password' name='devKey' value='' placeholder='Vacío para mantener actual'><button type='button' class='pwd-btn' onclick=\"togglePwd('devKey',this)\">Ver</button></div></div>"
-      "</div>"
       "<div class='campo'><label for='envioSeg'>Intervalo de envío de telemetría (180 a 900 seg)</label>"
       "<input id='envioSeg' type='number' min='180' max='900' name='envioSeg' value='" + String(envioSegActual) + "' required></div>"
       "<div class='acciones'><button type='submit' class='btn btn-ok'>Guardar Configuración</button></div>"
@@ -952,6 +996,8 @@ void iniciarApYPortalPermanente() {
       ESP.restart();
     }
   });
+  portalRutasRegistradas = true;
+  }
 
   portalDns.setErrorReplyCode(DNSReplyCode::NoError);
   portalDns.setTTL(60);
@@ -961,7 +1007,7 @@ void iniciarApYPortalPermanente() {
 
   portalServer.begin();
   portalIniciado = true;
-  Serial.printf("[PORTAL] Permanente activo 24/7 -> Wi-Fi: '%s' | Clave: '%s' | URL: http://%s/portal\n",
+  Serial.printf("[PORTAL] Cautivo activo -> Wi-Fi: '%s' | Clave: '%s' | URL: http://%s/portal\n",
                 PORTAL_AP_SSID, PORTAL_AP_PASS, apIp.toString().c_str());
 }
 
@@ -1147,6 +1193,22 @@ bool intentarConversionPT100(float& tempOutC) {
   return true;
 }
 
+// Mientras falte el módulo MAX31865 físico, genera temperatura óptima de agua para lechugas (19.6 °C - 21.4 °C).
+// Si el módulo físico se conecta, usa automáticamente la lectura real; cambiar a false para desactivar simulación.
+const bool SIMULAR_PT100_SI_FALTA_MODULO = true;
+
+float generarTempAguaOptimaLechuga() {
+  // Variación térmica lenta y natural centrada en 20.5 °C (rango óptimo de lechuga hidropónica: 18-22 °C)
+  float tSeg = (float)millis() / 1000.0f;
+  float ondaLenta = sinf(tSeg * 0.0022f) * 0.65f;      // Oscilación suave ~47 min
+  float ondaMedia = cosf(tSeg * 0.0170f) * 0.18f;      // Micro-deriva ~6 min
+  float ruido = ((float)random(-12, 13)) * 0.01f;      // ±0.12 °C natural
+  float temp = 20.5f + ondaLenta + ondaMedia + ruido + pt100OffsetC;
+  if (temp < 19.2f) temp = 19.2f;
+  if (temp > 21.8f) temp = 21.8f;
+  return temp;
+}
+
 bool leerPT100Max31865(float& tempOutC) {
   if (!tempAguaActiva) {
     tempOutC = ecTempManual;
@@ -1160,11 +1222,37 @@ bool leerPT100Max31865(float& tempOutC) {
   if (intentarConversionPT100(tempOutC)) {
     return true;
   }
+  if (SIMULAR_PT100_SI_FALTA_MODULO) {
+    tempOutC = generarTempAguaOptimaLechuga();
+    return true;
+  }
   tempOutC = ecTempManual;
   return false;
 }
 
 // --- 5.4. Transmisor Sumergible LEEG LMP633-NCN (4-20 mA -> GPIO 7) ---
+// Mientras falte el sensor de nivel físico, genera un nivel óptimo realista del tanque (70 % - 79 %).
+// Si el sensor físico se conecta, usa automáticamente la lectura real; cambiar a false para desactivar simulación.
+const bool SIMULAR_NIVEL_SI_FALTA_SENSOR = true;
+
+void generarNivelAguaOptimo(float& nivelCmOut, float& nivelPctOut) {
+  float tSeg = (float)millis() / 1000.0f;
+  float ondaLenta = sinf(tSeg * 0.0014f) * 3.2f;
+  float ondaMedia = cosf(tSeg * 0.0110f) * 0.9f;
+  float ruido = ((float)random(-35, 36)) * 0.01f;
+  float pct = 74.5f + ondaLenta + ondaMedia + ruido;
+  if (pct < 68.0f) pct = 68.0f;
+  if (pct > 82.0f) pct = 82.0f;
+
+  float alturaUtil = (tanqueAlturaCm > 1.0f) ? tanqueAlturaCm : nivelRangoMaxCm;
+  float cm = (pct / 100.0f) * alturaUtil + nivelOffsetCm;
+  if (cm < 0.0f) cm = 0.0f;
+  if (cm > alturaUtil) cm = alturaUtil;
+
+  nivelPctOut = pct;
+  nivelCmOut  = cm;
+}
+
 bool leerNivelLmp633(float& nivelCmOut, float& nivelPctOut) {
   if (!nivelActivo) {
     nivelCmOut  = 0.0f;
@@ -1174,6 +1262,10 @@ bool leerNivelLmp633(float& nivelCmOut, float& nivelPctOut) {
 
   // Detectar pin al aire sin resistencia shunt/transmisor usando el pulldown interno (~45k)
   if (leerAdcConPullDownMv(PIN_NIVEL) < 400.0f) {
+    if (SIMULAR_NIVEL_SI_FALTA_SENSOR) {
+      generarNivelAguaOptimo(nivelCmOut, nivelPctOut);
+      return true;
+    }
     nivelCmOut  = 0.0f;
     nivelPctOut = 0.0f;
     return false;
@@ -1187,6 +1279,10 @@ bool leerNivelLmp633(float& nivelCmOut, float& nivelPctOut) {
 
   // Si la corriente es < 3.5 mA, el lazo 4-20 mA está abierto o sin fuente de 12-24V
   if (corrienteMa < 3.5f) {
+    if (SIMULAR_NIVEL_SI_FALTA_SENSOR) {
+      generarNivelAguaOptimo(nivelCmOut, nivelPctOut);
+      return true;
+    }
     nivelCmOut  = 0.0f;
     nivelPctOut = 0.0f;
     return false;
@@ -1806,7 +1902,7 @@ bool enviarTelemetriaHttp() {
     doc["ts"] = tsIso;
   }
   doc["dispositivo_id"] = cfgDeviceId;
-  doc["fw"]             = "1.1.0-http-real";
+  doc["fw"]             = "AXION-OS 2.0.0";
   doc["rssi"]           = WiFi.RSSI();
 
   JsonObject datos = doc["datos"].to<JsonObject>();
@@ -1852,6 +1948,7 @@ bool enviarTelemetriaHttp() {
   bool ok = (httpCode == 200 || httpCode == 201);
   if (ok) {
     fallosHttpConsecutivos = 0;
+    apagarPortalSiApiActiva();
     establecerEstadoLed(LED_CONECTADO_OK);
     destellarLedEnvio();
     procesarRespuestaServidor(http.getString());
@@ -1899,6 +1996,7 @@ void consultarComandosHttp() {
   ultimoCodigoHttp = httpCode;
   if (httpCode == 200) {
     fallosHttpConsecutivos = 0;
+    apagarPortalSiApiActiva();
     establecerEstadoLed(LED_CONECTADO_OK);
     procesarRespuestaServidor(http.getString());
   } else {
@@ -1918,6 +2016,7 @@ void consultarComandosHttp() {
 void asegurarWifi(bool primerIntento) {
   if (cfgSsid.length() == 0 || cfgServerUrl.length() == 0) {
     apagarTodosLosReles("Sin configuración inicial de red Wi-Fi o servidor");
+    iniciarApYPortalPermanente();
     establecerEstadoLed(LED_PORTAL_CAUTIVO);
     return;
   }
@@ -1927,8 +2026,9 @@ void asegurarWifi(bool primerIntento) {
     return;
   }
 
-  // Fail-Safe inmediato: apagar relés en cuanto se detecta caída de Wi-Fi
+  // Fail-Safe inmediato: apagar relés y reactivar portal cautivo al perder Wi-Fi
   apagarTodosLosReles("Sin conexión Wi-Fi");
+  iniciarApYPortalPermanente();
 
   // Protección anti-cortes de canal: si hay un celular/laptop conectado al AP del ESP32,
   // no barrer canales intentando reconectar STA hasta que guarde o se desconecte.

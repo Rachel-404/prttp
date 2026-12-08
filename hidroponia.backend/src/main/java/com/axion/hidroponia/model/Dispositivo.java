@@ -20,7 +20,7 @@ public class Dispositivo {
     private String nombre;
 
     @Column(nullable = false, length = 32)
-    private String firmware = "1.1.0-http-real";
+    private String firmware = "AXION-OS 2.0.0";
 
     @Column(nullable = false)
     private boolean conectado = false;

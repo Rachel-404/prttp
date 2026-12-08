@@ -15,20 +15,6 @@ function resolverTemaClaro(modo) {
   return modo === "claro";
 }
 
-function tokenJwtExpirado(token) {
-  if (!token || typeof token !== "string") return false;
-  try {
-    const partes = token.split(".");
-    if (partes.length !== 3) return false;
-    const base64 = partes[1].replace(/-/g, "+").replace(/_/g, "/");
-    const pad = base64.length % 4 === 0 ? "" : "=".repeat(4 - (base64.length % 4));
-    const payload = JSON.parse(atob(base64 + pad));
-    return typeof payload?.exp === "number" && payload.exp * 1000 <= Date.now();
-  } catch {
-    return false;
-  }
-}
-
 export function leerSesionGuardada() {
   try {
     const raw =
@@ -37,11 +23,6 @@ export function leerSesionGuardada() {
     if (!raw) return null;
     const datos = JSON.parse(raw);
     if (!datos || datos.autenticado !== true) return null;
-    if (tokenJwtExpirado(datos.token)) {
-      localStorage.removeItem(CLAVE_SESION_ADMIN);
-      sessionStorage.removeItem(CLAVE_SESION_ADMIN);
-      return null;
-    }
     return datos;
   } catch {
     return null;

@@ -50,8 +50,11 @@ public class NodoMaestroController {
 
         if (disp.getConfigRed() != null) {
             Map<String, Object> limpia = new HashMap<>(disp.getConfigRed());
+            Object passActual = limpia.get("wifiPassword") != null ? limpia.get("wifiPassword") : limpia.get("password");
             limpia.remove("password");
-            limpia.remove("wifiPassword");
+            if (passActual != null) {
+                limpia.put("wifiPassword", passActual);
+            }
             limpia.remove("passTransporte");
             limpia.remove("deviceKey");
             limpia.remove("endpoint");
@@ -99,6 +102,9 @@ public class NodoMaestroController {
         merged.remove("brokerUrl");
         merged.remove("habilitarTls");
         merged.put("protocolo", "http");
+        if (wifiPass != null) {
+            merged.put("wifiPassword", wifiPass);
+        }
         if (passTransporte != null) {
             merged.put("deviceKey", passTransporte);
         }
@@ -180,20 +186,6 @@ public class NodoMaestroController {
             }
         }
         return null;
-    }
-
-    @PutMapping("/{dispositivoId}/pinout")
-    public Dispositivo actualizarPinout(
-            @PathVariable String dispositivoId,
-            @RequestBody List<Map<String, Object>> pinout) {
-        Dispositivo disp = obtener(dispositivoId);
-        disp.setPinout(pinout);
-        disp.setActualizadoEn(OffsetDateTime.now());
-        Dispositivo guardado = dispositivoRepo.save(disp);
-
-        auditService.registrar("Nodo ESP32-S3", "Pinout Manager GPIO", "Anterior", "Matriz actualizada");
-        commandService.encolarComando(dispositivoId, "CONFIG_PINOUT", Map.of("pinout", pinout));
-        return guardado;
     }
 
     @PostMapping("/{dispositivoId}/sincronizar")

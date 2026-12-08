@@ -7,7 +7,7 @@
 CREATE TABLE IF NOT EXISTS dispositivos (
     id VARCHAR(64) PRIMARY KEY,
     nombre VARCHAR(120) NOT NULL,
-    firmware VARCHAR(32) NOT NULL DEFAULT '1.1.0-http-real',
+    firmware VARCHAR(32) NOT NULL DEFAULT 'AXION-OS 2.0.0',
     conectado BOOLEAN NOT NULL DEFAULT TRUE,
     rssi INTEGER DEFAULT -58,
     alimentacion VARCHAR(64) DEFAULT '5V USB-C',

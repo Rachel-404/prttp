@@ -295,7 +295,7 @@ export default function initController() {
                         return;
                     }
                     if (!Number.isFinite(numCs) || numCs < 1 || numCs > 48 || GPIOS_RESERVADOS_S3.has(numCs)) {
-                        mostrarError(errorTecnico, "Indica un pin SPI CS válido del ESP32-S3 (1–48, no reservado).");
+                        mostrarError(errorTecnico, "Indica un pin SPI CS válido del ESP32-S3: del 1 al 48, no reservado.");
                         return;
                     }
                     const pinCs = String(numCs);

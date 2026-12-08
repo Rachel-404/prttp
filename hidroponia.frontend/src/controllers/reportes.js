@@ -384,9 +384,191 @@ export default function initController() {
         };
     }
 
+    function agregarPorBloquesParaGrafica(etiquetas, series, maxPuntos = 300) {
+        const total = Array.isArray(etiquetas) ? etiquetas.length : 0;
+        if (total <= maxPuntos) {
+            return { etiquetas, series };
+        }
+        const paso = total / maxPuntos;
+        const nuevasEtiquetas = [];
+        const nuevasSeries = series.map((s) => ({ ...s, valores: [] }));
+
+        for (let b = 0; b < maxPuntos; b++) {
+            const ini = Math.floor(b * paso);
+            const fin = Math.min(total, Math.floor((b + 1) * paso));
+            if (fin <= ini) continue;
+            const mid = Math.floor((ini + fin - 1) / 2);
+            nuevasEtiquetas.push(etiquetas[mid]);
+
+            series.forEach((serie, idx) => {
+                let suma = 0;
+                let n = 0;
+                for (let i = ini; i < fin; i++) {
+                    const v = serie.valores[i];
+                    if (v !== null && v !== undefined && Number.isFinite(Number(v))) {
+                        suma += Number(v);
+                        n++;
+                    }
+                }
+                nuevasSeries[idx].valores.push(n > 0 ? Number((suma / n).toFixed(2)) : null);
+            });
+        }
+        return { etiquetas: nuevasEtiquetas, series: nuevasSeries };
+    }
+
+    const crosshairHistorialPlugin = {
+        id: "crosshairHistorial",
+        afterDatasetsDraw(chart) {
+            const active = chart.tooltip?.getActiveElements?.();
+            if (!active || !active.length) return;
+            const x = active[0].element?.x;
+            const area = chart.chartArea;
+            if (!Number.isFinite(x) || !area || x < area.left || x > area.right) return;
+            const esClaro = document.body.classList.contains("tema-claro");
+            const ctx = chart.ctx;
+            ctx.save();
+            ctx.strokeStyle = esClaro ? "rgba(15, 23, 42, 0.28)" : "rgba(226, 232, 240, 0.30)";
+            ctx.lineWidth = 1;
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.moveTo(x, area.top);
+            ctx.lineTo(x, area.bottom);
+            ctx.stroke();
+            ctx.restore();
+        }
+    };
+
+    let zoomHistorial = null;
+    let canvasHistorialConZoom = false;
+
+    function actualizarBotonResetZoomHistorial(canvas) {
+        const padre = canvas?.parentElement;
+        if (!padre) return;
+        let btn = padre.querySelector('.btn-reset-zoom[data-chart="historial"]');
+        if (zoomHistorial) {
+            canvas.classList.add("canvas-zoom-activo");
+            if (!btn) {
+                btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "btn-reset-zoom";
+                btn.dataset.chart = "historial";
+                btn.textContent = "Restablecer zoom";
+                btn.addEventListener("click", () => restablecerZoomHistorial(canvas));
+                padre.appendChild(btn);
+            }
+        } else {
+            canvas.classList.remove("canvas-zoom-activo", "arrastrando");
+            if (btn) btn.remove();
+        }
+    }
+
+    function restablecerZoomHistorial(canvas) {
+        zoomHistorial = null;
+        if (graficaHistorial?.options?.scales?.x) {
+            delete graficaHistorial.options.scales.x.min;
+            delete graficaHistorial.options.scales.x.max;
+            graficaHistorial.update("none");
+        }
+        actualizarBotonResetZoomHistorial(canvas);
+    }
+
+    function instalarZoomHistorial(canvas) {
+        if (!canvas || canvasHistorialConZoom) return;
+        canvasHistorialConZoom = true;
+        let arrastrando = false;
+        let inicioX = 0;
+        let inicioMin = 0;
+        let inicioMax = 0;
+
+        canvas.addEventListener("wheel", (ev) => {
+            if (!graficaHistorial || !graficaHistorial.chartArea) return;
+            const total = Array.isArray(graficaHistorial.data?.labels) ? graficaHistorial.data.labels.length : 0;
+            if (total < 10) return;
+            ev.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const px = ev.clientX - rect.left;
+            const area = graficaHistorial.chartArea;
+            const frac = Math.max(0, Math.min(1, (px - area.left) / Math.max(1, area.right - area.left)));
+
+            const actual = zoomHistorial || { min: 0, max: total - 1 };
+            const ventanaActual = Math.max(6, actual.max - actual.min);
+            const factor = ev.deltaY < 0 ? 0.78 : 1.28;
+            const nuevaVentana = Math.max(6, Math.min(total - 1, Math.round(ventanaActual * factor)));
+            if (nuevaVentana >= total - 1) {
+                restablecerZoomHistorial(canvas);
+                return;
+            }
+            const centro = actual.min + ventanaActual * frac;
+            let nuevoMin = Math.round(centro - nuevaVentana * frac);
+            let nuevoMax = nuevoMin + nuevaVentana;
+            if (nuevoMin < 0) {
+                nuevoMin = 0;
+                nuevoMax = nuevaVentana;
+            }
+            if (nuevoMax > total - 1) {
+                nuevoMax = total - 1;
+                nuevoMin = Math.max(0, nuevoMax - nuevaVentana);
+            }
+            zoomHistorial = { min: nuevoMin, max: nuevoMax };
+            graficaHistorial.options.scales.x.min = nuevoMin;
+            graficaHistorial.options.scales.x.max = nuevoMax;
+            graficaHistorial.update("none");
+            actualizarBotonResetZoomHistorial(canvas);
+        }, { passive: false });
+
+        canvas.addEventListener("pointerdown", (ev) => {
+            if (ev.button !== 0 || !zoomHistorial) return;
+            arrastrando = true;
+            inicioX = ev.clientX;
+            inicioMin = zoomHistorial.min;
+            inicioMax = zoomHistorial.max;
+            canvas.classList.add("arrastrando");
+            try { canvas.setPointerCapture(ev.pointerId); } catch {}
+        });
+
+        canvas.addEventListener("pointermove", (ev) => {
+            if (!arrastrando || !graficaHistorial || !graficaHistorial.chartArea) return;
+            const total = Array.isArray(graficaHistorial.data?.labels) ? graficaHistorial.data.labels.length : 0;
+            if (total < 10) return;
+            const anchoPx = Math.max(1, graficaHistorial.chartArea.right - graficaHistorial.chartArea.left);
+            const ventana = inicioMax - inicioMin;
+            const deltaIdx = Math.round(((inicioX - ev.clientX) / anchoPx) * ventana);
+            let nuevoMin = inicioMin + deltaIdx;
+            let nuevoMax = inicioMax + deltaIdx;
+            if (nuevoMin < 0) {
+                nuevoMin = 0;
+                nuevoMax = ventana;
+            }
+            if (nuevoMax > total - 1) {
+                nuevoMax = total - 1;
+                nuevoMin = Math.max(0, nuevoMax - ventana);
+            }
+            zoomHistorial = { min: nuevoMin, max: nuevoMax };
+            graficaHistorial.options.scales.x.min = nuevoMin;
+            graficaHistorial.options.scales.x.max = nuevoMax;
+            graficaHistorial.update("none");
+        });
+
+        const terminarArrastre = (ev) => {
+            if (!arrastrando) return;
+            arrastrando = false;
+            canvas.classList.remove("arrastrando");
+            try { canvas.releasePointerCapture(ev.pointerId); } catch {}
+        };
+        canvas.addEventListener("pointerup", terminarArrastre);
+        canvas.addEventListener("pointercancel", terminarArrastre);
+        canvas.addEventListener("dblclick", () => {
+            if (zoomHistorial) restablecerZoomHistorial(canvas);
+        });
+    }
+
     function renderizarGraficaHistorial() {
         const canvas = document.getElementById("grafica-historial-reportes");
         if (!canvas || typeof Chart === "undefined") return;
+
+        instalarZoomHistorial(canvas);
+        zoomHistorial = null;
+        actualizarBotonResetZoomHistorial(canvas);
 
         if (graficaHistorial) {
             graficaHistorial.destroy();
@@ -394,24 +576,35 @@ export default function initController() {
         }
 
         const tema = obtenerColoresTemaGrafica();
-        const usarDobleEje = estadoHistorial.seriesGrafica.some((s) => s.clave === "ec") && estadoHistorial.seriesGrafica.length > 1;
+        const { etiquetas, series } = agregarPorBloquesParaGrafica(
+            estadoHistorial.etiquetasGrafica,
+            estadoHistorial.seriesGrafica,
+            300
+        );
+        const totalPuntos = etiquetas.length;
+        const esDensa = totalPuntos > 40;
+        const grosorLinea = totalPuntos > 120 ? 1.7 : 2.2;
+        const usarDobleEje = series.some((s) => s.clave === "ec") && series.length > 1;
 
-        const datasets = estadoHistorial.seriesGrafica.map((serie) => ({
-            label: `${serie.cfg.nombre} (${serie.cfg.unidad})`,
+        const datasets = series.map((serie) => ({
+            label: `${serie.cfg.nombre} · ${serie.cfg.unidad}`,
             data: serie.valores,
             yAxisID: usarDobleEje && serie.clave === "ec" ? "y1" : "y",
             borderColor: serie.cfg.color,
             backgroundColor: serie.cfg.color,
-            borderWidth: 2.5,
-            pointRadius: 3,
+            borderWidth: grosorLinea,
+            pointRadius: esDensa ? 0 : 2.5,
             pointHoverRadius: 5,
-            tension: 0.3,
+            pointHitRadius: 10,
+            pointBorderWidth: 0,
+            tension: 0.25,
+            spanGaps: true,
             fill: false
         }));
 
         const scales = {
             x: {
-                ticks: { color: tema.texto, maxRotation: 0, autoSkip: true },
+                ticks: { color: tema.texto, maxRotation: 0, autoSkip: true, maxTicksLimit: 10 },
                 grid: { color: tema.grilla }
             },
             y: {
@@ -438,13 +631,15 @@ export default function initController() {
 
         graficaHistorial = new Chart(canvas, {
             type: "line",
+            plugins: [crosshairHistorialPlugin],
             data: {
-                labels: estadoHistorial.etiquetasGrafica,
+                labels: etiquetas,
                 datasets
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                animation: { duration: 220 },
                 interaction: { mode: "index", intersect: false },
                 plugins: {
                     legend: {
@@ -525,7 +720,6 @@ export default function initController() {
         const btnAnt = document.getElementById("btn-pagina-anterior");
         const btnSig = document.getElementById("btn-pagina-siguiente");
         const btnsExportar = Array.from(document.querySelectorAll(".btn-exportar-formato"));
-        const btnSuperponer = document.getElementById("btn-superponer-lecturas");
 
         if (!formFiltros || !inputInicio || !inputFin) return;
 
@@ -638,61 +832,6 @@ export default function initController() {
                 });
             });
         });
-
-        if (btnSuperponer) {
-            btnSuperponer.addEventListener("click", async () => {
-                const inputCsv = document.getElementById("input-bitacora-csv");
-                const elDiff = document.getElementById("metrica-diff-media");
-                const elRmse = document.getElementById("metrica-rmse");
-                const elBland = document.getElementById("metrica-bland-altman");
-
-                const archivo = inputCsv?.files?.[0];
-                if (!archivo) {
-                    mostrarToast("Selecciona primero un archivo CSV de bitácora manual.");
-                    return;
-                }
-                const seriePh = estadoHistorial.seriesGrafica.find((s) => s.clave === "ph") || estadoHistorial.seriesGrafica[0];
-                const valoresIot = (seriePh?.valores || []).filter((v) => typeof v === "number" && Number.isFinite(v));
-                if (valoresIot.length === 0) {
-                    mostrarToast("No hay lecturas IoT en el rango actual para contrastar.");
-                    return;
-                }
-
-                try {
-                    const texto = await archivo.text();
-                    const lineas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-                    const manuales = [];
-                    lineas.forEach((linea) => {
-                        const cols = linea.split(/[,;]/).map((c) => c.trim());
-                        const num = Number.parseFloat(cols[cols.length - 1]);
-                        if (Number.isFinite(num)) manuales.push(num);
-                    });
-                    const n = Math.min(manuales.length, valoresIot.length);
-                    if (n === 0) {
-                        mostrarToast("El archivo CSV no contiene valores numéricos válidos.");
-                        return;
-                    }
-                    const diffs = [];
-                    for (let i = 0; i < n; i++) diffs.push(valoresIot[i] - manuales[i]);
-                    const mediaDiff = diffs.reduce((a, b) => a + b, 0) / n;
-                    const rmse = Math.sqrt(diffs.reduce((a, b) => a + b * b, 0) / n);
-                    const varianza = diffs.reduce((a, b) => a + (b - mediaDiff) ** 2, 0) / n;
-                    const sd = Math.sqrt(varianza);
-                    const dentroLimites = diffs.filter((d) => Math.abs(d - mediaDiff) <= 1.96 * sd).length;
-                    const pctBland = (dentroLimites / n) * 100;
-
-                    if (elDiff) elDiff.textContent = `${mediaDiff.toFixed(3)} ${seriePh.cfg.unidad}`;
-                    if (elRmse) elRmse.textContent = rmse.toFixed(3);
-                    if (elBland) {
-                        elBland.textContent = `${pctBland.toFixed(1)} % dentro de límites (${n} muestras)`;
-                        elBland.classList.add("valor-metrica-normal");
-                    }
-                    mostrarToast(`Contraste calculado sobre ${n} pares de lecturas.`);
-                } catch {
-                    mostrarToast("No se pudo procesar el archivo CSV seleccionado.");
-                }
-            });
-        }
     }
 
     function actualizarBadgeCorreo(btn, txt, activo) {

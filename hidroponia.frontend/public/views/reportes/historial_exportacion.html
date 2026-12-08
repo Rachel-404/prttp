@@ -118,46 +118,5 @@
             </footer>
         </div>
     </article>
-
-    <!-- Tarjeta 3: Contraste Manual vs. IoT (RF-PUB-06) -->
-    <article class="card" id="card-contraste-manual">
-        <header class="titulo-card">
-            <h3>Contraste Manual vs. IoT</h3>
-            <span class="texto-guia">Validación estadística frente a bitácora de laboratorio</span>
-        </header>
-
-        <div class="cuerpo-card">
-            <div class="fila-carga-bitacora">
-                <div class="grupo-campo grupo-archivo-bitacora">
-                    <label for="input-bitacora-csv" class="etiqueta-campo">Cargar bitácora manual en formato CSV</label>
-                    <input type="file" id="input-bitacora-csv" accept=".csv" class="campo-control campo-archivo-csv" />
-                </div>
-
-                <button type="button" id="btn-superponer-lecturas" class="btn-modal btn-modal-activar btn-con-icono">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                    </svg>
-                    <span>Superponer lecturas</span>
-                </button>
-            </div>
-
-            <div class="grid-metricas-contraste" aria-label="Indicadores estadísticos de concordancia">
-                <div class="tarjeta-metrica-contraste">
-                    <span class="etiqueta-metrica-contraste">Diferencia Media</span>
-                    <strong id="metrica-diff-media" class="valor-metrica-contraste">--</strong>
-                </div>
-
-                <div class="tarjeta-metrica-contraste">
-                    <span class="etiqueta-metrica-contraste">Error Cuadrático Medio</span>
-                    <strong id="metrica-rmse" class="valor-metrica-contraste">--</strong>
-                </div>
-
-                <div class="tarjeta-metrica-contraste">
-                    <span class="etiqueta-metrica-contraste">Concordancia Bland-Altman</span>
-                    <strong id="metrica-bland-altman" class="valor-metrica-contraste">--</strong>
-                </div>
-            </div>
-        </div>
-    </article>
 </div>
 

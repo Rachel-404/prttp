@@ -43,7 +43,6 @@ export default function initController() {
             const displayCorreo = document.getElementById("perfil-correo-display");
             const inputNombreVisible = document.getElementById("nombre-visible");
             const inputCorreoAlertas = document.getElementById("correo-alertas");
-            const inputExpiracion = document.getElementById("expiracion-sesion");
             const inputPasswordActual = document.getElementById("password-actual");
             const errorCuenta = document.getElementById("error-cuenta-admin");
             const enlaceRegenerar = document.getElementById("enlace-regenerar-seguridad");
@@ -218,9 +217,6 @@ export default function initController() {
                             if (inputCorreoAlertas) inputCorreoAlertas.value = cuenta.correo;
                             if (displayCorreo) displayCorreo.textContent = cuenta.correo;
                         }
-                        if (Number.isFinite(Number(cuenta.expiracionMinutos)) && inputExpiracion) {
-                            inputExpiracion.value = String(cuenta.expiracionMinutos);
-                        }
                     }
                 } catch (err) {
                     mostrarToast(err.message || "No se pudo cargar la información de la cuenta desde el servidor.");
@@ -302,7 +298,7 @@ export default function initController() {
                 });
             }
 
-            [inputNombreVisible, inputCorreoAlertas, inputExpiracion, inputPasswordActual].forEach((campo) => {
+            [inputNombreVisible, inputCorreoAlertas, inputPasswordActual].forEach((campo) => {
                 if (campo) {
                     campo.addEventListener("input", () => {
                         if (errorCuenta) {
@@ -322,7 +318,6 @@ export default function initController() {
 
                 const nombreVisible = (inputNombreVisible.value || "").trim();
                 const correoAlertas = (inputCorreoAlertas.value || "").trim();
-                const expiracionMinutos = Number.parseInt(inputExpiracion.value, 10);
                 const passwordActual = (inputPasswordActual.value || "").trim();
 
                 if (!nombreVisible) {
@@ -335,12 +330,6 @@ export default function initController() {
                     errorCuenta.textContent = "Ingresa un Correo de Alertas válido.";
                     errorCuenta.hidden = false;
                     inputCorreoAlertas.focus();
-                    return;
-                }
-                if (!Number.isFinite(expiracionMinutos) || expiracionMinutos < 1 || expiracionMinutos > 1440) {
-                    errorCuenta.textContent = "La Expiración de Sesión debe estar entre 1 y 1440 minutos.";
-                    errorCuenta.hidden = false;
-                    inputExpiracion.focus();
                     return;
                 }
                 if (!passwordActual) {
@@ -379,7 +368,6 @@ export default function initController() {
                     const res = await window.AxionApi.put("/configuracion/cuenta", {
                         nombreVisible,
                         correoAlertas,
-                        expiracionMinutos,
                         passwordActual,
                         passwordNueva: cambioPassword ? passwordNueva : null
                     });
@@ -415,8 +403,46 @@ export default function initController() {
                 if (e.key === "Escape" && !modal.hidden) cerrarModal();
             });
 
+            const inputBusquedaAuditoria = document.getElementById("filtro-auditoria-busqueda");
+            const inputDesdeAuditoria = document.getElementById("filtro-auditoria-desde");
+            const inputHastaAuditoria = document.getElementById("filtro-auditoria-hasta");
+            const btnLimpiarAuditoria = document.getElementById("btn-limpiar-auditoria");
+            const selectTamanoAuditoria = document.getElementById("tamano-pagina-auditoria");
+            const btnAuditoriaAnt = document.getElementById("btn-auditoria-anterior");
+            const btnAuditoriaSig = document.getElementById("btn-auditoria-siguiente");
+            const infoPaginaAuditoria = document.getElementById("info-pagina-auditoria");
+            const resumenAuditoria = document.getElementById("resumen-auditoria");
+
+            let paginaAuditoriaActual = 0;
+            let totalPaginasAuditoria = 1;
+            let timerBusquedaAuditoria = null;
+
+            function construirQueryAuditoria(incluirPaginacion = true) {
+                const params = new URLSearchParams();
+                const modulo = selectFiltroAuditoria ? selectFiltroAuditoria.value : "todos";
+                params.set("modulo", modulo || "todos");
+
+                const q = inputBusquedaAuditoria ? inputBusquedaAuditoria.value.trim() : "";
+                if (q) params.set("q", q);
+
+                if (inputDesdeAuditoria?.value) {
+                    const d = new Date(`${inputDesdeAuditoria.value}T00:00:00`);
+                    if (!Number.isNaN(d.getTime())) params.set("desde", d.toISOString());
+                }
+                if (inputHastaAuditoria?.value) {
+                    const h = new Date(`${inputHastaAuditoria.value}T23:59:59`);
+                    if (!Number.isNaN(h.getTime())) params.set("hasta", h.toISOString());
+                }
+
+                if (incluirPaginacion) {
+                    const tamano = selectTamanoAuditoria ? Number(selectTamanoAuditoria.value) || 15 : 15;
+                    params.set("page", String(paginaAuditoriaActual));
+                    params.set("size", String(tamano));
+                }
+                return params.toString();
+            }
+
             async function renderizarBitacoraAuditoria() {
-                const filtro = selectFiltroAuditoria ? selectFiltroAuditoria.value : "todos";
                 const tbody = document.getElementById("tbody-auditoria-sistema");
                 if (!tbody || !window.AxionApi) return;
 
@@ -430,10 +456,33 @@ export default function initController() {
                 }
 
                 try {
-                    const page = await window.AxionApi.get(`/auditoria?modulo=${encodeURIComponent(filtro)}&page=0&size=50`);
+                    const qs = construirQueryAuditoria(true);
+                    const page = await window.AxionApi.get(`/auditoria?${qs}`);
                     tbody.textContent = "";
+
+                    const totalElementos = Number(page?.totalElements || 0);
+                    totalPaginasAuditoria = Math.max(1, Number(page?.totalPages || 1));
+                    const paginaResp = Number(page?.page ?? paginaAuditoriaActual);
+                    const tamanoResp = Number(page?.size || 15);
+                    paginaAuditoriaActual = Math.min(paginaResp, totalPaginasAuditoria - 1);
+
+                    if (resumenAuditoria) {
+                        if (totalElementos === 0) {
+                            resumenAuditoria.textContent = "0 registros encontrados";
+                        } else {
+                            const desdeIdx = paginaAuditoriaActual * tamanoResp + 1;
+                            const hastaIdx = Math.min(totalElementos, desdeIdx + (page?.content?.length || 0) - 1);
+                            resumenAuditoria.textContent = `Mostrando ${desdeIdx}–${hastaIdx} de ${totalElementos} registros`;
+                        }
+                    }
+                    if (infoPaginaAuditoria) {
+                        infoPaginaAuditoria.textContent = `Página ${paginaAuditoriaActual + 1} de ${totalPaginasAuditoria}`;
+                    }
+                    if (btnAuditoriaAnt) btnAuditoriaAnt.disabled = paginaAuditoriaActual <= 0;
+                    if (btnAuditoriaSig) btnAuditoriaSig.disabled = paginaAuditoriaActual >= totalPaginasAuditoria - 1;
+
                     if (!page || !Array.isArray(page.content) || page.content.length === 0) {
-                        agregarFilaMensaje("No hay registros para el módulo seleccionado.");
+                        agregarFilaMensaje("No hay registros que coincidan con los filtros aplicados.");
                         return;
                     }
                     page.content.forEach((item) => {
@@ -453,19 +502,64 @@ export default function initController() {
                 }
             }
 
+            function reiniciarYRenderizarBitacora() {
+                paginaAuditoriaActual = 0;
+                renderizarBitacoraAuditoria();
+            }
+
             if (selectFiltroAuditoria) {
-                selectFiltroAuditoria.addEventListener("change", renderizarBitacoraAuditoria);
+                selectFiltroAuditoria.addEventListener("change", reiniciarYRenderizarBitacora);
+            }
+            if (inputDesdeAuditoria) {
+                inputDesdeAuditoria.addEventListener("change", reiniciarYRenderizarBitacora);
+            }
+            if (inputHastaAuditoria) {
+                inputHastaAuditoria.addEventListener("change", reiniciarYRenderizarBitacora);
+            }
+            if (selectTamanoAuditoria) {
+                selectTamanoAuditoria.addEventListener("change", reiniciarYRenderizarBitacora);
+            }
+            if (inputBusquedaAuditoria) {
+                inputBusquedaAuditoria.addEventListener("input", () => {
+                    if (timerBusquedaAuditoria) clearTimeout(timerBusquedaAuditoria);
+                    timerBusquedaAuditoria = setTimeout(reiniciarYRenderizarBitacora, 280);
+                });
+            }
+            if (btnLimpiarAuditoria) {
+                btnLimpiarAuditoria.addEventListener("click", () => {
+                    if (inputBusquedaAuditoria) inputBusquedaAuditoria.value = "";
+                    if (selectFiltroAuditoria) selectFiltroAuditoria.value = "todos";
+                    if (inputDesdeAuditoria) inputDesdeAuditoria.value = "";
+                    if (inputHastaAuditoria) inputHastaAuditoria.value = "";
+                    reiniciarYRenderizarBitacora();
+                });
+            }
+            if (btnAuditoriaAnt) {
+                btnAuditoriaAnt.addEventListener("click", () => {
+                    if (paginaAuditoriaActual > 0) {
+                        paginaAuditoriaActual--;
+                        renderizarBitacoraAuditoria();
+                    }
+                });
+            }
+            if (btnAuditoriaSig) {
+                btnAuditoriaSig.addEventListener("click", () => {
+                    if (paginaAuditoriaActual < totalPaginasAuditoria - 1) {
+                        paginaAuditoriaActual++;
+                        renderizarBitacoraAuditoria();
+                    }
+                });
             }
 
             if (btnExportarAuditoria) {
                 btnExportarAuditoria.addEventListener("click", async () => {
-                    const filtro = selectFiltroAuditoria ? selectFiltroAuditoria.value : "todos";
                     try {
+                        const qs = construirQueryAuditoria(false);
                         await window.AxionApi.download(
-                            `/auditoria/exportar?modulo=${encodeURIComponent(filtro)}`,
-                            `axion_auditoria_${new Date().toISOString().slice(0, 10)}.csv`
+                            `/auditoria/exportar?${qs}`,
+                            `axion_bitacora_auditoria_${new Date().toISOString().slice(0, 10)}.pdf`
                         );
-                        mostrarToast("Bitácora de auditoría descargada en formato CSV.");
+                        mostrarToast("Bitácora de auditoría descargada en formato PDF.");
                     } catch (err) {
                         mostrarToast(err.message || "No se pudo exportar la bitácora de auditoría.");
                     }

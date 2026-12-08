@@ -415,7 +415,7 @@ export default function initController() {
                     const coeficienteTermico = Number.parseFloat(inputAlpha.value);
 
                     if (!GPIOS_ADC_VALIDOS.includes(gpioAdc)) {
-                        mostrarError(errorTecnico, "Indica un pin ADC1 válido del ESP32-S3 (1–10, excepto GPIO 3).");
+                        mostrarError(errorTecnico, "Indica un pin ADC1 válido del ESP32-S3: del 1 al 10, excepto GPIO 3.");
                         return;
                     }
                     if (!ATENUACIONES_VALIDAS.includes(atenuacionAdc)) {

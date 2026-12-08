@@ -192,37 +192,8 @@
    ========================================================================== */
 
 /* ==========================================================================
-   SECCIÓN DE CONTRASTE MANUAL VS. IOT (RF-PUB-06)
+   TARJETAS DE MÉTRICAS COMPACTAS (USADAS EN CONTROLADOR MAESTRO)
    ========================================================================== */
-.fila-carga-bitacora {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 14px;
-}
-
-.grupo-archivo-bitacora {
-    flex: 1 1 280px;
-}
-
-.campo-archivo-csv {
-    padding: 7px 10px;
-    cursor: pointer;
-}
-
-.campo-archivo-csv::file-selector-button {
-    margin-right: 12px;
-    padding: 6px 12px;
-    border-radius: 6px;
-    border: 1px solid var(--border-color);
-    background-color: var(--bg-card);
-    color: var(--text-main);
-    font-family: inherit;
-    font-size: calc(var(--font-size-base) - 1px);
-    font-weight: 600;
-    cursor: pointer;
-}
-
 .grid-metricas-contraste {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

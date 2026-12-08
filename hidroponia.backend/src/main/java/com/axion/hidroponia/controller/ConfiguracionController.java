@@ -8,8 +8,15 @@ import com.axion.hidroponia.repository.AdminCuentaRepository;
 import com.axion.hidroponia.repository.AuditoriaCambioRepository;
 import com.axion.hidroponia.repository.SistemaPreferenciasRepository;
 import com.axion.hidroponia.service.AuditService;
+import com.axion.hidroponia.service.EmailAlertService;
+import com.axion.hidroponia.service.ReporteExportService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import jakarta.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -34,6 +41,8 @@ public class ConfiguracionController {
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
     private final JwtService jwtService;
+    private final EmailAlertService emailAlertService;
+    private final ReporteExportService reporteExportService;
 
     public ConfiguracionController(
             AdminCuentaRepository adminRepo,
@@ -41,13 +50,17 @@ public class ConfiguracionController {
             AuditoriaCambioRepository auditoriaRepo,
             PasswordEncoder passwordEncoder,
             AuditService auditService,
-            JwtService jwtService) {
+            JwtService jwtService,
+            EmailAlertService emailAlertService,
+            ReporteExportService reporteExportService) {
         this.adminRepo = adminRepo;
         this.prefsRepo = prefsRepo;
         this.auditoriaRepo = auditoriaRepo;
         this.passwordEncoder = passwordEncoder;
         this.auditService = auditService;
         this.jwtService = jwtService;
+        this.emailAlertService = emailAlertService;
+        this.reporteExportService = reporteExportService;
     }
 
     public record CuentaRequest(
@@ -107,6 +120,16 @@ public class ConfiguracionController {
         return Map.of("mensaje", "Cuenta administrativa actualizada correctamente.", "token", nuevoJwt);
     }
 
+    @PostMapping("/configuracion/probar-correo")
+    public Map<String, Object> probarCorreoAlertas() {
+        String destino = emailAlertService.enviarCorreoPrueba();
+        return Map.of(
+                "ok", true,
+                "destino", destino,
+                "mensaje", "Correo de prueba enviado a " + destino
+        );
+    }
+
     @PostMapping("/configuracion/regenerar-token")
     public Map<String, Object> regenerarToken() {
         AdminCuenta admin = adminRepo.findById(1)
@@ -142,40 +165,80 @@ public class ConfiguracionController {
         return guardado;
     }
 
+    private Specification<AuditoriaCambio> construirFiltroAuditoria(
+            String modulo,
+            String q,
+            OffsetDateTime desde,
+            OffsetDateTime hasta) {
+        return (root, query, cb) -> {
+            List<Predicate> preds = new ArrayList<>();
+            if (modulo != null && !modulo.isBlank() && !"todos".equalsIgnoreCase(modulo.trim())) {
+                preds.add(cb.like(cb.lower(root.get("modulo")), "%" + modulo.trim().toLowerCase() + "%"));
+            }
+            if (q != null && !q.isBlank()) {
+                String patron = "%" + q.trim().toLowerCase() + "%";
+                preds.add(cb.or(
+                        cb.like(cb.lower(cb.coalesce(root.get("modulo"), "")), patron),
+                        cb.like(cb.lower(cb.coalesce(root.get("parametro"), "")), patron),
+                        cb.like(cb.lower(cb.coalesce(root.get("valorAnterior"), "")), patron),
+                        cb.like(cb.lower(cb.coalesce(root.get("valorNuevo"), "")), patron),
+                        cb.like(cb.lower(cb.coalesce(root.get("usuario"), "")), patron)
+                ));
+            }
+            if (desde != null) {
+                preds.add(cb.greaterThanOrEqualTo(root.get("fechaHora"), desde));
+            }
+            if (hasta != null) {
+                preds.add(cb.lessThanOrEqualTo(root.get("fechaHora"), hasta));
+            }
+            return cb.and(preds.toArray(new Predicate[0]));
+        };
+    }
+
     @GetMapping("/auditoria")
-    public Page<AuditoriaCambio> listarAuditoria(
+    public Map<String, Object> listarAuditoria(
             @RequestParam(defaultValue = "todos") String modulo,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) OffsetDateTime desde,
+            @RequestParam(required = false) OffsetDateTime hasta,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        PageRequest pageable = PageRequest.of(page, size);
-        if ("todos".equalsIgnoreCase(modulo)) {
-            return auditoriaRepo.findAllByOrderByFechaHoraDesc(pageable);
-        }
-        return auditoriaRepo.findByModuloContainingIgnoreCaseOrderByFechaHoraDesc(modulo, pageable);
+            @RequestParam(defaultValue = "15") int size) {
+        int paginaSegura = Math.max(0, page);
+        int tamanoSeguro = Math.max(1, Math.min(100, size));
+        PageRequest pageable = PageRequest.of(paginaSegura, tamanoSeguro, Sort.by(Sort.Direction.DESC, "fechaHora"));
+        Page<AuditoriaCambio> resultado = auditoriaRepo.findAll(construirFiltroAuditoria(modulo, q, desde, hasta), pageable);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("content", resultado.getContent());
+        out.put("page", resultado.getNumber());
+        out.put("size", resultado.getSize());
+        out.put("totalElements", resultado.getTotalElements());
+        out.put("totalPages", resultado.getTotalPages());
+        return out;
     }
 
     @GetMapping("/auditoria/exportar")
-    public ResponseEntity<byte[]> exportarAuditoriaCsv(@RequestParam(defaultValue = "todos") String modulo) {
-        List<AuditoriaCambio> registros = "todos".equalsIgnoreCase(modulo)
-                ? auditoriaRepo.findAllByOrderByFechaHoraDesc(PageRequest.of(0, 1000)).getContent()
-                : auditoriaRepo.findByModuloContainingIgnoreCaseOrderByFechaHoraDesc(modulo, PageRequest.of(0, 1000)).getContent();
+    public ResponseEntity<byte[]> exportarAuditoriaPdf(
+            @RequestParam(defaultValue = "todos") String modulo,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) OffsetDateTime desde,
+            @RequestParam(required = false) OffsetDateTime hasta) {
+        PageRequest pageable = PageRequest.of(0, 2000, Sort.by(Sort.Direction.DESC, "fechaHora"));
+        List<AuditoriaCambio> registros = auditoriaRepo
+                .findAll(construirFiltroAuditoria(modulo, q, desde, hasta), pageable)
+                .getContent();
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("FechaHora,Modulo,Parametro,ValorAnterior,ValorNuevo,Usuario\n");
-        for (AuditoriaCambio item : registros) {
-            sb.append(csvEscape(item.getFechaHora() != null ? item.getFechaHora().toString() : "")).append(',')
-              .append(csvEscape(item.getModulo())).append(',')
-              .append(csvEscape(item.getParametro())).append(',')
-              .append(csvEscape(item.getValorAnterior())).append(',')
-              .append(csvEscape(item.getValorNuevo())).append(',')
-              .append(csvEscape(item.getUsuario())).append('\n');
-        }
+        List<String> partesFiltro = new ArrayList<>();
+        partesFiltro.add("todos".equalsIgnoreCase(modulo) ? "Todos los módulos" : "Módulo: " + modulo.trim());
+        if (q != null && !q.isBlank()) partesFiltro.add("Búsqueda: " + q.trim());
+        if (desde != null) partesFiltro.add("Desde: " + desde.toLocalDate());
+        if (hasta != null) partesFiltro.add("Hasta: " + hasta.toLocalDate());
 
-        byte[] bytes = ("\uFEFF" + sb).getBytes(StandardCharsets.UTF_8);
+        byte[] pdfBytes = reporteExportService.generarPdfAuditoria(registros, String.join(" · ", partesFiltro));
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=axion_auditoria.csv")
-                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
-                .body(bytes);
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=axion_bitacora_auditoria.pdf")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdfBytes);
     }
 
     private String csvEscape(String val) {

@@ -37,7 +37,6 @@ export default function initController() {
             const btnTogglePassword = document.getElementById("btn-toggle-password");
             const iconoOjoMostrar = document.getElementById("icono-ojo-mostrar");
             const iconoOjoOcultar = document.getElementById("icono-ojo-ocultar");
-            const checkRecordar = document.getElementById("login-recordar");
             const btnRecuperar = document.getElementById("btn-recuperar-acceso");
             const feedback = document.getElementById("login-feedback");
             const feedbackTexto = document.getElementById("login-feedback-texto");
@@ -199,25 +198,19 @@ export default function initController() {
 
                     try {
                         const res = await window.AxionApi.post("/auth/login", { correo, password });
-                        const mantenerSesion = Boolean(checkRecordar && checkRecordar.checked);
                         const payloadSesion = JSON.stringify({
                             autenticado: true,
                             rol: res.rol || "Administrador Único",
                             correo: res.correo || correo,
                             nombreVisible: res.nombreVisible || "Administrador Único",
                             token: res.token,
-                            persistente: mantenerSesion,
+                            persistente: true,
                             inicioIso: new Date().toISOString()
                         });
 
                         localStorage.removeItem(CLAVE_SESION_ADMIN);
                         sessionStorage.removeItem(CLAVE_SESION_ADMIN);
-
-                        if (mantenerSesion) {
-                            localStorage.setItem(CLAVE_SESION_ADMIN, payloadSesion);
-                        } else {
-                            sessionStorage.setItem(CLAVE_SESION_ADMIN, payloadSesion);
-                        }
+                        localStorage.setItem(CLAVE_SESION_ADMIN, payloadSesion);
                         if (typeof window.AxionSincronizarSesion === "function") {
                             window.AxionSincronizarSesion();
                         }

@@ -34,6 +34,7 @@ public class ScheduledTasksService {
     private final ReleCanalRepository releRepo;
     private final ReporteExportService exportService;
     private final TelemetryService telemetryService;
+    private final AlertEvaluationService alertEvaluationService;
 
     public ScheduledTasksService(
             DispositivoRepository dispositivoRepo,
@@ -42,7 +43,8 @@ public class ScheduledTasksService {
             SistemaPreferenciasRepository prefsRepo,
             ReleCanalRepository releRepo,
             ReporteExportService exportService,
-            TelemetryService telemetryService) {
+            TelemetryService telemetryService,
+            AlertEvaluationService alertEvaluationService) {
         this.dispositivoRepo = dispositivoRepo;
         this.alertaRepo = alertaRepo;
         this.telemetriaRepo = telemetriaRepo;
@@ -50,6 +52,7 @@ public class ScheduledTasksService {
         this.releRepo = releRepo;
         this.exportService = exportService;
         this.telemetryService = telemetryService;
+        this.alertEvaluationService = alertEvaluationService;
     }
 
     private long obtenerUmbralWatchdogSeg(Dispositivo disp) {
@@ -102,17 +105,7 @@ public class ScheduledTasksService {
                     log.warn("[FAIL-SAFE] Todos los relés apagados en BD por pérdida de enlace con {}", disp.getId());
                 }
 
-                if (!alertaRepo.existsByModuloAndNivelAndLeidaFalse("nodo_maestro", "critico")) {
-                    Alerta alerta = new Alerta();
-                    alerta.setNivel("critico");
-                    alerta.setModulo("nodo_maestro");
-                    alerta.setTitulo("Pérdida de enlace con " + disp.getId());
-                    alerta.setDetalle("El nodo maestro ESP32-S3 no ha reportado actividad en los últimos " + umbralSeg + " segundos. Los relés fueron apagados por seguridad.");
-                    alerta.setUrlDestino("/nodo-maestro");
-                    alerta.setLeida(false);
-                    alerta.setCreadaEn(ahora);
-                    alertaRepo.save(alerta);
-                }
+                alertEvaluationService.registrarCambioEnlaceNodo(disp.getId(), false, (int) umbralSeg);
             }
         }
     }

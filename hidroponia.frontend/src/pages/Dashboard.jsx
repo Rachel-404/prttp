@@ -7,9 +7,61 @@ import initCtrl2 from "../controllers/dashboard_charts.js";
 
 const PAGE_CSS = ["/css/dashboard.css"];
 
+const VISTAS_ORDEN = ["nutricion", "salud", "operacion"];
+const RANGOS_EXPLORADOR = ["1h", "6h", "24h", "7d", "30d"];
+
+function SelectorTiempoGrafica({ id, opciones }) {
+  return (
+    <>
+      <label htmlFor={`periodo-${id}`} className="sr-only">Periodo de la gráfica</label>
+      <select id={`periodo-${id}`} className="grafica-select-tiempo" defaultValue="24h">
+        {opciones.map((opt) => (
+          <option key={opt.value} value={opt.value}>{opt.label}</option>
+        ))}
+      </select>
+    </>
+  );
+}
+
+function BarraFechasGrafica({ id }) {
+  return (
+    <div id={`fechas-wrap-${id}`} className="grafica-fechas-bar" hidden>
+      <label className="grafica-fecha-campo">
+        <span>Desde</span>
+        <input type="date" id={`fecha-inicio-${id}`} className="grafica-fecha-input" />
+      </label>
+      <label className="grafica-fecha-campo">
+        <span>Hasta</span>
+        <input type="date" id={`fecha-fin-${id}`} className="grafica-fecha-input" />
+      </label>
+    </div>
+  );
+}
+
+const OPCIONES_TIEMPO_SERIE = [
+  { value: "1h", label: "1 h" },
+  { value: "6h", label: "6 h" },
+  { value: "24h", label: "24 h" },
+  { value: "7d", label: "7 días" },
+  { value: "30d", label: "30 días" },
+  { value: "custom", label: "Entre fechas" }
+];
+
 export default function Dashboard() {
   usePageStyles(PAGE_CSS);
-  const [pestanaActiva, setPestanaActiva] = useState("analitica");
+  const [pestanaActiva, setPestanaActiva] = useState("nutricion");
+  const [autoRotar, setAutoRotar] = useState(false);
+  const [rangoExplorador, setRangoExplorador] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("axion_dash_periodos_v1") || "{}");
+      if (saved?.principal && typeof saved.principal.rango === "string") {
+        return saved.principal.rango;
+      }
+    } catch {
+      // ignore
+    }
+    return "24h";
+  });
 
   useEffect(() => {
     const c1 = initCtrl1();
@@ -18,6 +70,33 @@ export default function Dashboard() {
       if (typeof c1 === "function") c1();
       if (typeof c2 === "function") c2();
     };
+  }, []);
+
+  useEffect(() => {
+    if (!autoRotar) return undefined;
+    const id = window.setInterval(() => {
+      setPestanaActiva((prev) => {
+        const idx = VISTAS_ORDEN.indexOf(prev);
+        return VISTAS_ORDEN[(idx + 1) % VISTAS_ORDEN.length];
+      });
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [autoRotar]);
+
+  const seleccionarPestana = (id) => {
+    setAutoRotar(false);
+    setPestanaActiva(id);
+  };
+
+  const seleccionarRangoExplorador = (rango) => {
+    setRangoExplorador(rango);
+    window.dispatchEvent(new CustomEvent("axion:explorador-rango", { detail: rango }));
+  };
+
+  useEffect(() => {
+    const onRangoCustom = () => setRangoExplorador("");
+    window.addEventListener("axion:explorador-rango-custom", onRangoCustom);
+    return () => window.removeEventListener("axion:explorador-rango-custom", onRangoCustom);
   }, []);
 
   useEffect(() => {
@@ -34,8 +113,8 @@ export default function Dashboard() {
         <section className="dashboard-grid" aria-label="Monitoreo del cultivo en tiempo real">
           <article className="card card-sensor" id="card-ec">
             <header className="titulo-card">
-              <h3>Conductividad</h3>
-              <span id="badge-ec" className="badge-conexion conectado" role="status" aria-live="polite">
+              <h3>EC</h3>
+              <span id="badge-ec" className="badge-conexion conectado" role="status" aria-live="polite" title="Estado de Conductividad">
                 <span className="punto-estado" aria-hidden="true"></span>
                 <span id="texto-badge-ec">Normal</span>
               </span>
@@ -80,8 +159,8 @@ export default function Dashboard() {
 
           <article className="card card-sensor" id="card-nivel">
             <header className="titulo-card">
-              <h3>Nivel de agua</h3>
-              <span id="badge-nivel" className="badge-conexion sin-senal" role="status" aria-live="polite">
+              <h3>Nivel</h3>
+              <span id="badge-nivel" className="badge-conexion sin-senal" role="status" aria-live="polite" title="Estado de Nivel de agua">
                 <span className="punto-estado" aria-hidden="true"></span>
                 <span id="texto-badge-nivel">Cargando</span>
               </span>
@@ -162,8 +241,8 @@ export default function Dashboard() {
                 <strong id="wifi-esp32" className="valor-sistema">--</strong>
               </li>
               <li className="item-estado-sistema">
-                <span className="etiqueta-sistema">Energía:</span>
-                <strong id="alimentacion-esp32" className="valor-sistema">--</strong>
+                <span className="etiqueta-sistema">IP:</span>
+                <strong id="ip-esp32" className="valor-sistema">--</strong>
               </li>
               <li className="item-estado-sistema">
                 <span className="etiqueta-sistema">Lectura:</span>
@@ -175,48 +254,80 @@ export default function Dashboard() {
           </article>
         </section>
 
-        {/* SELECTOR EJECUTIVO DE PESTAÑAS PARA EVITAR SCROLL EXCESIVO */}
-        <nav className="dash-tabs-bar" role="tablist" aria-label="Vistas del panel de monitoreo">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={pestanaActiva === "analitica"}
-            className={`dash-tab-btn${pestanaActiva === "analitica" ? " activo" : ""}`}
-            onClick={() => setPestanaActiva("analitica")}
-          >
-            <span className="material-symbols-outlined dash-tab-icon" aria-hidden="true">monitoring</span>
-            <span>Analítica del Cultivo</span>
-          </button>
+        {/* BARRA EJECUTIVA DE 3 VISTAS + MODO PRESENTACIÓN (AUTO-ROTAR 15s) */}
+        <div className="dash-tabs-header">
+          <nav className="dash-tabs-bar" role="tablist" aria-label="Vistas del panel de monitoreo">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={pestanaActiva === "nutricion"}
+              className={`dash-tab-btn${pestanaActiva === "nutricion" ? " activo" : ""}`}
+              onClick={() => seleccionarPestana("nutricion")}
+            >
+              <span className="material-symbols-outlined dash-tab-icon" aria-hidden="true">monitoring</span>
+              <span>Nutrición y Clima</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={pestanaActiva === "salud"}
+              className={`dash-tab-btn${pestanaActiva === "salud" ? " activo" : ""}`}
+              onClick={() => seleccionarPestana("salud")}
+            >
+              <span className="material-symbols-outlined dash-tab-icon" aria-hidden="true">health_metrics</span>
+              <span>Salud y Térmica</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={pestanaActiva === "operacion"}
+              className={`dash-tab-btn${pestanaActiva === "operacion" ? " activo" : ""}`}
+              onClick={() => seleccionarPestana("operacion")}
+            >
+              <span className="material-symbols-outlined dash-tab-icon" aria-hidden="true">tune</span>
+              <span>Equipos y Tendencia</span>
+            </button>
+          </nav>
 
           <button
             type="button"
-            role="tab"
-            aria-selected={pestanaActiva === "operacion"}
-            className={`dash-tab-btn${pestanaActiva === "operacion" ? " activo" : ""}`}
-            onClick={() => setPestanaActiva("operacion")}
+            className={`dash-autorotate-btn${autoRotar ? " activo" : ""}`}
+            aria-pressed={autoRotar}
+            title="Alternar rotación automática cada 15 segundos para presentaciones"
+            onClick={() => setAutoRotar((prev) => !prev)}
           >
-            <span className="material-symbols-outlined dash-tab-icon" aria-hidden="true">tune</span>
-            <span>Tendencia por Fecha y Equipos</span>
+            <span className="material-symbols-outlined dash-tab-icon" aria-hidden="true">
+              {autoRotar ? "pause_circle" : "play_circle"}
+            </span>
+            <span className="dash-autorotate-label">
+              {autoRotar ? "Rotando cada 15 s" : "Presentación"}
+            </span>
           </button>
-        </nav>
+        </div>
 
-        {/* PESTAÑA 1: GRÁFICOS ANALÍTICOS PRINCIPALES (2 ARRIBA + 3 ABAJO) */}
+        {/* VISTA 1: NUTRICIÓN Y CLIMA (2 GRÁFICOS PROTAGONISTAS LADO A LADO) */}
         <div
           role="tabpanel"
-          className={`dash-tab-panel${pestanaActiva === "analitica" ? " activo" : ""}`}
-          hidden={pestanaActiva !== "analitica"}
+          className={`dash-tab-panel${pestanaActiva === "nutricion" ? " activo" : ""}`}
+          hidden={pestanaActiva !== "nutricion"}
         >
-          <section className="analytics-grid" aria-label="Analítica avanzada del cultivo hidropónico">
+          <section className="analytics-grid analytics-grid-2" aria-label="Solución nutritiva y microclima">
             <article className="card card-analitica card-analitica-mitad">
               <header className="titulo-card encabezado-analitica">
                 <div>
-                  <h3>Solución Nutritiva: pH vs Conductividad (EC)</h3>
+                  <h3>Solución Nutritiva: pH vs EC</h3>
                   <p className="subtitulo-analitica">Correlación en doble eje con banda óptima de pH</p>
                 </div>
-                <span id="badge-nutritiva" className="pill-analitica">Sin lecturas</span>
+                <div className="controles-grafica-card">
+                  <SelectorTiempoGrafica id="nutritiva" opciones={OPCIONES_TIEMPO_SERIE} />
+                  <span id="badge-nutritiva" className="pill-analitica">Sin lecturas</span>
+                </div>
               </header>
               <div className="cuerpo-analitica">
-                <div className="canvas-analitica-wrap">
+                <BarraFechasGrafica id="nutritiva" />
+                <div className="canvas-analitica-wrap protagonista">
                   <canvas id="grafica-nutritiva" role="img" aria-label="Correlación pH y Conductividad Eléctrica"></canvas>
                 </div>
               </div>
@@ -225,28 +336,41 @@ export default function Dashboard() {
             <article className="card card-analitica card-analitica-mitad">
               <header className="titulo-card encabezado-analitica">
                 <div>
-                  <h3>Microclima y VPD (Transpiración)</h3>
-                  <p className="subtitulo-analitica">Déficit de Presión de Vapor (ideal 0.8–1.2 kPa) vs Humedad</p>
+                  <h3>Microclima y VPD</h3>
+                  <p className="subtitulo-analitica">VPD vs Humedad Relativa</p>
                 </div>
-                <span id="badge-vpd" className="pill-analitica">VPD -- kPa</span>
+                <div className="controles-grafica-card">
+                  <SelectorTiempoGrafica id="vpd" opciones={OPCIONES_TIEMPO_SERIE} />
+                  <span id="badge-vpd" className="pill-analitica">VPD -- kPa</span>
+                </div>
               </header>
               <div className="cuerpo-analitica">
-                <div className="canvas-analitica-wrap">
+                <BarraFechasGrafica id="vpd" />
+                <div className="canvas-analitica-wrap protagonista">
                   <canvas id="grafica-vpd" role="img" aria-label="Gráfica de VPD y Humedad Relativa"></canvas>
                 </div>
               </div>
             </article>
+          </section>
+        </div>
 
+        {/* VISTA 2: SALUD Y TÉRMICA (3 COLUMNAS EQUILIBRADAS) */}
+        <div
+          role="tabpanel"
+          className={`dash-tab-panel${pestanaActiva === "salud" ? " activo" : ""}`}
+          hidden={pestanaActiva !== "salud"}
+        >
+          <section className="analytics-grid analytics-grid-3" aria-label="Salud del cultivo y balance térmico">
             <article className="card card-analitica card-analitica-tercio">
               <header className="titulo-card encabezado-analitica">
                 <div>
                   <h3>Radar de Salud del Cultivo</h3>
-                  <p className="subtitulo-analitica">Equilibrio actual (0–100%)</p>
+                  <p className="subtitulo-analitica">Equilibrio por variable</p>
                 </div>
                 <span id="badge-salud-global" className="pill-analitica">-- %</span>
               </header>
               <div className="cuerpo-analitica">
-                <div className="canvas-analitica-wrap compacto">
+                <div className="canvas-analitica-wrap protagonista">
                   <canvas id="grafica-radar-salud" role="img" aria-label="Radar de salud global del cultivo"></canvas>
                 </div>
               </div>
@@ -258,10 +382,14 @@ export default function Dashboard() {
                   <h3>Estabilidad en Rango</h3>
                   <p className="subtitulo-analitica">% de lecturas óptimas</p>
                 </div>
-                <span id="badge-estabilidad" className="pill-analitica">-- % prom.</span>
+                <div className="controles-grafica-card">
+                  <SelectorTiempoGrafica id="estabilidad" opciones={OPCIONES_TIEMPO_SERIE} />
+                  <span id="badge-estabilidad" className="pill-analitica">-- % prom.</span>
+                </div>
               </header>
               <div className="cuerpo-analitica">
-                <div className="canvas-analitica-wrap compacto">
+                <BarraFechasGrafica id="estabilidad" />
+                <div className="canvas-analitica-wrap protagonista">
                   <canvas id="grafica-estabilidad" role="img" aria-label="Porcentaje de estabilidad en rango óptimo por sensor"></canvas>
                 </div>
               </div>
@@ -270,13 +398,17 @@ export default function Dashboard() {
             <article className="card card-analitica card-analitica-tercio">
               <header className="titulo-card encabezado-analitica">
                 <div>
-                  <h3>Agua vs Aire (°C)</h3>
+                  <h3>Agua vs Aire</h3>
                   <p className="subtitulo-analitica">PT100 frente a DHT22</p>
                 </div>
-                <span id="badge-delta-termico" className="pill-analitica">ΔT -- °C</span>
+                <div className="controles-grafica-card">
+                  <SelectorTiempoGrafica id="termica" opciones={OPCIONES_TIEMPO_SERIE} />
+                  <span id="badge-delta-termico" className="pill-analitica">ΔT -- °C</span>
+                </div>
               </header>
               <div className="cuerpo-analitica">
-                <div className="canvas-analitica-wrap compacto">
+                <BarraFechasGrafica id="termica" />
+                <div className="canvas-analitica-wrap protagonista">
                   <canvas id="grafica-termica" role="img" aria-label="Comparativa de temperatura del agua y del aire"></canvas>
                 </div>
               </div>
@@ -284,16 +416,29 @@ export default function Dashboard() {
           </section>
         </div>
 
-        {/* PESTAÑA 2: EXPLORADOR HISTÓRICO CON FILTROS + ESTADO DE EQUIPOS (8 RELÉS) */}
+        {/* VISTA 3: EXPLORADOR HISTÓRICO CON FILTROS + ESTADO DE EQUIPOS (8 RELÉS) */}
         <div
           role="tabpanel"
           className={`dash-tab-panel${pestanaActiva === "operacion" ? " activo" : ""}`}
           hidden={pestanaActiva !== "operacion"}
         >
-          <section className="card card-tendencias" aria-label="Tendencias rápidas de las últimas 24 horas">
+          <section className="card card-tendencias" aria-label="Tendencias rápidas">
             <header className="titulo-card encabezado-tendencias">
               <h3>Explorador de Tendencias por Variable</h3>
               <div className="controles-tendencias">
+                <div className="tendencia-rangos-bar" role="group" aria-label="Ventana de tiempo del explorador">
+                  {RANGOS_EXPLORADOR.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      className={`tendencia-rango-btn${rangoExplorador === r ? " activo" : ""}`}
+                      aria-pressed={rangoExplorador === r}
+                      onClick={() => seleccionarRangoExplorador(r)}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
                 <label htmlFor="selector-tendencia" className="sr-only">Variable a graficar</label>
                 <select id="selector-tendencia" className="selector-tendencia" defaultValue="ph">
                   <option value="ph">pH del Agua</option>
@@ -345,7 +490,7 @@ export default function Dashboard() {
 
           <section className="card card-equipos" aria-label="Estado de equipos y actuadores">
             <header className="titulo-card encabezado-equipos">
-              <h3>Estado de Equipos y Actuadores (8 Canales)</h3>
+              <h3>Estado de Equipos</h3>
               <Link to="/reles" className="enlace-gestionar-equipos">
                 <span>Gestionar equipos</span>
               </Link>

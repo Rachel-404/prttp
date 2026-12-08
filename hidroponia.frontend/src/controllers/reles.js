@@ -544,7 +544,7 @@ export default function initController() {
                             if (usaValor) {
                                 umbralNum = Number.parseFloat(item.umbral);
                                 if (!Number.isFinite(umbralNum)) {
-                                    mostrarToast(`Ingresa un valor numérico válido en "${nombreBloque}" (condición ${i + 1}).`);
+                                    mostrarToast(`Ingresa un valor numérico válido en "${nombreBloque}", condición ${i + 1}.`);
                                     return null;
                                 }
                             }
@@ -588,9 +588,9 @@ export default function initController() {
                                 <span class="titulo-subbloque-regla">Tipo de automatización</span>
                             </div>
                             <select class="campo-control select-tipo-regla" aria-label="Tipo de automatización">
-                                <option value="sensores"${borrador.tipo === "sensores" ? " selected" : ""}>Por sensores (condiciones)</option>
-                                <option value="ciclo"${borrador.tipo === "ciclo" ? " selected" : ""}>Por ciclo repetitivo (min ON / min OFF)</option>
-                                <option value="horario"${borrador.tipo === "horario" ? " selected" : ""}>Por intervalo horario (ej. 18:00 a 06:00)</option>
+                                <option value="sensores"${borrador.tipo === "sensores" ? " selected" : ""}>Por sensores</option>
+                                <option value="ciclo"${borrador.tipo === "ciclo" ? " selected" : ""}>Por ciclo repetitivo</option>
+                                <option value="horario"${borrador.tipo === "horario" ? " selected" : ""}>Por horario diario</option>
                             </select>
                         `;
                         const selTipo = tipoWrap.querySelector(".select-tipo-regla");
@@ -615,11 +615,11 @@ export default function initController() {
                                 </div>
                                 <div class="grid-regla-tiempo">
                                     <div class="campo-regla-tiempo">
-                                        <label class="etiqueta-campo">Encendido (min)</label>
+                                        <label class="etiqueta-campo">Minutos encendido</label>
                                         <input type="number" min="1" max="1440" step="1" class="campo-control inp-ciclo-on" value="${borrador.encendidoMin}" />
                                     </div>
                                     <div class="campo-regla-tiempo">
-                                        <label class="etiqueta-campo">Apagado (min)</label>
+                                        <label class="etiqueta-campo">Minutos apagado</label>
                                         <input type="number" min="1" max="1440" step="1" class="campo-control inp-ciclo-off" value="${borrador.apagadoMin}" />
                                     </div>
                                 </div>
@@ -642,7 +642,7 @@ export default function initController() {
                             secHorario.className = "subbloque-regla";
                             const textoCruce = (ini, fin) =>
                                 ini && fin && ini > fin
-                                    ? `Encendido de ${ini} a ${fin} (cruce nocturno hasta el día siguiente).`
+                                    ? `Encendido de ${ini} a ${fin}.`
                                     : `Encendido diariamente de ${ini || "--:--"} a ${fin || "--:--"}.`;
                             secHorario.innerHTML = `
                                 <div class="cabecera-subbloque-regla">

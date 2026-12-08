@@ -1,3 +1,5 @@
+import { evaluarSenalWifi, renderIconoWifiSvg } from "../utils/wifiSignal.js";
+
 export default function initController() {
     const __docListeners = [];
     const __winListeners = [];
@@ -137,6 +139,7 @@ export default function initController() {
                     conectado: false,
                     rssi: null,
                     ssid: null,
+                    ipLocal: null,
                     alimentacion: "--",
                     consumoMa: null,
                     bufferTramas: null,
@@ -263,7 +266,7 @@ export default function initController() {
                 const elBadge = document.getElementById("badge-esp32");
                 const elTextoBadge = document.getElementById("texto-badge-esp32");
                 const elWifi = document.getElementById("wifi-esp32");
-                const elAlimentacion = document.getElementById("alimentacion-esp32");
+                const elIpEsp32 = document.getElementById("ip-esp32");
                 const elActualizacion = document.getElementById("actualizacion-esp32");
                 const elSubmetricaSistema = document.querySelector("#card-microcontrolador .submetricas-sistema");
 
@@ -275,18 +278,17 @@ export default function initController() {
                 );
 
                 if (elWifi) {
+                    const icono = renderIconoWifiSvg(esp.rssi, esp.conectado, 15);
                     if (!esp.conectado) {
-                        elWifi.textContent = "Sin conexión";
-                    } else if (esp.rssi != null && esp.ssid) {
-                        elWifi.textContent = `${esp.ssid} · ${esp.rssi} dBm`;
-                    } else if (esp.rssi != null) {
-                        elWifi.textContent = `${esp.rssi} dBm`;
+                        elWifi.innerHTML = `<span class="wifi-indicador">${icono}<span>Sin conexión</span></span>`;
                     } else {
-                        elWifi.textContent = esp.ssid || "Conectado";
+                        const info = evaluarSenalWifi(esp.rssi, true);
+                        const textoWifi = esp.ssid ? esp.ssid.replace(/</g, "&lt;") : info.etiqueta;
+                        elWifi.innerHTML = `<span class="wifi-indicador" title="Señal ${info.etiqueta}">${icono}<span class="wifi-texto-truncado">${textoWifi}</span></span>`;
                     }
                 }
-                if (elAlimentacion) {
-                    elAlimentacion.textContent = esp.alimentacion || "--";
+                if (elIpEsp32) {
+                    elIpEsp32.textContent = esp.conectado && esp.ipLocal ? esp.ipLocal : "--";
                 }
                 if (elActualizacion) {
                     elActualizacion.textContent = formatearTiempoRelativo(esp.ultimoTs);
@@ -324,7 +326,10 @@ export default function initController() {
                         elTemp.classList.remove("valor-normal", "valor-advertencia", "valor-critico");
                         elTemp.textContent = "-- °C";
                     }
-                    if (elHum) elHum.textContent = "-- %";
+                    if (elHum) {
+                        elHum.classList.remove("valor-normal", "valor-advertencia", "valor-critico");
+                        elHum.textContent = "-- %";
+                    }
                     return;
                 }
 
@@ -334,14 +339,23 @@ export default function initController() {
                         elTemp.classList.remove("valor-normal", "valor-advertencia", "valor-critico");
                         elTemp.textContent = "-- °C";
                     }
-                    if (elHum) elHum.textContent = "-- %";
+                    if (elHum) {
+                        elHum.classList.remove("valor-normal", "valor-advertencia", "valor-critico");
+                        elHum.textContent = "-- %";
+                    }
                     return;
                 }
 
                 if (!Number.isFinite(d.temperatura) || !Number.isFinite(d.humedad)) {
                     actualizarBadgeEstado(elBadge, elTextoBadge, "sin-senal", "Sin datos");
-                    if (elTemp) elTemp.textContent = "-- °C";
-                    if (elHum) elHum.textContent = "-- %";
+                    if (elTemp) {
+                        elTemp.classList.remove("valor-normal", "valor-advertencia", "valor-critico");
+                        elTemp.textContent = "-- °C";
+                    }
+                    if (elHum) {
+                        elHum.classList.remove("valor-normal", "valor-advertencia", "valor-critico");
+                        elHum.textContent = "-- %";
+                    }
                     return;
                 }
 
@@ -349,17 +363,20 @@ export default function initController() {
                 const nivelHum = evaluarNivelMargen5(d.humedad, d.humMin, d.humMax);
                 const peorNivel = Math.max(nivelTemp, nivelHum);
 
-                const claseValor = peorNivel === 2 ? "valor-critico" : peorNivel === 1 ? "valor-advertencia" : "valor-normal";
+                const claseTemp = nivelTemp === 2 ? "valor-critico" : nivelTemp === 1 ? "valor-advertencia" : "valor-normal";
+                const claseHum = nivelHum === 2 ? "valor-critico" : nivelHum === 1 ? "valor-advertencia" : "valor-normal";
                 const claseBadge = peorNivel === 2 ? "critico" : peorNivel === 1 ? "advertencia" : "conectado";
                 const textoBadge = peorNivel === 2 ? "Crítico" : peorNivel === 1 ? "Advertencia" : "Óptimo";
 
                 actualizarBadgeEstado(elBadge, elTextoBadge, claseBadge, textoBadge);
                 if (elTemp) {
                     elTemp.classList.remove("valor-normal", "valor-advertencia", "valor-critico");
-                    elTemp.classList.add(claseValor);
+                    elTemp.classList.add(claseTemp);
                     elTemp.textContent = `${Number(d.temperatura).toFixed(1)} °C`;
                 }
                 if (elHum) {
+                    elHum.classList.remove("valor-normal", "valor-advertencia", "valor-critico");
+                    elHum.classList.add(claseHum);
                     elHum.textContent = `${Number(d.humedad).toFixed(1)} %`;
                 }
             }
@@ -488,6 +505,7 @@ export default function initController() {
                     estadoDashboard.esp32.conectado = Boolean(dispositivo.conectado);
                     estadoDashboard.esp32.rssi = dispositivo.rssi;
                     estadoDashboard.esp32.ssid = dispositivo.ssid || dispositivo.configRed?.ssid || null;
+                    estadoDashboard.esp32.ipLocal = dispositivo.ipLocal || dispositivo.configRed?.ipLocal || null;
                     estadoDashboard.esp32.alimentacion = dispositivo.alimentacion || "--";
                     estadoDashboard.esp32.consumoMa = dispositivo.consumoMa;
                     estadoDashboard.esp32.bufferTramas = dispositivo.bufferTramas;

@@ -288,7 +288,7 @@ export default function initController() {
                     const numGpio = Number.parseInt(rawPin, 10);
 
                     if (!rawPin || !Number.isFinite(numGpio) || numGpio < 1 || numGpio > 48 || GPIOS_RESERVADOS_S3.has(numGpio)) {
-                        mostrarError(errorTecnico, "Indica un número de pin GPIO válido del ESP32-S3 (1–48, no reservado).");
+                        mostrarError(errorTecnico, "Indica un número de pin GPIO válido del ESP32-S3: del 1 al 48, no reservado.");
                         return;
                     }
 

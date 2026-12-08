@@ -75,16 +75,17 @@
             <version>${poi.version}</version>
         </dependency>
 
-        <!-- Tests -->
+        <!-- Envío de Alertas por Correo SMTP -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
+            <artifactId>spring-boot-starter-mail</artifactId>
         </dependency>
+
+        <!-- Exportación PDF estilizada (Bitácora de Auditoría) -->
         <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-test</artifactId>
-            <scope>test</scope>
+            <groupId>com.github.librepdf</groupId>
+            <artifactId>openpdf</artifactId>
+            <version>2.0.3</version>
         </dependency>
     </dependencies>
 

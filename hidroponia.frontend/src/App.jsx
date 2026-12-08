@@ -11,6 +11,7 @@ import Reles from "./pages/Reles";
 import NodoMaestro from "./pages/NodoMaestro";
 import Reportes from "./pages/Reportes";
 import ConfiguracionGeneral from "./pages/ConfiguracionGeneral";
+import VoiceOrb from "./components/VoiceOrb";
 
 function RutaAdmin({ children }) {
   const { esAdministrador } = useAxion();
@@ -24,8 +25,13 @@ function RutaAdmin({ children }) {
 }
 
 export default function App() {
+  const { esAdministrador } = useAxion();
+  const location = useLocation();
+  const mostrarAxion = esAdministrador && location.pathname !== "/login";
+
   return (
-    <Routes>
+    <>
+      <Routes>
       {/* Rutas públicas (Modo Investigación / Consulta + Admin) */}
       <Route path="/" element={<Dashboard />} />
       <Route path="/login" element={<Login />} />
@@ -106,6 +112,8 @@ export default function App() {
       />
 
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+      {mostrarAxion && <VoiceOrb />}
+    </>
   );
 }

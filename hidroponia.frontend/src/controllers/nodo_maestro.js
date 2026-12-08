@@ -1,3 +1,5 @@
+import { evaluarSenalWifi, renderIconoWifiSvg } from "../utils/wifiSignal.js";
+
 export default function initController() {
     const __docListeners = [];
     const __winListeners = [];
@@ -33,7 +35,7 @@ export default function initController() {
             const DEVICE_ID = "ESP32_HIDRO_01";
 
             const elEstadoRed = document.getElementById("nodo-estado-red");
-            const elAlimentacion = document.getElementById("nodo-alimentacion");
+            const elIpActual = document.getElementById("nodo-ip-actual");
             const elFirmware = document.getElementById("nodo-firmware");
             const elPsram = document.getElementById("nodo-psram");
 
@@ -47,7 +49,6 @@ export default function initController() {
             const inputDns = document.getElementById("nodo-dns");
             const inputServerUrl = document.getElementById("nodo-server-url");
             const inputUsuario = document.getElementById("nodo-usuario");
-            const inputPassTransporte = document.getElementById("nodo-pass-transporte");
             const btnEscanearWifi = document.getElementById("btn-escanear-wifi");
             const estadoEscaneoWifi = document.getElementById("estado-escaneo-wifi");
             const listaRedesWifi = document.getElementById("lista-redes-wifi");
@@ -56,9 +57,7 @@ export default function initController() {
 
             const formConectividad = document.getElementById("form-conectividad-nodo");
             const formBuffer = document.getElementById("form-buffer-nodo");
-            const formPinout = document.getElementById("form-pinout-nodo");
             const btnForzarSync = document.getElementById("btn-forzar-sync");
-            const btnValidarPinout = document.getElementById("btn-validar-pinout");
             const toast = document.getElementById("toast-nodo-maestro");
 
             function mostrarToast(mensaje) {
@@ -71,18 +70,36 @@ export default function initController() {
                 }, 3500);
             }
 
+            const btnCerrarRedesWifi = document.getElementById("btn-cerrar-redes-wifi");
+
+            function cerrarListaRedesWifi() {
+                if (listaRedesWifi) {
+                    listaRedesWifi.hidden = true;
+                    listaRedesWifi.innerHTML = "";
+                }
+                if (btnCerrarRedesWifi) btnCerrarRedesWifi.hidden = true;
+                if (estadoEscaneoWifi) estadoEscaneoWifi.textContent = "";
+            }
+
+            if (btnCerrarRedesWifi) {
+                btnCerrarRedesWifi.addEventListener("click", cerrarListaRedesWifi);
+            }
+
             function renderizarRedesWifi(redes) {
                 if (!listaRedesWifi) return;
                 listaRedesWifi.innerHTML = "";
                 if (!Array.isArray(redes) || redes.length === 0) {
                     listaRedesWifi.hidden = true;
+                    if (btnCerrarRedesWifi) btnCerrarRedesWifi.hidden = true;
                     return;
                 }
                 listaRedesWifi.hidden = false;
+                if (btnCerrarRedesWifi) btnCerrarRedesWifi.hidden = false;
                 redes.forEach((red) => {
                     const ssid = String(red.ssid || "").trim();
                     if (!ssid) return;
-                    const rssi = red.rssi != null ? `${red.rssi} dBm` : "-- dBm";
+                    const infoSenal = evaluarSenalWifi(red.rssi, true);
+                    const iconoWifi = renderIconoWifiSvg(red.rssi, true, 16);
                     const segura = red.segura !== undefined
                         ? Boolean(red.segura)
                         : !String(red.seguridad || "").toLowerCase().includes("abierta");
@@ -100,13 +117,16 @@ export default function initController() {
                     spanNombre.innerHTML = `<strong>${ssid.replace(/</g, "&lt;")}</strong>`;
 
                     const spanMeta = document.createElement("span");
-                    spanMeta.textContent = `${rssi} · ${segura ? "🔒 Segura" : "🔓 Abierta"}`;
+                    spanMeta.className = "wifi-indicador";
+                    spanMeta.title = `Señal ${infoSenal.etiqueta}`;
+                    spanMeta.innerHTML = `${iconoWifi}<span>${segura ? "Segura" : "Abierta"}</span>`;
 
                     itemBtn.appendChild(spanNombre);
                     itemBtn.appendChild(spanMeta);
 
                     itemBtn.addEventListener("click", () => {
                         if (inputSsid) inputSsid.value = ssid;
+                        cerrarListaRedesWifi();
                         if (inputWifiPass) {
                             inputWifiPass.value = "";
                             inputWifiPass.focus();
@@ -119,7 +139,7 @@ export default function initController() {
             }
 
             function renderizarTablaPinout(pinout) {
-                const tbodyPinout = document.querySelector("#form-pinout-nodo tbody");
+                const tbodyPinout = document.querySelector("#panel-pinout-nodo tbody");
                 if (!tbodyPinout || !Array.isArray(pinout) || pinout.length === 0) return;
 
                 tbodyPinout.textContent = "";
@@ -194,21 +214,22 @@ export default function initController() {
                     }
 
                     if (elEstadoRed) {
-                        elEstadoRed.textContent = disp.conectado
-                            ? `Conectado${disp.rssi != null ? ` · ${disp.rssi} dBm` : ""}`
-                            : "Desconectado";
+                        const infoRed = evaluarSenalWifi(disp.rssi, Boolean(disp.conectado));
+                        const iconoRed = renderIconoWifiSvg(disp.rssi, Boolean(disp.conectado), 17);
+                        elEstadoRed.innerHTML = disp.conectado
+                            ? `<span class="wifi-indicador">${iconoRed}<span>${infoRed.etiqueta}</span></span>`
+                            : `<span class="wifi-indicador">${iconoRed}<span>Desconectado</span></span>`;
                         elEstadoRed.classList.toggle("valor-metrica-normal", Boolean(disp.conectado));
                     }
-                    if (elAlimentacion) {
-                        const alim = disp.alimentacion || "--";
-                        const mA = disp.consumoMa != null ? ` · ${disp.consumoMa} mA` : "";
-                        elAlimentacion.textContent = `${alim}${mA}`;
-                    }
-                    if (elFirmware) elFirmware.textContent = disp.firmware ? `v${disp.firmware}` : "--";
-                    if (elPsram) elPsram.textContent = disp.psramOcupadaPct != null ? `${disp.psramOcupadaPct}% Ocupado` : "--";
-
                     const red = disp.configRed || {};
+                    if (elIpActual) {
+                        const ip = red.ipLocal ? String(red.ipLocal).trim() : "";
+                        elIpActual.textContent = disp.conectado && ip ? ip : "--";
+                    }
+                    if (elFirmware) elFirmware.textContent = disp.firmware ? (/^\d/.test(disp.firmware) ? `v${disp.firmware}` : disp.firmware) : "--";
+                    if (elPsram) elPsram.textContent = disp.psramOcupadaPct != null ? `${disp.psramOcupadaPct}% Ocupado` : "--";
                     asignarSiNoEditando(inputSsid, red.ssid);
+                    asignarSiNoEditando(inputWifiPass, red.wifiPassword);
                     if (selectIp && red.asignacionIp && document.activeElement !== selectIp) {
                         selectIp.value = red.asignacionIp;
                     }
@@ -226,17 +247,6 @@ export default function initController() {
                     if (inputMuestreo && (buf.muestreoSeg || buf.envioSeg) && document.activeElement !== inputMuestreo) {
                         const segs = Math.min(900, Math.max(180, Number(buf.muestreoSeg || buf.envioSeg) || 300));
                         inputMuestreo.value = String(Math.round(segs / 60));
-                    }
-
-                    if (incluirRedesWifi) {
-                        const wifiRes = await window.AxionApi.get(`/nodo-maestro/${DEVICE_ID}/wifi/redes`).catch(() => null);
-                        const redes = Array.isArray(wifiRes?.redes) ? wifiRes.redes : [];
-                        if (redes.length > 0) {
-                            renderizarRedesWifi(redes);
-                            if (estadoEscaneoWifi) {
-                                estadoEscaneoWifi.textContent = `${redes.length} red(es) encontrada(s). Haz clic en una para seleccionarla.`;
-                            }
-                        }
                     }
                 } catch (err) {
                     if (incluirRedesWifi) {
@@ -286,7 +296,7 @@ export default function initController() {
                                     renderizarRedesWifi(redes);
                                     if (estadoEscaneoWifi) {
                                         estadoEscaneoWifi.textContent = redes.length > 0
-                                            ? `${redes.length} red(es) encontrada(s). Haz clic en una para seleccionarla.`
+                                            ? `${redes.length} ${redes.length === 1 ? "red encontrada" : "redes encontradas"}. Haz clic en una para seleccionarla.`
                                             : "El ESP32-S3 aún no reportó redes. Verifica que esté encendido.";
                                     }
                                 }
@@ -311,7 +321,6 @@ export default function initController() {
                 formConectividad.addEventListener("submit", async (e) => {
                     e.preventDefault();
                     const wifiPass = (inputWifiPass?.value || "").trim();
-                    const passTransporte = (inputPassTransporte?.value || "").trim();
                     const payloadConectividad = {
                         ssid: (inputSsid?.value || "").trim(),
                         asignacionIp: selectIp?.value || "dhcp",
@@ -328,9 +337,6 @@ export default function initController() {
                     if (wifiPass && wifiPass !== "********") {
                         payloadConectividad.password = wifiPass;
                     }
-                    if (passTransporte && passTransporte !== "********") {
-                        payloadConectividad.passTransporte = passTransporte;
-                    }
 
                     if (!payloadConectividad.ssid) {
                         mostrarToast("Completa el SSID de la red Wi-Fi.");
@@ -339,7 +345,6 @@ export default function initController() {
 
                     try {
                         await window.AxionApi.put(`/nodo-maestro/${DEVICE_ID}/conectividad`, payloadConectividad);
-                        if (inputWifiPass) inputWifiPass.value = "";
                         mostrarToast("Configuración de conectividad enviada al ESP32-S3.");
                     } catch (err) {
                         mostrarToast(err.message || "Error al guardar la configuración de conectividad.");
@@ -377,48 +382,6 @@ export default function initController() {
                         mostrarToast(res.mensaje || "Orden de sincronización encolada para el ESP32-S3.");
                     } catch (err) {
                         mostrarToast(err.message || "No se pudo enviar la orden de sincronización.");
-                    }
-                });
-            }
-
-            if (btnValidarPinout && formPinout) {
-                btnValidarPinout.addEventListener("click", () => {
-                    const pinesVistos = new Set();
-                    const colisiones = [];
-                    formPinout.querySelectorAll("tbody tr").forEach((tr) => {
-                        const texto = tr.querySelector("td")?.textContent || "";
-                        const matches = texto.match(/\d+/g) || [];
-                        matches.forEach((num) => {
-                            if (pinesVistos.has(num)) colisiones.push(`GPIO ${num}`);
-                            pinesVistos.add(num);
-                        });
-                    });
-                    if (colisiones.length > 0) {
-                        mostrarToast(`Colisión detectada en: ${[...new Set(colisiones)].join(", ")}.`);
-                    } else {
-                        mostrarToast(`Validación completada: ${pinesVistos.size} pines verificados sin colisiones.`);
-                    }
-                });
-            }
-
-            if (formPinout) {
-                formPinout.addEventListener("submit", async (e) => {
-                    e.preventDefault();
-                    const filas = Array.from(formPinout.querySelectorAll("tbody tr")).map((tr) => {
-                        const celdas = tr.querySelectorAll("td");
-                        const select = tr.querySelector("select");
-                        return {
-                            gpio: celdas[0]?.textContent?.trim() || "",
-                            interfaz: celdas[1]?.textContent?.trim() || "",
-                            modulo: select ? select.value : (celdas[2]?.textContent?.trim() || ""),
-                            estado: celdas[3]?.textContent?.trim() || "Asignado"
-                        };
-                    });
-                    try {
-                        await window.AxionApi.put(`/nodo-maestro/${DEVICE_ID}/pinout`, filas);
-                        mostrarToast("Mapa de pines guardado y sincronizado con el nodo ESP32-S3.");
-                    } catch (err) {
-                        mostrarToast(err.message || "Error al guardar el mapa de pines.");
                     }
                 });
             }

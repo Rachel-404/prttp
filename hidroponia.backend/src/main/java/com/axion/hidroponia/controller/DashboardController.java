@@ -66,6 +66,7 @@ public class DashboardController {
             dispositivoResumen.put("conectado", disp.isConectado());
             dispositivoResumen.put("rssi", disp.getRssi());
             dispositivoResumen.put("ssid", disp.getConfigRed() != null ? disp.getConfigRed().get("ssid") : null);
+            dispositivoResumen.put("ipLocal", disp.getConfigRed() != null ? disp.getConfigRed().get("ipLocal") : null);
             dispositivoResumen.put("alimentacion", disp.getAlimentacion());
             dispositivoResumen.put("consumoMa", disp.getConsumoMa());
             dispositivoResumen.put("psramOcupadaPct", disp.getPsramOcupadaPct());

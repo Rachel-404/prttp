@@ -35,9 +35,10 @@ const indexPath = path.join(wwwDir, "index.html");
 let html = fs.readFileSync(indexPath, "utf8");
 
 if (!html.includes("/apk-mobile-tv.css")) {
+  const buildTs = Date.now();
   html = html.replace(
     "</head>",
-    '    <link rel="stylesheet" href="/apk-mobile-tv.css" />\n    <script src="/apk-bridge.js"></script>\n  </head>'
+    `    <link rel="stylesheet" href="/apk-mobile-tv.css" />\n    <script>window.__AXION_APK_BUILD_TS=${buildTs};</script>\n    <script src="/apk-bridge.js"></script>\n  </head>`
   );
   fs.writeFileSync(indexPath, html, "utf8");
 }
