@@ -71,6 +71,11 @@ public class IotHttpController {
         throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "X-Device-Key inválida o ausente");
     }
 
+    /** Desfase UTC del servidor (America/Lima en EC2): el ESP32 lo usa para evaluar horarios en modo local. */
+    private static int utcOffsetServidorSeg() {
+        return java.time.ZoneId.systemDefault().getRules().getOffset(java.time.Instant.now()).getTotalSeconds();
+    }
+
     @PostMapping("/telemetria")
     public Map<String, Object> recibirTelemetria(
             @RequestHeader(value = "X-Device-Key", required = false) String deviceKey,
@@ -88,6 +93,7 @@ public class IotHttpController {
         resp.put("lecturaId", guardada.getId());
         resp.put("dispositivoId", dispositivoId);
         resp.put("reles", reles);
+        resp.put("utcOffsetSeg", utcOffsetServidorSeg());
         resp.put("comandosPendientes", comandos);
         return resp;
     }
@@ -106,6 +112,7 @@ public class IotHttpController {
         resp.put("ts", OffsetDateTime.now().toString());
         resp.put("dispositivoId", dispositivoId);
         resp.put("reles", reles);
+        resp.put("utcOffsetSeg", utcOffsetServidorSeg());
         resp.put("comandosPendientes", comandos);
         return resp;
     }
@@ -135,7 +142,7 @@ public class IotHttpController {
             });
         }
 
-        telemetryService.actualizarEstadosSensores(dispositivoId, estados, rssi);
+        telemetryService.actualizarEstadosSensores(dispositivoId, estados, rssi, body != null ? body.get("relesEstado") : null);
 
         List<ComandoPendiente> comandos = commandService.obtenerYEntregarPendientes(dispositivoId);
         List<ReleCanal> reles = releRepo.findAllByOrderByCanalAsc();
@@ -145,6 +152,7 @@ public class IotHttpController {
         resp.put("ts", OffsetDateTime.now().toString());
         resp.put("dispositivoId", dispositivoId);
         resp.put("reles", reles);
+        resp.put("utcOffsetSeg", utcOffsetServidorSeg());
         resp.put("comandosPendientes", comandos);
         return resp;
     }

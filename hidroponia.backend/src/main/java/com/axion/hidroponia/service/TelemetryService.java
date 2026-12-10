@@ -54,10 +54,16 @@ public class TelemetryService {
 
     @Transactional
     public void actualizarEstadosSensores(String dispositivoId, Map<String, Object> estados, Integer rssi) {
+        actualizarEstadosSensores(dispositivoId, estados, rssi, null);
+    }
+
+    @Transactional
+    public void actualizarEstadosSensores(String dispositivoId, Map<String, Object> estados, Integer rssi, Object relesEstado) {
         String id = (dispositivoId != null && !dispositivoId.isBlank()) ? dispositivoId.trim() : "ESP32_HIDRO_01";
         Dispositivo disp = dispositivoRepo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Dispositivo no encontrado: " + id));
         OffsetDateTime ahora = OffsetDateTime.now();
+        boolean reconecta = !disp.isConectado();
         disp.setConectado(true);
         if (rssi != null) {
             disp.setRssi(rssi);
@@ -67,6 +73,40 @@ public class TelemetryService {
         dispositivoRepo.save(disp);
 
         sincronizarTablaEstadosSensores(id, estados, ahora);
+        if (reconecta) {
+            conciliarRelesTrasReconexion(id, relesEstado);
+        }
+    }
+
+    /**
+     * Al reconectar, el ESP32 pudo haber conmutado relés automáticos en modo local (ciclos/horarios)
+     * o haberlos apagado por el tope de seguridad. Se adopta el estado físico reportado para los
+     * automáticos y luego se reevalúan ciclos/horarios, evitando reenviar un estado obsoleto de la BD.
+     */
+    private void conciliarRelesTrasReconexion(String dispositivoId, Object relesEstado) {
+        Map<Integer, Boolean> reportados = new HashMap<>();
+        if (relesEstado instanceof List<?> lista) {
+            for (Object item : lista) {
+                if (item instanceof Map<?, ?> m && m.get("canal") instanceof Number c && m.get("encendido") instanceof Boolean enc) {
+                    reportados.put(c.intValue(), enc);
+                }
+            }
+        }
+        if (!reportados.isEmpty()) {
+            OffsetDateTime ahora = OffsetDateTime.now();
+            for (ReleCanal r : releRepo.findAllByOrderByCanalAsc()) {
+                if (!"automatico".equalsIgnoreCase(r.getModoOperacion())) {
+                    continue;
+                }
+                Boolean fisico = reportados.get(r.getCanal());
+                if (fisico != null && fisico != r.isEncendido()) {
+                    r.setEncendido(fisico);
+                    r.setActualizadoEn(ahora);
+                    releRepo.save(r);
+                }
+            }
+        }
+        evaluarRelesTemporizados(dispositivoId);
     }
 
     @Transactional
@@ -121,10 +161,14 @@ public class TelemetryService {
         Dispositivo disp = dispositivoRepo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Dispositivo no encontrado: " + id));
         OffsetDateTime ahora = OffsetDateTime.now();
+        boolean reconecta = !disp.isConectado();
         disp.setConectado(true);
         disp.setUltimoHeartbeat(ahora);
         disp.setActualizadoEn(ahora);
         dispositivoRepo.save(disp);
+        if (reconecta) {
+            conciliarRelesTrasReconexion(id, null);
+        }
     }
 
     private boolean sensorOperativo(Map<String, Object> estados, String clave) {
@@ -187,6 +231,7 @@ public class TelemetryService {
         String fw = fwObj != null ? String.valueOf(fwObj).trim() : "";
 
         OffsetDateTime ahora = OffsetDateTime.now();
+        boolean reconecta = !disp.isConectado();
         disp.setConectado(true);
         if (trama.get("rssi") instanceof Number n) {
             disp.setRssi(n.intValue());
@@ -200,6 +245,9 @@ public class TelemetryService {
         dispositivoRepo.save(disp);
 
         sincronizarTablaEstadosSensores(dispositivoId, estado, ahora);
+        if (reconecta) {
+            conciliarRelesTrasReconexion(dispositivoId, trama.get("relesEstado"));
+        }
         alertEvaluationService.evaluarYNotificar(guardada);
         evaluarModoAutomaticoReles(dispositivoId, guardada);
         return guardada;

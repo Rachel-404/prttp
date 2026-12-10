@@ -124,16 +124,39 @@ const unsigned long INTERVALO_COMANDOS_MS = 3000;
 //   Canales 1..4 -> Módulo #1 (Columna Izquierda): GPIO 16, 17, 18, 8
 //   Canales 5..8 -> Módulo #2 (Columna Derecha)  : GPIO 42, 41, 40, 39
 const int MAX_RELES = 24;
+// Tipos de regla automática replicados desde el backend (reglaAuto) para operar sin conexión
+enum TipoReglaAuto : uint8_t { REGLA_NINGUNA = 0, REGLA_CICLO = 1, REGLA_HORARIO = 2, REGLA_SENSORES = 3 };
+
 struct ReleDinamico {
   int canal;
   int pin;
   bool activoLow;
   bool esAutomatico;
   int estadoAplicado;
+  // Copia local de la regla automática (se evalúa en el ESP32 solo en MODO LOCAL sin API)
+  uint8_t reglaTipo;
+  bool reglaDeshabilitada;   // deshabilitadoManual del backend
+  uint16_t cicloOnMin;
+  uint16_t cicloOffMin;
+  long cicloInicioEpoch;     // inicioCicloEpochSeg: misma fase que el backend
+  int16_t horaIniMin;        // minutos del día (hora del servidor)
+  int16_t horaFinMin;
 };
 ReleDinamico relesDinamicos[MAX_RELES];
 int totalRelesDinamicos = 0;
 bool modoAutomaticoReles = false;
+
+// MODO LOCAL: si el API no responde HTTP 200 durante este tiempo, el ESP32 toma el control de los
+// relés automáticos (ciclos y horarios). Debe ser >= al watchdog del backend (30 s).
+const unsigned long UMBRAL_MODO_LOCAL_MS    = 35000UL;
+const unsigned long INTERVALO_EVAL_LOCAL_MS = 5000UL;
+// Tope de seguridad: un relé automático por SENSORES (o sin regla) no puede seguir encendido más de
+// este tiempo sin conexión, porque el ESP32 no puede reevaluar su regla (evita bombas en marcha indefinida).
+const unsigned long MAX_ON_SIN_API_MS       = 30UL * 60UL * 1000UL;
+long utcOffsetSeg = -18000L;  // Desfase horario del servidor (America/Lima); lo actualiza el backend
+unsigned long ultimoContactoApiMs = 0;
+unsigned long ultimaEvalLocalMs   = 0;
+bool modoLocalActivo = false;
 
 #ifdef RGB_BUILTIN
   #define PIN_LED_ESTADO RGB_BUILTIN
@@ -539,9 +562,17 @@ void cargarConfiguracionNvs() {
       relesDinamicos[totalRelesDinamicos].activoLow = l;
       relesDinamicos[totalRelesDinamicos].esAutomatico = a;
       relesDinamicos[totalRelesDinamicos].estadoAplicado = -1;
+      relesDinamicos[totalRelesDinamicos].reglaTipo = (uint8_t)prefs.getUChar(("rT" + String(i)).c_str(), REGLA_NINGUNA);
+      relesDinamicos[totalRelesDinamicos].reglaDeshabilitada = prefs.getBool(("rD" + String(i)).c_str(), false);
+      relesDinamicos[totalRelesDinamicos].cicloOnMin = prefs.getUShort(("rOn" + String(i)).c_str(), 0);
+      relesDinamicos[totalRelesDinamicos].cicloOffMin = prefs.getUShort(("rOf" + String(i)).c_str(), 0);
+      relesDinamicos[totalRelesDinamicos].cicloInicioEpoch = prefs.getLong(("rE" + String(i)).c_str(), 0L);
+      relesDinamicos[totalRelesDinamicos].horaIniMin = prefs.getShort(("rHi" + String(i)).c_str(), -1);
+      relesDinamicos[totalRelesDinamicos].horaFinMin = prefs.getShort(("rHf" + String(i)).c_str(), -1);
       totalRelesDinamicos++;
     }
   }
+  utcOffsetSeg = prefs.getLong("utcOff", -18000L);
 
   long envioSeg = prefs.getLong("envioSeg", 300L);
   if (envioSeg < 180L) envioSeg = 180L;
@@ -1369,8 +1400,71 @@ void guardarRelesDinamicosNvs() {
     prefs.putInt(("rP" + String(i)).c_str(), relesDinamicos[i].pin);
     prefs.putBool(("rL" + String(i)).c_str(), relesDinamicos[i].activoLow);
     prefs.putBool(("rA" + String(i)).c_str(), relesDinamicos[i].esAutomatico);
+    prefs.putUChar(("rT" + String(i)).c_str(), relesDinamicos[i].reglaTipo);
+    prefs.putBool(("rD" + String(i)).c_str(), relesDinamicos[i].reglaDeshabilitada);
+    prefs.putUShort(("rOn" + String(i)).c_str(), relesDinamicos[i].cicloOnMin);
+    prefs.putUShort(("rOf" + String(i)).c_str(), relesDinamicos[i].cicloOffMin);
+    prefs.putLong(("rE" + String(i)).c_str(), relesDinamicos[i].cicloInicioEpoch);
+    prefs.putShort(("rHi" + String(i)).c_str(), relesDinamicos[i].horaIniMin);
+    prefs.putShort(("rHf" + String(i)).c_str(), relesDinamicos[i].horaFinMin);
   }
   prefs.end();
+}
+
+int parsearMinutosDelDia(const char* hhmm) {
+  if (hhmm == nullptr || strlen(hhmm) != 5 || hhmm[2] != ':') return -1;
+  if (!isdigit(hhmm[0]) || !isdigit(hhmm[1]) || !isdigit(hhmm[3]) || !isdigit(hhmm[4])) return -1;
+  int h = (hhmm[0] - '0') * 10 + (hhmm[1] - '0');
+  int m = (hhmm[3] - '0') * 10 + (hhmm[4] - '0');
+  if (h > 23 || m > 59) return -1;
+  return h * 60 + m;
+}
+
+// Replica la misma interpretación de reglaAuto que TelemetryService.evaluarRelesTemporizados() del backend
+void leerReglaAutoJson(JsonVariantConst regla, ReleDinamico& dst) {
+  dst.reglaTipo = REGLA_NINGUNA;
+  dst.reglaDeshabilitada = false;
+  dst.cicloOnMin = 0;
+  dst.cicloOffMin = 0;
+  dst.cicloInicioEpoch = 0;
+  dst.horaIniMin = -1;
+  dst.horaFinMin = -1;
+  if (!regla.is<JsonObjectConst>()) return;
+
+  dst.reglaDeshabilitada = leerBoolJson(regla["deshabilitadoManual"], false);
+  if (!regla["activa"].isNull() && !leerBoolJson(regla["activa"], true)) return;
+
+  String tipo = String(regla["tipo"] | "sensores");
+  tipo.trim();
+  tipo.toLowerCase();
+  if (tipo == "ciclo") {
+    float onMin = leerFloatJson(regla["encendidoMin"], 0.0f);
+    float offMin = leerFloatJson(regla["apagadoMin"], 0.0f);
+    if (onMin >= 1.0f && offMin >= 1.0f && onMin <= 1440.0f && offMin <= 1440.0f) {
+      dst.reglaTipo = REGLA_CICLO;
+      dst.cicloOnMin = (uint16_t)lroundf(onMin);
+      dst.cicloOffMin = (uint16_t)lroundf(offMin);
+      // double: un float pierde precisión con epochs de 10 dígitos
+      dst.cicloInicioEpoch = regla["inicioCicloEpochSeg"].isNull() ? 0L : (long)regla["inicioCicloEpochSeg"].as<double>();
+    }
+  } else if (tipo == "horario") {
+    int ini = parsearMinutosDelDia(regla["horaInicio"] | "");
+    int fin = parsearMinutosDelDia(regla["horaFin"] | "");
+    if (ini >= 0 && fin >= 0 && ini != fin) {
+      dst.reglaTipo = REGLA_HORARIO;
+      dst.horaIniMin = (int16_t)ini;
+      dst.horaFinMin = (int16_t)fin;
+    }
+  } else if (tipo != "ninguna") {
+    dst.reglaTipo = REGLA_SENSORES;
+  }
+}
+
+bool reglaLocalDistinta(const ReleDinamico& a, const ReleDinamico& b) {
+  return a.reglaTipo != b.reglaTipo || a.reglaDeshabilitada != b.reglaDeshabilitada
+      || a.cicloOnMin != b.cicloOnMin || a.cicloOffMin != b.cicloOffMin
+      || a.cicloInicioEpoch != b.cicloInicioEpoch
+      || a.horaIniMin != b.horaIniMin || a.horaFinMin != b.horaFinMin;
 }
 
 void aplicarEstadoRele(int canal, bool encendido, bool forzarLog) {
@@ -1416,7 +1510,8 @@ void apagarRelesManuales(const String& motivo) {
       habiaManualesEncendidos = true;
     }
   }
-  if (habiaManualesEncendidos || automaticosMantenidos > 0) {
+  // Solo registrar cuando realmente hay manuales que apagar: esta función se invoca en cada loop() sin Wi-Fi
+  if (habiaManualesEncendidos) {
     Serial.printf("[FAIL-SAFE] Apagando relés manuales (%s) | Automáticos mantenidos: %d\n",
                   motivo.c_str(), automaticosMantenidos);
   }
@@ -1458,6 +1553,7 @@ void sincronizarRelesDesdeJson(JsonArray reles) {
     nuevos[nuevoTotal].pin = pin;
     nuevos[nuevoTotal].activoLow = activoLow;
     nuevos[nuevoTotal].esAutomatico = esAuto;
+    leerReglaAutoJson(r["reglaAuto"], nuevos[nuevoTotal]);
     nuevos[nuevoTotal].estadoAplicado = (prevIdx >= 0 && relesDinamicos[prevIdx].pin == pin && relesDinamicos[prevIdx].activoLow == activoLow)
         ? relesDinamicos[prevIdx].estadoAplicado
         : -1;
@@ -1488,7 +1584,8 @@ void sincronizarRelesDesdeJson(JsonArray reles) {
       if (relesDinamicos[i].canal != nuevos[i].canal
           || relesDinamicos[i].pin != nuevos[i].pin
           || relesDinamicos[i].activoLow != nuevos[i].activoLow
-          || relesDinamicos[i].esAutomatico != nuevos[i].esAutomatico) {
+          || relesDinamicos[i].esAutomatico != nuevos[i].esAutomatico
+          || reglaLocalDistinta(relesDinamicos[i], nuevos[i])) {
         cambioMeta = true;
         break;
       }
@@ -1929,6 +2026,16 @@ void procesarRespuestaServidor(const String& payload) {
     return;
   }
 
+  if (!doc["utcOffsetSeg"].isNull()) {
+    long off = doc["utcOffsetSeg"].as<long>();
+    if (off >= -14L * 3600L && off <= 14L * 3600L && off != utcOffsetSeg) {
+      utcOffsetSeg = off;
+      prefs.begin("axion_cfg", false);
+      prefs.putLong("utcOff", utcOffsetSeg);
+      prefs.end();
+      Serial.printf("[HORA] Desfase UTC del servidor: %ld s\n", utcOffsetSeg);
+    }
+  }
   if (doc["reles"].is<JsonArray>()) {
     sincronizarRelesDesdeJson(doc["reles"].as<JsonArray>());
   }
@@ -1958,6 +2065,94 @@ void asignarNumeroJson(JsonObject obj, const char* clave, bool valido, float val
   }
   if (fabs(valor) < 0.0005f) valor = 0.0f;
   obj[clave] = serialized(String(valor, decimales));
+}
+
+// ============================================================================
+// 7.1 MODO LOCAL: CONTROL AUTÓNOMO DE RELÉS AUTOMÁTICOS SIN CONEXIÓN AL API
+// ============================================================================
+void registrarContactoApi() {
+  ultimoContactoApiMs = millis();
+  if (modoLocalActivo) {
+    modoLocalActivo = false;
+    // Telemetría inmediata para que el backend reevalúe las reglas por sensores con datos frescos
+    forzarEnvioTelemetriaPendiente = true;
+    Serial.println("[MODO LOCAL] API restaurada. El backend retoma el control de los relés automáticos.");
+  }
+}
+
+void agregarEstadoRelesJson(JsonDocument& doc) {
+  JsonArray arr = doc["relesEstado"].to<JsonArray>();
+  for (int i = 0; i < totalRelesDinamicos; i++) {
+    if (relesDinamicos[i].estadoAplicado < 0) continue;
+    JsonObject o = arr.add<JsonObject>();
+    o["canal"] = relesDinamicos[i].canal;
+    o["encendido"] = (relesDinamicos[i].estadoAplicado == 1);
+  }
+}
+
+void evaluarControlLocalReles() {
+  unsigned long ahora = millis();
+  unsigned long sinApiMs = ahora - ultimoContactoApiMs;
+  if (sinApiMs < UMBRAL_MODO_LOCAL_MS) return;
+
+  if (!modoLocalActivo) {
+    modoLocalActivo = true;
+    ultimaEvalLocalMs = ahora - INTERVALO_EVAL_LOCAL_MS;  // evaluar de inmediato
+    Serial.printf("[MODO LOCAL] %lu s sin respuesta del API. El ESP32 controla ciclos y horarios localmente.\n",
+                  sinApiMs / 1000UL);
+  }
+  if (ahora - ultimaEvalLocalMs < INTERVALO_EVAL_LOCAL_MS) return;
+  ultimaEvalLocalMs = ahora;
+
+  time_t epoch = time(nullptr);
+  bool horaValida = (epoch > 1700000000L);  // reloj sincronizado por NTP al menos una vez desde el arranque
+
+  for (int i = 0; i < totalRelesDinamicos; i++) {
+    ReleDinamico& r = relesDinamicos[i];
+    if (!r.esAutomatico) continue;  // Los manuales ya los apaga el Fail-Safe
+
+    int deseado = -1;  // -1 = mantener estado
+    const char* motivo = "";
+    if (r.reglaDeshabilitada) {
+      deseado = 0;
+      motivo = "deshabilitado manualmente";
+    } else if (r.reglaTipo == REGLA_CICLO) {
+      long durOn = (long)r.cicloOnMin * 60L;
+      long periodo = durOn + (long)r.cicloOffMin * 60L;
+      long pos;
+      if (horaValida) {
+        pos = (long)(epoch - (time_t)r.cicloInicioEpoch) % periodo;
+        if (pos < 0) pos += periodo;
+      } else {
+        // Sin NTP (reinicio sin red): ciclo relativo al arranque, comenzando por la fase ON
+        pos = (long)((ahora / 1000UL) % (unsigned long)periodo);
+      }
+      deseado = (pos < durOn) ? 1 : 0;
+      motivo = horaValida ? "ciclo" : "ciclo (sin NTP, fase desde arranque)";
+    } else if (r.reglaTipo == REGLA_HORARIO) {
+      if (horaValida) {
+        long segDia = (long)((epoch + utcOffsetSeg) % 86400L);
+        if (segDia < 0) segDia += 86400L;
+        int minutos = (int)(segDia / 60L);
+        bool dentro = (r.horaIniMin < r.horaFinMin)
+            ? (minutos >= r.horaIniMin && minutos < r.horaFinMin)
+            : (minutos >= r.horaIniMin || minutos < r.horaFinMin);  // cruza medianoche
+        deseado = dentro ? 1 : 0;
+        motivo = "horario";
+      } else {
+        deseado = 0;  // Sin hora confiable no se puede respetar el horario: estado seguro
+        motivo = "horario sin hora NTP (apagado seguro)";
+      }
+    } else if (r.estadoAplicado == 1 && sinApiMs >= MAX_ON_SIN_API_MS) {
+      deseado = 0;
+      motivo = "tope de seguridad sin conexión";
+    }
+
+    if (deseado >= 0 && deseado != r.estadoAplicado) {
+      Serial.printf("[MODO LOCAL] Canal %d -> %s (%s)\n", r.canal, deseado ? "ENCENDIDO" : "APAGADO", motivo);
+      aplicarEstadoRele(r.canal, deseado == 1, true);
+    }
+  }
 }
 
 bool enviarTelemetriaHttp() {
@@ -2000,6 +2195,7 @@ bool enviarTelemetriaHttp() {
   nodo["dns"]          = WiFi.dnsIP().toString();
   nodo["serverUrl"]    = normalizarServerUrl(cfgServerUrl);
   nodo["envioSeg"]     = (long)(intervaloTelemetriaMs / 1000UL);
+  agregarEstadoRelesJson(doc);
 
   String jsonBody;
   serializeJson(doc, jsonBody);
@@ -2017,6 +2213,7 @@ bool enviarTelemetriaHttp() {
   bool ok = (httpCode == 200 || httpCode == 201);
   if (ok) {
     fallosHttpConsecutivos = 0;
+    registrarContactoApi();
     apagarPortalSiApiActiva();
     establecerEstadoLed(LED_CONECTADO_OK);
     destellarLedEnvio();
@@ -2051,6 +2248,7 @@ void consultarComandosHttp() {
   estado["ph"]    = !phActivo ? "pausado" : (s.phOk ? "ok" : "desconectado");
   estado["tds"]   = !ecActivo ? "pausado" : (s.tdsOk ? "ok" : "desconectado");
   estado["nivel"] = !nivelActivo ? "pausado" : (s.nivelOk ? "ok" : "desconectado");
+  agregarEstadoRelesJson(doc);
 
   String jsonBody;
   serializeJson(doc, jsonBody);
@@ -2065,6 +2263,7 @@ void consultarComandosHttp() {
   ultimoCodigoHttp = httpCode;
   if (httpCode == 200) {
     fallosHttpConsecutivos = 0;
+    registrarContactoApi();
     apagarPortalSiApiActiva();
     establecerEstadoLed(LED_CONECTADO_OK);
     procesarRespuestaServidor(http.getString());
@@ -2259,6 +2458,7 @@ void loop() {
 
   actualizarLedEstado();
   asegurarWifi(false);
+  evaluarControlLocalReles();
 
   unsigned long ahora = millis();
   if (ahora - ultimaConsultaComandos >= INTERVALO_COMANDOS_MS) {
