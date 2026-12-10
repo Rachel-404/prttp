@@ -16,16 +16,24 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @Service
 public class EmailAlertService {
 
     private static final Logger log = LoggerFactory.getLogger(EmailAlertService.class);
+    private static final ZoneId ZONA_LOCAL = ZoneId.of("America/Lima");
     private static final DateTimeFormatter FMT_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+    private final ExecutorService mailExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "axion-smtp-worker");
+        t.setDaemon(true);
+        return t;
+    });
 
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final AdminCuentaRepository adminRepo;
@@ -64,7 +72,7 @@ public class EmailAlertService {
 
         java.util.List<Alerta> copia = java.util.List.copyOf(alertas);
 
-        CompletableFuture.runAsync(() -> {
+        mailExecutor.submit(() -> {
             try {
                 boolean hayCritico = copia.stream().anyMatch(a -> "critico".equalsIgnoreCase(a.getNivel()));
                 boolean hayAdvertencia = copia.stream().anyMatch(a -> "advertencia".equalsIgnoreCase(a.getNivel()));
@@ -80,7 +88,7 @@ public class EmailAlertService {
                     boolean esNormal = "normal".equals(nivel);
                     String colorBadge = esNormal ? "#16a34a" : esCritico ? "#dc2626" : "#d97706";
                     String etiquetaBadge = esNormal ? "NORMALIZADO" : esCritico ? "CRÍTICO" : "ADVERTENCIA";
-                    String fecha = a.getCreadaEn() != null ? a.getCreadaEn().format(FMT_FECHA) : "";
+                    String fecha = a.getCreadaEn() != null ? a.getCreadaEn().atZoneSameInstant(ZONA_LOCAL).format(FMT_FECHA) : "";
 
                     filas.append("""
                             <div style="padding:14px 16px;margin-bottom:10px;border-radius:10px;background:#162032;border:1px solid #334155;border-left:4px solid %s">

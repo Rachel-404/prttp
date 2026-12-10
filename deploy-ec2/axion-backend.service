@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=simple
 User=ubuntu
 WorkingDirectory=/opt/axion/backend
-ExecStart=/usr/bin/java -Xms160m -Xmx420m -XX:+UseSerialGC -jar /opt/axion/backend/hidroponia-backend-1.1.0.jar
+ExecStart=/usr/bin/java -Xms160m -Xmx420m -XX:+UseSerialGC -Duser.timezone=America/Lima -jar /opt/axion/backend/hidroponia-backend-1.1.0.jar
 Restart=always
 RestartSec=5
 SuccessExitStatus=143

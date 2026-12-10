@@ -188,6 +188,7 @@ export function AxionProvider({ children }) {
       try {
         const resumen = await apiGet(`/dashboard/resumen?dispositivoId=${encodeURIComponent(deviceId)}`);
         if (!activo || !resumen) return;
+        window.__axionUltimoResumen = resumen;
         const idActual = resumen.ultimaLectura ? (resumen.ultimaLectura.id ?? resumen.ultimaLectura.ts ?? "") : "";
         const conectadoActual = resumen.dispositivo ? Boolean(resumen.dispositivo.conectado) : false;
         const rssiActual = resumen.dispositivo?.rssi ?? "";

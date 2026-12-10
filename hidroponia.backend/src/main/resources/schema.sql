@@ -53,10 +53,11 @@ ALTER TABLE telemetria_lecturas DROP COLUMN IF EXISTS estado_sensores;
 ALTER TABLE telemetria_lecturas DROP COLUMN IF EXISTS rssi;
 
 CREATE INDEX IF NOT EXISTS idx_telemetria_disp_ts ON telemetria_lecturas (dispositivo_id, ts DESC);
+CREATE INDEX IF NOT EXISTS idx_telemetria_ts ON telemetria_lecturas (ts ASC);
 
 -- 4. Control de Equipos / Relés (8 Canales: 2x Módulos HW-316 de 4 Relés)
 CREATE TABLE IF NOT EXISTS reles_canales (
-    canal INTEGER PRIMARY KEY CHECK (canal BETWEEN 1 AND 8),
+    canal INTEGER PRIMARY KEY CHECK (canal >= 1),
     nombre VARCHAR(120) NOT NULL,
     pin_gpio VARCHAR(32) NOT NULL,
     encendido BOOLEAN NOT NULL DEFAULT FALSE,
@@ -67,7 +68,7 @@ CREATE TABLE IF NOT EXISTS reles_canales (
 );
 
 ALTER TABLE reles_canales DROP CONSTRAINT IF EXISTS reles_canales_canal_check;
-ALTER TABLE reles_canales ADD CONSTRAINT reles_canales_canal_check CHECK (canal BETWEEN 1 AND 8);
+ALTER TABLE reles_canales ADD CONSTRAINT reles_canales_canal_check CHECK (canal >= 1);
 ALTER TABLE reles_canales ADD COLUMN IF NOT EXISTS regla_auto JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 -- 5. Alertas del Sistema
@@ -216,17 +217,6 @@ SET parametros_tecnicos = jsonb_set(
         to_jsonb(COALESCE((REGEXP_MATCH(COALESCE(parametros_tecnicos->>'gpioAdc', CASE WHEN modulo = 'ph' THEN '4' ELSE '5' END), '(\d+)'))[1], CASE WHEN modulo = 'ph' THEN '4' ELSE '5' END))
     )
 WHERE modulo IN ('ph', 'ec') AND (parametros_tecnicos->>'gpioAdc') ~ '[^0-9]';
-
-INSERT INTO reles_canales (canal, nombre, pin_gpio, encendido) VALUES
-(1, 'Electrobomba 1', '16', FALSE),
-(2, 'Electrobomba 2', '17', FALSE),
-(3, 'Electrobomba 3', '18', FALSE),
-(4, 'Reflector', '8', FALSE),
-(5, 'Canal Reserva 1', '42', FALSE),
-(6, 'Canal Reserva 2', '41', FALSE),
-(7, 'Canal Reserva 3', '40', FALSE),
-(8, 'Canal Reserva 4', '39', FALSE)
-ON CONFLICT (canal) DO NOTHING;
 
 UPDATE reles_canales
 SET pin_gpio = REGEXP_REPLACE(pin_gpio, '[^0-9]', '', 'g')

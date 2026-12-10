@@ -273,6 +273,15 @@ public class TelemetryService {
             if (regla == null || regla.isEmpty() || Boolean.FALSE.equals(regla.get("activa"))) {
                 continue;
             }
+            if (Boolean.TRUE.equals(regla.get("deshabilitadoManual"))) {
+                if (r.isEncendido()) {
+                    r.setEncendido(false);
+                    r.setActualizadoEn(ahora);
+                    releRepo.save(r);
+                    commandService.encolarComando(id, "SET_RELE", Map.of("canal", r.getCanal(), "encendido", false));
+                }
+                continue;
+            }
             String tipo = String.valueOf(regla.getOrDefault("tipo", "sensores")).trim().toLowerCase();
             Boolean deseado = null;
 
@@ -347,6 +356,15 @@ public class TelemetryService {
             }
             Map<String, Object> regla = r.getReglaAuto();
             if (regla == null || regla.isEmpty()) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(regla.get("deshabilitadoManual"))) {
+                if (r.isEncendido()) {
+                    r.setEncendido(false);
+                    r.setActualizadoEn(ahora);
+                    releRepo.save(r);
+                    commandService.encolarComando(dispositivoId, "SET_RELE", Map.of("canal", r.getCanal(), "encendido", false));
+                }
                 continue;
             }
             String tipoRegla = String.valueOf(regla.getOrDefault("tipo", "sensores")).trim().toLowerCase();

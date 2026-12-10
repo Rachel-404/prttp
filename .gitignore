@@ -5,3 +5,4 @@ esp32_hidroponia_http/secrets.h
 # Dependencias locales y claves privadas
 servidor-axion/node_modules/
 *.pem
+esp32_hidroponia_http/build/

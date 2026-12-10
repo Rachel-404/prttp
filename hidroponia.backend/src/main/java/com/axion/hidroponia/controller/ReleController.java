@@ -39,6 +39,8 @@ public class ReleController {
     public record EstadoReleRequest(boolean encendido) {}
     public record NombreReleRequest(String nombre) {}
     public record ModoReleRequest(String modoOperacion) {}
+    public record CrearReleRequest(String nombre, String pinGpio) {}
+    public record ActualizarReleRequest(String nombre, String pinGpio, String modoOperacion, String logicaDisparo) {}
     public record TecnicoRelesRequest(String logicaDisparo, Map<Integer, String> pines) {}
     public record CondicionReglaRequest(
             String variable,
@@ -82,13 +84,143 @@ public class ReleController {
         return releRepo.findAllByOrderByCanalAsc();
     }
 
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public ReleCanal crearRele(@RequestBody CrearReleRequest req) {
+        String nombre = req != null && req.nombre() != null ? req.nombre().trim() : "";
+        if (nombre.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El nombre del relé es obligatorio");
+        }
+        String pinNormalizado = validarYNormalizarGpioEsp32S3(0, req != null ? req.pinGpio() : null);
+
+        List<ReleCanal> existentes = releRepo.findAllByOrderByCanalAsc();
+        Set<Integer> canalesUsados = new HashSet<>();
+        for (ReleCanal r : existentes) {
+            canalesUsados.add(r.getCanal());
+            if (pinNormalizado.equals(r.getPinGpio())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "El pin GPIO " + pinNormalizado + " ya está asignado a " + r.getNombre());
+            }
+        }
+
+        int nuevoCanal = 1;
+        while (canalesUsados.contains(nuevoCanal)) {
+            nuevoCanal++;
+        }
+
+        ReleCanal nuevo = new ReleCanal();
+        nuevo.setCanal(nuevoCanal);
+        nuevo.setNombre(nombre);
+        nuevo.setPinGpio(pinNormalizado);
+        nuevo.setEncendido(false);
+        nuevo.setModoOperacion("manual");
+        nuevo.setLogicaDisparo("low");
+        nuevo.setReglaAuto(new LinkedHashMap<>(Map.of("activa", false)));
+        nuevo.setActualizadoEn(OffsetDateTime.now());
+        ReleCanal guardado = releRepo.save(nuevo);
+
+        auditService.registrar("Control de Equipos", "Nuevo Relé " + nuevoCanal, "Ninguno",
+                nombre + " · GPIO " + pinNormalizado);
+        return guardado;
+    }
+
+    @PatchMapping("/{canal}/config")
+    public ReleCanal actualizarConfigCanal(@PathVariable Integer canal, @RequestBody ActualizarReleRequest req) {
+        ReleCanal rele = releRepo.findById(canal)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Canal de relé no encontrado"));
+        if (req == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Solicitud vacía");
+        }
+
+        boolean cambioModo = false;
+        if (req.nombre() != null) {
+            String nombreLimpio = req.nombre().trim();
+            if (nombreLimpio.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El nombre del relé no puede estar vacío");
+            }
+            rele.setNombre(nombreLimpio);
+        }
+
+        if (req.pinGpio() != null && !req.pinGpio().isBlank()) {
+            String pinNormalizado = validarYNormalizarGpioEsp32S3(canal, req.pinGpio());
+            List<ReleCanal> existentes = releRepo.findAllByOrderByCanalAsc();
+            for (ReleCanal otro : existentes) {
+                if (!otro.getCanal().equals(canal) && pinNormalizado.equals(otro.getPinGpio())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "El pin GPIO " + pinNormalizado + " ya está asignado a " + otro.getNombre());
+                }
+            }
+            rele.setPinGpio(pinNormalizado);
+        }
+
+        if (req.logicaDisparo() != null && !req.logicaDisparo().isBlank()) {
+            rele.setLogicaDisparo("high".equalsIgnoreCase(req.logicaDisparo()) ? "high" : "low");
+        }
+
+        if (req.modoOperacion() != null && !req.modoOperacion().isBlank()) {
+            String nuevoModo = "automatico".equalsIgnoreCase(req.modoOperacion()) ? "automatico" : "manual";
+            if (!nuevoModo.equalsIgnoreCase(rele.getModoOperacion())) {
+                rele.setModoOperacion(nuevoModo);
+                rele.setEncendido(false);
+                cambioModo = true;
+            }
+        }
+
+        rele.setActualizadoEn(OffsetDateTime.now());
+        ReleCanal guardado = releRepo.save(rele);
+
+        if (cambioModo) {
+            commandService.encolarComando("SET_MODO_RELES", Map.of("canal", canal, "modo", guardado.getModoOperacion()));
+            commandService.encolarComando("SET_RELE", Map.of("canal", canal, "encendido", false));
+        }
+
+        auditService.registrar("Control de Equipos", "Configuración Relé " + canal, "Anterior",
+                guardado.getNombre() + " · GPIO " + guardado.getPinGpio() + " · " + guardado.getModoOperacion() + " · " + guardado.getLogicaDisparo());
+        return guardado;
+    }
+
+    @DeleteMapping("/{canal}")
+    public Map<String, Object> eliminarRele(@PathVariable Integer canal) {
+        ReleCanal rele = releRepo.findById(canal)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Canal de relé no encontrado"));
+        String nombrePrevio = rele.getNombre();
+        String pinPrevio = rele.getPinGpio();
+
+        commandService.encolarComando("SET_RELE", Map.of("canal", canal, "encendido", false));
+        releRepo.deleteById(canal);
+
+        auditService.registrar("Control de Equipos", "Eliminar Relé " + canal,
+                nombrePrevio + " · GPIO " + pinPrevio, "Eliminado");
+        return Map.of("ok", true, "canal", canal);
+    }
+
     @PatchMapping("/{canal}/estado")
     public ReleCanal cambiarEstado(@PathVariable Integer canal, @RequestBody EstadoReleRequest req) {
         ReleCanal rele = releRepo.findById(canal)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Canal de relé no encontrado"));
 
         if ("automatico".equalsIgnoreCase(rele.getModoOperacion())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Control manual bloqueado: el módulo está en Modo Automático");
+            Map<String, Object> regla = new LinkedHashMap<>(rele.getReglaAuto() != null ? rele.getReglaAuto() : Map.of());
+            boolean habilitar = req.encendido();
+            regla.put("deshabilitadoManual", !habilitar);
+            rele.setReglaAuto(regla);
+            if (!habilitar) {
+                rele.setEncendido(false);
+            }
+            rele.setActualizadoEn(OffsetDateTime.now());
+            releRepo.save(rele);
+
+            if (!habilitar) {
+                commandService.encolarComando("SET_RELE", Map.of("canal", canal, "encendido", false));
+                auditService.registrar("Control de Equipos", "Funcionamiento Relé " + canal + " · " + rele.getNombre(),
+                        "Habilitado", "Deshabilitado");
+            } else {
+                auditService.registrar("Control de Equipos", "Funcionamiento Relé " + canal + " · " + rele.getNombre(),
+                        "Deshabilitado", "Habilitado");
+                telemetryService.evaluarRelesTemporizados("ESP32_HIDRO_01");
+                telemetryService.recalcularModoAutomaticoReles("ESP32_HIDRO_01");
+            }
+            return releRepo.findById(canal).orElse(rele);
         }
 
         boolean previo = rele.isEncendido();
@@ -131,6 +263,7 @@ public class ReleController {
         rele.setActualizadoEn(OffsetDateTime.now());
         ReleCanal guardado = releRepo.save(rele);
 
+        commandService.encolarComando("SET_MODO_RELES", Map.of("canal", canal, "modo", modo));
         commandService.encolarComando("SET_RELE", Map.of("canal", canal, "encendido", false));
         auditService.registrar("Control de Equipos", "Modo Relé " + canal + " · " + rele.getNombre(),
                 previo, modo + " (apagado por cambio de modo)");
@@ -312,6 +445,11 @@ public class ReleController {
             }
         }
 
+        boolean deshabilitadoPrevio = rele.getReglaAuto() != null
+                && Boolean.TRUE.equals(rele.getReglaAuto().get("deshabilitadoManual"));
+        if (deshabilitadoPrevio && Boolean.TRUE.equals(regla.get("activa"))) {
+            regla.put("deshabilitadoManual", true);
+        }
         rele.setReglaAuto(regla);
         rele.setActualizadoEn(OffsetDateTime.now());
         releRepo.save(rele);
@@ -319,17 +457,21 @@ public class ReleController {
         auditService.registrar("Control de Equipos", "Regla Automática Relé " + canal,
                 "Anterior", resumenAuditoria);
 
-        if ("automatico".equalsIgnoreCase(rele.getModoOperacion())) {
+        if ("automatico".equalsIgnoreCase(rele.getModoOperacion()) && !deshabilitadoPrevio) {
+            telemetryService.evaluarRelesTemporizados("ESP32_HIDRO_01");
             telemetryService.recalcularModoAutomaticoReles("ESP32_HIDRO_01");
         }
         return releRepo.findById(canal).orElse(rele);
     }
 
+    // Debe coincidir con esGpioSeguroEsp32S3() del firmware: strapping/USB/UART0, flash/PSRAM,
+    // LED RGB (48) y pines ocupados por sensores (pH 4, TDS 5, DHT 6, nivel 7, SPI PT100 10-13).
     private static final Set<Integer> GPIOS_RESERVADOS_ESP32_S3 = Set.of(
-            0, 3, 19, 20, 22, 23, 24, 25,
+            0, 3, 4, 5, 6, 7, 10, 11, 12, 13,
+            19, 20, 22, 23, 24, 25,
             26, 27, 28, 29, 30, 31, 32,
             33, 34, 35, 36, 37,
-            45, 46
+            43, 44, 45, 46, 48
     );
 
     private String validarYNormalizarGpioEsp32S3(Integer canal, String rawPin) {
@@ -345,7 +487,7 @@ public class ReleController {
         int gpio = Integer.parseInt(soloNumero);
         if (gpio < 1 || gpio > 48 || GPIOS_RESERVADOS_ESP32_S3.contains(gpio)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "El pin GPIO " + gpio + " está reservado en el ESP32-S3-WROOM-1 o fuera de rango");
+                    "El pin GPIO " + gpio + " está reservado en el ESP32-S3-WROOM-1, lo usa un sensor o está fuera de rango");
         }
         return String.valueOf(gpio);
     }

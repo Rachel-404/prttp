@@ -1090,3 +1090,9 @@ body.tema-claro .grafica-fecha-input {
         height: 235px;
     }
 }
+
+/* Foco visible al navegar por teclado en las tarjetas KPI clicables */
+.card-sensor:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}

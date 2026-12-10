@@ -145,6 +145,7 @@ export const AxionApi = {
   post: apiPost,
   put: apiPut,
   patch: apiPatch,
+  delete: apiDelete,
   download: apiDownload
 };
 

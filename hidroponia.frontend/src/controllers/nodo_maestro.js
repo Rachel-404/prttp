@@ -161,9 +161,9 @@ export default function initController() {
                     const estadoTexto = String(pin.estado || "Normal").trim();
                     const estLower = estadoTexto.toLowerCase();
                     let claseEstado = "estado-normal";
-                    if (estLower.includes("pendiente") || estLower.includes("advertencia")) {
+                    if (estLower.includes("pendiente") || estLower.includes("advertencia") || estLower.includes("pausado") || estLower.includes("apagado") || estLower.includes("deshabilitado")) {
                         claseEstado = "estado-advertencia";
-                    } else if (estLower.includes("bloqueado") || estLower.includes("critico") || estLower.includes("crítico") || estLower.includes("error")) {
+                    } else if (estLower.includes("bloqueado") || estLower.includes("critico") || estLower.includes("crítico") || estLower.includes("error") || estLower.includes("desconectado")) {
                         claseEstado = "estado-critico";
                     }
 

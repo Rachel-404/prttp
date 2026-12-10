@@ -10,19 +10,26 @@ import com.axion.hidroponia.repository.SensorEstadoRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class AlertEvaluationService {
+
+    private static final Duration ENFRIAMIENTO_CORREO = Duration.ofMinutes(30);
 
     private final SensorConfiguracionRepository sensorRepo;
     private final SensorEstadoRepository sensorEstadoRepo;
     private final AlertaRepository alertaRepo;
     private final EmailAlertService emailAlertService;
+    private final Map<String, Instant> ultimoCorreoPorModulo = new ConcurrentHashMap<>();
+    private final Map<String, String> ultimoNivelCorreoPorModulo = new ConcurrentHashMap<>();
 
     public AlertEvaluationService(
             SensorConfiguracionRepository sensorRepo,
@@ -206,6 +213,26 @@ public class AlertEvaluationService {
         alerta.setLeida(false);
         alerta.setCreadaEn(OffsetDateTime.now());
 
-        loteNuevas.add(alertaRepo.save(alerta));
+        Alerta guardada = alertaRepo.save(alerta);
+
+        if ("normal".equals(nivelActual)) {
+            ultimoNivelCorreoPorModulo.put(modulo, "normal");
+            ultimoCorreoPorModulo.put(modulo, Instant.now());
+            loteNuevas.add(guardada);
+            return;
+        }
+
+        Instant ahoraInst = Instant.now();
+        String nivelCorreoPrevio = ultimoNivelCorreoPorModulo.get(modulo);
+        Instant fechaCorreoPrevio = ultimoCorreoPorModulo.get(modulo);
+        boolean cambioSeveridad = !nivelActual.equalsIgnoreCase(nivelCorreoPrevio);
+        boolean vencioEnfriamiento = fechaCorreoPrevio == null
+                || Duration.between(fechaCorreoPrevio, ahoraInst).compareTo(ENFRIAMIENTO_CORREO) >= 0;
+
+        if (cambioSeveridad || vencioEnfriamiento) {
+            ultimoNivelCorreoPorModulo.put(modulo, nivelActual);
+            ultimoCorreoPorModulo.put(modulo, ahoraInst);
+            loteNuevas.add(guardada);
+        }
     }
 }

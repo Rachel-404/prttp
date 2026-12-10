@@ -445,3 +445,247 @@ body.tema-claro .estado-rele-badge.apagado {
     margin: 4px 0 0 0;
     line-height: 1.35;
 }
+
+/* ==========================================================================
+   RELÉS DINÁMICOS: BARRA DE CREACIÓN Y TABLA EXPANDIBLE
+   ========================================================================== */
+.barra-crear-rele {
+    display: grid;
+    grid-template-columns: minmax(200px, 1fr) 170px auto;
+    gap: 12px;
+    align-items: end;
+    margin-bottom: 14px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.accion-crear-rele {
+    display: flex;
+    align-items: flex-end;
+}
+
+.tabla-reles-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.estado-vacio-reles {
+    margin: 10px 0;
+    padding: 18px 14px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13.5px;
+    border: 1px dashed var(--border-color);
+    border-radius: 10px;
+}
+
+.tabla-reles {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+}
+
+.tabla-reles th {
+    text-align: left;
+    padding: 10px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border-color);
+    white-space: nowrap;
+}
+
+.tabla-reles td {
+    padding: 10px 10px;
+    border-bottom: 1px solid var(--border-color);
+    vertical-align: middle;
+}
+
+.campo-gpio-tabla {
+    max-width: 120px;
+}
+
+.celda-estado-rele {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+}
+
+.acciones-fila-rele {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.acciones-fila-rele .btn-modal {
+    padding: 6px 12px;
+    font-size: 12.5px;
+}
+
+.fila-detalle-rele td {
+    background: rgba(148, 163, 184, 0.06);
+    padding: 14px 16px;
+}
+
+.panel-detalle-rele {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.bloque-logica-individual {
+    max-width: 340px;
+    width: 100%;
+}
+
+.grid-condiciones-expandidas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.tabla-reles td,
+.panel-detalle-rele,
+.subbloque-regla,
+.item-condicion-regla,
+.fila-superior-condicion {
+    min-width: 0;
+}
+
+.tabla-reles .campo-control,
+.panel-detalle-rele .campo-control {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.regla-vacia-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+@media (max-width: 1024px) {
+    .barra-crear-rele {
+        grid-template-columns: 1fr 160px;
+    }
+
+    .accion-crear-rele {
+        grid-column: 1 / -1;
+    }
+
+    .accion-crear-rele .btn-modal {
+        width: 100%;
+    }
+
+    .grid-condiciones-expandidas {
+        grid-template-columns: 1fr;
+    }
+
+    .tabla-reles-wrap {
+        overflow-x: visible;
+    }
+
+    .tabla-reles,
+    .tabla-reles tbody {
+        display: block;
+        width: 100%;
+    }
+
+    .tabla-reles thead {
+        display: none;
+    }
+
+    .tabla-reles tr.fila-rele {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px;
+        margin-bottom: 10px;
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        background: var(--bg-card);
+    }
+
+    .tabla-reles tr.fila-rele td {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        padding: 0;
+        border-bottom: none;
+        width: 100%;
+    }
+
+    .tabla-reles tr.fila-rele td::before {
+        content: attr(data-label);
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+    }
+
+    .campo-gpio-tabla,
+    .bloque-logica-individual {
+        max-width: 100%;
+        width: 100%;
+    }
+
+    .celda-estado-rele {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        width: 100%;
+    }
+
+    .acciones-fila-rele {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        gap: 8px;
+    }
+
+    .acciones-fila-rele .btn-modal {
+        width: 100%;
+        text-align: center;
+        justify-content: center;
+    }
+
+    .tabla-reles tr.fila-detalle-rele {
+        display: block;
+        margin-top: -6px;
+        margin-bottom: 12px;
+    }
+
+    .tabla-reles tr.fila-detalle-rele[hidden] {
+        display: none;
+    }
+
+    .tabla-reles tr.fila-detalle-rele td {
+        display: block;
+        width: 100%;
+        padding: 12px;
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+    }
+
+    .acciones-card.acciones-tecnicas {
+        flex-direction: column;
+    }
+
+    .acciones-card.acciones-tecnicas .btn-modal {
+        width: 100%;
+    }
+}
+
+@media (max-width: 600px) {
+    .barra-crear-rele {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .grid-regla-tiempo {
+        grid-template-columns: 1fr;
+    }
+}

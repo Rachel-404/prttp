@@ -10,7 +10,9 @@ import com.axion.hidroponia.repository.ReleCanalRepository;
 import com.axion.hidroponia.repository.SensorConfiguracionRepository;
 import com.axion.hidroponia.repository.SensorEstadoRepository;
 import com.axion.hidroponia.repository.TelemetriaLecturaRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.util.*;
@@ -95,8 +97,60 @@ public class DashboardController {
         OffsetDateTime fechaInicio = inicio != null ? inicio : fechaFin.minusHours(24);
 
         List<TelemetriaLectura> lecturas = telemetriaRepo.findByTsBetweenOrderByTsAsc(fechaInicio, fechaFin);
-        List<Map<String, Object>> serie = new ArrayList<>();
 
+        return Map.of(
+                "variable", variable,
+                "inicio", fechaInicio.toString(),
+                "fin", fechaFin.toString(),
+                "puntos", extraerSerie(lecturas, variable)
+        );
+    }
+
+    /**
+     * Varias series en una sola consulta a BD (antes el dashboard hacía una petición y una consulta por variable).
+     * Ej: /dashboard/tendencias-multi?variables=ph,ec,temp_agua&inicio=...&fin=...
+     */
+    @GetMapping("/tendencias-multi")
+    public Map<String, Object> obtenerTendenciasMulti(
+            @RequestParam String variables,
+            @RequestParam(required = false) OffsetDateTime inicio,
+            @RequestParam(required = false) OffsetDateTime fin) {
+
+        OffsetDateTime fechaFin = fin != null ? fin : OffsetDateTime.now();
+        OffsetDateTime fechaInicio = inicio != null ? inicio : fechaFin.minusHours(24);
+
+        Set<String> solicitadas = new LinkedHashSet<>();
+        for (String v : variables.split(",")) {
+            String limpia = v.trim();
+            if (VARIABLES_SERIE.contains(limpia)) {
+                solicitadas.add(limpia);
+            }
+        }
+        if (solicitadas.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica al menos una variable válida: " + VARIABLES_SERIE);
+        }
+
+        List<TelemetriaLectura> lecturas = telemetriaRepo.findByTsBetweenOrderByTsAsc(fechaInicio, fechaFin);
+        Map<String, Object> series = new LinkedHashMap<>();
+        for (String v : solicitadas) {
+            series.put(v, extraerSerie(lecturas, v));
+        }
+
+        return Map.of(
+                "inicio", fechaInicio.toString(),
+                "fin", fechaFin.toString(),
+                "series", series
+        );
+    }
+
+    private static final Set<String> VARIABLES_SERIE = Set.of(
+            "ph", "ec", "temp_agua", "temp_ambiente", "humedad_ambiente", "nivel_agua"
+    );
+
+    private static final int MAX_PUNTOS_SERIE = 1500;
+
+    private static List<Map<String, Object>> extraerSerie(List<TelemetriaLectura> lecturas, String variable) {
+        List<Map<String, Object>> serie = new ArrayList<>();
         for (TelemetriaLectura l : lecturas) {
             Double valor = switch (variable) {
                 case "ec" -> l.getEcUsCm();
@@ -110,12 +164,16 @@ public class DashboardController {
                 serie.add(Map.of("ts", l.getTs().toString(), "valor", valor));
             }
         }
-
-        return Map.of(
-                "variable", variable,
-                "inicio", fechaInicio.toString(),
-                "fin", fechaFin.toString(),
-                "puntos", serie
-        );
+        int total = serie.size();
+        if (total <= MAX_PUNTOS_SERIE) {
+            return serie;
+        }
+        List<Map<String, Object>> reducida = new ArrayList<>(MAX_PUNTOS_SERIE);
+        double paso = (double) (total - 1) / (MAX_PUNTOS_SERIE - 1);
+        for (int i = 0; i < MAX_PUNTOS_SERIE - 1; i++) {
+            reducida.add(serie.get((int) Math.round(i * paso)));
+        }
+        reducida.add(serie.get(total - 1));
+        return reducida;
     }
 }

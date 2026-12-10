@@ -94,7 +94,8 @@ public class ScheduledTasksService {
                 List<ReleCanal> reles = releRepo.findAllByOrderByCanalAsc();
                 boolean huboCambios = false;
                 for (ReleCanal r : reles) {
-                    if (r.isEncendido()) {
+                    boolean esAuto = "automatico".equalsIgnoreCase(r.getModoOperacion());
+                    if (!esAuto && r.isEncendido()) {
                         r.setEncendido(false);
                         r.setActualizadoEn(ahora);
                         huboCambios = true;
@@ -102,7 +103,7 @@ public class ScheduledTasksService {
                 }
                 if (huboCambios) {
                     releRepo.saveAll(reles);
-                    log.warn("[FAIL-SAFE] Todos los relés apagados en BD por pérdida de enlace con {}", disp.getId());
+                    log.warn("[FAIL-SAFE] Relés manuales apagados en BD por pérdida de enlace con {} (automáticos mantenidos)", disp.getId());
                 }
 
                 alertEvaluationService.registrarCambioEnlaceNodo(disp.getId(), false, (int) umbralSeg);

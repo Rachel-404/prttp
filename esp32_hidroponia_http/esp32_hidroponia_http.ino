@@ -44,7 +44,7 @@
 #include <HTTPClient.h>
 #include <WebServer.h>
 #include <DNSServer.h>
-#include <ArduinoOTA.h>
+#include <Update.h>
 #include <Preferences.h>
 #include <ArduinoJson.h>
 #include <DHT.h>
@@ -78,11 +78,11 @@ enum EstadoLedConexion {
 };
 
 void iniciarApYPortalPermanente();
-void iniciarArduinoOta();
 void registrarFalloApi(const String& motivo);
 float leerEcBaseUsCm(float temperaturaAgua, bool pt100Valida, bool* tdsOkOut = nullptr);
 void aplicarEstadoRele(int canal, bool encendido, bool forzarLog = false);
 void apagarTodosLosReles(const String& motivo);
+void apagarRelesManuales(const String& motivo);
 bool enviarTelemetriaHttp();
 void establecerEstadoLed(EstadoLedConexion nuevoEstado);
 void actualizarLedEstado();
@@ -99,8 +99,6 @@ const char* DEFAULT_DEVICE_KEY = "axion_dev_esp32_key_2026";
 
 const char* PORTAL_AP_SSID       = "AXION_HIDRO_SETUP";
 const char* PORTAL_AP_PASS       = "20140878";
-const char* OTA_HOSTNAME         = "axion-esp32";
-const char* OTA_PASSWORD         = "20140878";
 const int MAX_FALLOS_HTTP_PORTAL = 10; // ~30 s sin recibir HTTP 200 del API -> Fail-Safe apaga relés
 
 // Cadencia global configurable desde el Nodo Maestro (3 min a 15 min: 180 s a 900 s; defecto 300 s = 5 min)
@@ -125,10 +123,16 @@ const unsigned long INTERVALO_COMANDOS_MS = 3000;
 // 2 Módulos HW-316 de 4 Relés cada uno (8 canales totales):
 //   Canales 1..4 -> Módulo #1 (Columna Izquierda): GPIO 16, 17, 18, 8
 //   Canales 5..8 -> Módulo #2 (Columna Derecha)  : GPIO 42, 41, 40, 39
-const int NUM_RELES = 8;
-int PINES_RELES[NUM_RELES] = { 16, 17, 18, 8, 42, 41, 40, 39 };
-int estadoRelesAplicado[NUM_RELES] = { -1, -1, -1, -1, -1, -1, -1, -1 };
-bool RELE_ACTIVO_LOW = true; // true = Active LOW (optoacoplador PC817 estándar en HW-316)
+const int MAX_RELES = 24;
+struct ReleDinamico {
+  int canal;
+  int pin;
+  bool activoLow;
+  bool esAutomatico;
+  int estadoAplicado;
+};
+ReleDinamico relesDinamicos[MAX_RELES];
+int totalRelesDinamicos = 0;
 bool modoAutomaticoReles = false;
 
 #ifdef RGB_BUILTIN
@@ -150,9 +154,16 @@ bool esGpioSeguroEsp32S3(int pin) {
   return true;
 }
 
+int buscarIndiceRele(int canal) {
+  for (int i = 0; i < totalRelesDinamicos; i++) {
+    if (relesDinamicos[i].canal == canal) return i;
+  }
+  return -1;
+}
+
 bool pinUsadoPorOtroRele(int pin, int indiceIgnorar) {
-  for (int i = 0; i < NUM_RELES; i++) {
-    if (i != indiceIgnorar && PINES_RELES[i] == pin) return true;
+  for (int i = 0; i < totalRelesDinamicos; i++) {
+    if (i != indiceIgnorar && relesDinamicos[i].pin == pin) return true;
   }
   return false;
 }
@@ -512,13 +523,23 @@ void cargarConfiguracionNvs() {
   if (!isfinite(pt100RrefOhm) || pt100RrefOhm <= 10.0f) pt100RrefOhm = 430.0f;
   if (!isfinite(pt100OffsetC)) pt100OffsetC = 0.0f;
 
-  RELE_ACTIVO_LOW     = prefs.getBool("relLow", true);
   modoAutomaticoReles = prefs.getBool("relAuto", false);
-  for (int i = 0; i < NUM_RELES; i++) {
-    String keyPin = "relPin" + String(i + 1);
-    int pinGuardado = prefs.getInt(keyPin.c_str(), PINES_RELES[i]);
-    if (esGpioSeguroEsp32S3(pinGuardado) && !pinUsadoPorOtroRele(pinGuardado, i)) {
-      PINES_RELES[i] = pinGuardado;
+  int countGuardado = prefs.getInt("relCount", 0);
+  if (countGuardado < 0) countGuardado = 0;
+  if (countGuardado > MAX_RELES) countGuardado = MAX_RELES;
+  totalRelesDinamicos = 0;
+  for (int i = 0; i < countGuardado; i++) {
+    int c = prefs.getInt(("rC" + String(i)).c_str(), 0);
+    int p = prefs.getInt(("rP" + String(i)).c_str(), -1);
+    bool l = prefs.getBool(("rL" + String(i)).c_str(), true);
+    bool a = prefs.getBool(("rA" + String(i)).c_str(), false);
+    if (c >= 1 && esGpioSeguroEsp32S3(p) && !pinUsadoPorOtroRele(p, -1)) {
+      relesDinamicos[totalRelesDinamicos].canal = c;
+      relesDinamicos[totalRelesDinamicos].pin = p;
+      relesDinamicos[totalRelesDinamicos].activoLow = l;
+      relesDinamicos[totalRelesDinamicos].esAutomatico = a;
+      relesDinamicos[totalRelesDinamicos].estadoAplicado = -1;
+      totalRelesDinamicos++;
     }
   }
 
@@ -613,7 +634,6 @@ WebServer portalServer(80);
 DNSServer portalDns;
 bool portalIniciado         = false;
 bool portalRutasRegistradas = false;
-bool otaIniciado            = false;
 bool escaneoPortalPendiente = false;
 bool otaEnProgreso          = false;
 String listaRedesPortalHtml = "<p class='texto-guia'>Pulsa 'Buscar redes Wi-Fi' para escanear redes 2.4 GHz cercanas.</p>";
@@ -633,53 +653,10 @@ void apagarPortalSiApiActiva() {
 
 void registrarFalloApi(const String& motivo) {
   ultimoEstadoPortal = motivo;
-  apagarTodosLosReles("Fail-Safe API: " + motivo);
+  apagarRelesManuales("Fail-Safe API: " + motivo);
   iniciarApYPortalPermanente();
   establecerEstadoLed(WiFi.status() == WL_CONNECTED ? LED_WIFI_SIN_API : LED_SIN_WIFI);
   Serial.println("[FAIL-SAFE] " + motivo + " -> Portal cautivo reactivado en http://192.168.4.1");
-}
-
-void iniciarArduinoOta() {
-  if (otaIniciado) return;
-  ArduinoOTA.setHostname(OTA_HOSTNAME);
-  ArduinoOTA.setPassword(OTA_PASSWORD);
-
-  ArduinoOTA.onStart([]() {
-    otaEnProgreso = true;
-    apagarTodosLosReles("Actualización de firmware ArduinoOTA");
-    establecerEstadoLed(LED_PORTAL_CAUTIVO);
-    String tipo = (ArduinoOTA.getCommand() == U_FLASH) ? "sketch" : "filesystem";
-    Serial.println("\n[OTA] Iniciando carga inalámbrica (" + tipo + ")...");
-  });
-
-  ArduinoOTA.onEnd([]() {
-    otaEnProgreso = false;
-    Serial.println("\n[OTA] Firmware actualizado correctamente. Reiniciando...");
-  });
-
-  ArduinoOTA.onProgress([](unsigned int progreso, unsigned int total) {
-    static unsigned int ultimoPct = 999;
-    unsigned int pct = (total > 0) ? (progreso * 100U / total) : 0;
-    if (pct != ultimoPct && (pct % 10 == 0 || pct == 100)) {
-      ultimoPct = pct;
-      Serial.printf("[OTA] Progreso: %u%%\n", pct);
-    }
-  });
-
-  ArduinoOTA.onError([](ota_error_t error) {
-    otaEnProgreso = false;
-    Serial.printf("[OTA] Error[%u]: ", error);
-    if (error == OTA_AUTH_ERROR) Serial.println("Contraseña OTA incorrecta");
-    else if (error == OTA_BEGIN_ERROR) Serial.println("Error al iniciar partición");
-    else if (error == OTA_CONNECT_ERROR) Serial.println("Error de conexión");
-    else if (error == OTA_RECEIVE_ERROR) Serial.println("Error recibiendo datos");
-    else if (error == OTA_END_ERROR) Serial.println("Error al finalizar escritura");
-  });
-
-  ArduinoOTA.begin();
-  otaIniciado = true;
-  Serial.printf("[OTA] ArduinoOTA listo -> Puerto de red '%s' (IP AP: 192.168.4.1 | Clave: %s)\n",
-                OTA_HOSTNAME, OTA_PASSWORD);
 }
 
 void iniciarApYPortalPermanente() {
@@ -829,7 +806,6 @@ void iniciarApYPortalPermanente() {
     return host.length() == 0
         || host == ipApStr
         || (ipStaStr.length() > 0 && host == ipStaStr)
-        || host.equalsIgnoreCase(String(OTA_HOSTNAME) + ".local")
         || (ipApStr.length() > 1 && host == ipApStr.substring(1));
   };
 
@@ -1385,24 +1361,39 @@ void registrarComandoEjecutado(long id) {
   idxHistorialCmd = (idxHistorialCmd + 1) % MAX_HISTORIAL_CMDS;
 }
 
+void guardarRelesDinamicosNvs() {
+  prefs.begin("axion_cfg", false);
+  prefs.putInt("relCount", totalRelesDinamicos);
+  for (int i = 0; i < totalRelesDinamicos; i++) {
+    prefs.putInt(("rC" + String(i)).c_str(), relesDinamicos[i].canal);
+    prefs.putInt(("rP" + String(i)).c_str(), relesDinamicos[i].pin);
+    prefs.putBool(("rL" + String(i)).c_str(), relesDinamicos[i].activoLow);
+    prefs.putBool(("rA" + String(i)).c_str(), relesDinamicos[i].esAutomatico);
+  }
+  prefs.end();
+}
+
 void aplicarEstadoRele(int canal, bool encendido, bool forzarLog) {
-  if (canal < 1 || canal > NUM_RELES) return;
-  int idx = canal - 1;
+  int idx = buscarIndiceRele(canal);
+  if (idx < 0) return;
   int estadoBin = encendido ? 1 : 0;
-  int nivelSalida = RELE_ACTIVO_LOW ? (encendido ? LOW : HIGH) : (encendido ? HIGH : LOW);
-  digitalWrite(PINES_RELES[idx], nivelSalida);
-  if (forzarLog || estadoRelesAplicado[idx] != estadoBin) {
-    estadoRelesAplicado[idx] = estadoBin;
-    Serial.printf("[RELE %d (Mod#%d-M%d) | GPIO %d] -> %s\n",
-                  canal, (idx / 4) + 1, (idx % 4) + 1, PINES_RELES[idx],
+  int nivelSalida = relesDinamicos[idx].activoLow ? (encendido ? LOW : HIGH) : (encendido ? HIGH : LOW);
+  digitalWrite(relesDinamicos[idx].pin, nivelSalida);
+  pinMode(relesDinamicos[idx].pin, OUTPUT);
+  digitalWrite(relesDinamicos[idx].pin, nivelSalida);
+  if (forzarLog || relesDinamicos[idx].estadoAplicado != estadoBin) {
+    relesDinamicos[idx].estadoAplicado = estadoBin;
+    Serial.printf("[RELE %d | GPIO %d | %s] -> %s\n",
+                  canal, relesDinamicos[idx].pin,
+                  relesDinamicos[idx].activoLow ? "LOW" : "HIGH",
                   encendido ? "ENCENDIDO" : "APAGADO");
   }
 }
 
 void apagarTodosLosReles(const String& motivo) {
   bool habiaEncendidos = false;
-  for (int i = 0; i < NUM_RELES; i++) {
-    if (estadoRelesAplicado[i] == 1) {
+  for (int i = 0; i < totalRelesDinamicos; i++) {
+    if (relesDinamicos[i].estadoAplicado == 1) {
       habiaEncendidos = true;
       break;
     }
@@ -1410,38 +1401,171 @@ void apagarTodosLosReles(const String& motivo) {
   if (habiaEncendidos) {
     Serial.println("[FAIL-SAFE] Apagando todos los relés (" + motivo + ")");
   }
-  for (int i = 1; i <= NUM_RELES; i++) {
-    aplicarEstadoRele(i, false, false);
+  for (int i = 0; i < totalRelesDinamicos; i++) {
+    aplicarEstadoRele(relesDinamicos[i].canal, false, false);
+  }
+}
+
+void apagarRelesManuales(const String& motivo) {
+  bool habiaManualesEncendidos = false;
+  int automaticosMantenidos = 0;
+  for (int i = 0; i < totalRelesDinamicos; i++) {
+    if (relesDinamicos[i].esAutomatico) {
+      if (relesDinamicos[i].estadoAplicado == 1) automaticosMantenidos++;
+    } else if (relesDinamicos[i].estadoAplicado == 1) {
+      habiaManualesEncendidos = true;
+    }
+  }
+  if (habiaManualesEncendidos || automaticosMantenidos > 0) {
+    Serial.printf("[FAIL-SAFE] Apagando relés manuales (%s) | Automáticos mantenidos: %d\n",
+                  motivo.c_str(), automaticosMantenidos);
+  }
+  for (int i = 0; i < totalRelesDinamicos; i++) {
+    if (!relesDinamicos[i].esAutomatico) {
+      aplicarEstadoRele(relesDinamicos[i].canal, false, false);
+    }
   }
 }
 
 void sincronizarRelesDesdeJson(JsonArray reles) {
-  bool logicaCambiada = false;
+  ReleDinamico nuevos[MAX_RELES];
+  bool encendidosNuevos[MAX_RELES];
+  int nuevoTotal = 0;
+
   for (JsonObject r : reles) {
-    if (r["logicaDisparo"].is<const char*>()) {
-      const char* logica = r["logicaDisparo"].as<const char*>();
-      if (strlen(logica) > 0) {
-        bool nuevaLogicaLow = (strcmp(logica, "low") == 0);
-        if (nuevaLogicaLow != RELE_ACTIVO_LOW) {
-          RELE_ACTIVO_LOW = nuevaLogicaLow;
-          logicaCambiada = true;
-        }
+    if (nuevoTotal >= MAX_RELES) break;
+    int canal = r["canal"] | 0;
+    int pin = extraerPinGpioJson(r["pinGpio"]);
+    if (canal < 1 || !esGpioSeguroEsp32S3(pin)) continue;
+
+    bool duplicado = false;
+    for (int j = 0; j < nuevoTotal; j++) {
+      if (nuevos[j].pin == pin || nuevos[j].canal == canal) {
+        duplicado = true;
+        break;
+      }
+    }
+    if (duplicado) continue;
+
+    const char* logica = r["logicaDisparo"] | "low";
+    const char* modo = r["modoOperacion"] | "manual";
+    bool activoLow = (strcmp(logica, "high") != 0);
+    bool esAuto = (strcmp(modo, "automatico") == 0);
+    bool enc = leerBoolJson(r["encendido"], false);
+
+    int prevIdx = buscarIndiceRele(canal);
+    nuevos[nuevoTotal].canal = canal;
+    nuevos[nuevoTotal].pin = pin;
+    nuevos[nuevoTotal].activoLow = activoLow;
+    nuevos[nuevoTotal].esAutomatico = esAuto;
+    nuevos[nuevoTotal].estadoAplicado = (prevIdx >= 0 && relesDinamicos[prevIdx].pin == pin && relesDinamicos[prevIdx].activoLow == activoLow)
+        ? relesDinamicos[prevIdx].estadoAplicado
+        : -1;
+    encendidosNuevos[nuevoTotal] = enc;
+    nuevoTotal++;
+  }
+
+  // Liberar pines de relés eliminados o reasignados
+  for (int i = 0; i < totalRelesDinamicos; i++) {
+    int pinViejo = relesDinamicos[i].pin;
+    bool sigueEnUso = false;
+    for (int j = 0; j < nuevoTotal; j++) {
+      if (nuevos[j].pin == pinViejo) {
+        sigueEnUso = true;
+        break;
+      }
+    }
+    if (!sigueEnUso && esGpioSeguroEsp32S3(pinViejo)) {
+      int nivelInactivo = relesDinamicos[i].activoLow ? HIGH : LOW;
+      digitalWrite(pinViejo, nivelInactivo);
+      pinMode(pinViejo, INPUT);
+    }
+  }
+
+  bool cambioMeta = (nuevoTotal != totalRelesDinamicos);
+  if (!cambioMeta) {
+    for (int i = 0; i < nuevoTotal; i++) {
+      if (relesDinamicos[i].canal != nuevos[i].canal
+          || relesDinamicos[i].pin != nuevos[i].pin
+          || relesDinamicos[i].activoLow != nuevos[i].activoLow
+          || relesDinamicos[i].esAutomatico != nuevos[i].esAutomatico) {
+        cambioMeta = true;
+        break;
       }
     }
   }
-  if (logicaCambiada) {
-    prefs.begin("axion_cfg", false);
-    prefs.putBool("relLow", RELE_ACTIVO_LOW);
-    prefs.end();
-    for (int i = 0; i < NUM_RELES; i++) {
-      aplicarEstadoRele(i + 1, estadoRelesAplicado[i] == 1, true);
+
+  totalRelesDinamicos = nuevoTotal;
+  for (int i = 0; i < nuevoTotal; i++) {
+    relesDinamicos[i] = nuevos[i];
+  }
+
+  if (cambioMeta) {
+    guardarRelesDinamicosNvs();
+  }
+
+  int encendidosEnCiclo = 0;
+  for (int i = 0; i < totalRelesDinamicos; i++) {
+    bool vaAEncender = encendidosNuevos[i] && relesDinamicos[i].estadoAplicado != 1;
+    if (vaAEncender && encendidosEnCiclo > 0) {
+      // Escalonar la conmutación de bobinas para reducir pico simultáneo en la línea 5V del ESP32-S3
+      delay(140);
+    }
+    aplicarEstadoRele(relesDinamicos[i].canal, encendidosNuevos[i], false);
+    if (vaAEncender) {
+      encendidosEnCiclo++;
     }
   }
-  for (JsonObject r : reles) {
-    int canal = r["canal"] | 0;
-    bool encendido = leerBoolJson(r["encendido"], false);
-    aplicarEstadoRele(canal, encendido);
+}
+
+bool ejecutarOtaHttp(const String& url) {
+  if (!url.startsWith("https://") && !url.startsWith("http://")) {
+    Serial.println("[OTA-HTTP] URL inválida.");
+    return false;
   }
+  otaEnProgreso = true;
+  apagarTodosLosReles("Actualización OTA remota HTTPS");
+  establecerEstadoLed(LED_PORTAL_CAUTIVO);
+  Serial.println("[OTA-HTTP] Descargando firmware: " + url);
+
+  HTTPClient http;
+  if (!iniciarClienteHttp(http, url, 30000)) {
+    otaEnProgreso = false;
+    return false;
+  }
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  int code = http.GET();
+  if (code != HTTP_CODE_OK) {
+    Serial.printf("[OTA-HTTP] Error HTTP %d\n", code);
+    http.end();
+    otaEnProgreso = false;
+    return false;
+  }
+
+  int total = http.getSize();
+  if (!Update.begin(total > 0 ? (size_t)total : UPDATE_SIZE_UNKNOWN)) {
+    Serial.printf("[OTA-HTTP] Update.begin falló: %s\n", Update.errorString());
+    http.end();
+    otaEnProgreso = false;
+    return false;
+  }
+
+  WiFiClient* stream = http.getStreamPtr();
+  size_t escrito = Update.writeStream(*stream);
+  http.end();
+
+  if (escrito > 0 && Update.end(true) && Update.isFinished()) {
+    Serial.printf("[OTA-HTTP] OK (%u bytes) -> Reiniciando...\n", (unsigned int)escrito);
+    delay(400);
+    ESP.restart();
+    return true;
+  }
+
+  Serial.printf("[OTA-HTTP] Falló escritura (%u/%d): %s\n",
+                (unsigned int)escrito, total, Update.errorString());
+  Update.abort();
+  otaEnProgreso = false;
+  return false;
 }
 
 void confirmarComandoAck(long comandoId) {
@@ -1524,87 +1648,25 @@ void procesarComandosPendientes(JsonArray comandos) {
       aplicarEstadoRele(canal, encendido, true);
     } else if (strcmp(tipo, "SET_MODO_RELES") == 0) {
       const char* modo = params["modo"] | "manual";
-      modoAutomaticoReles = (strcmp(modo, "automatico") == 0);
-      prefs.begin("axion_cfg", false);
-      prefs.putBool("relAuto", modoAutomaticoReles);
-      prefs.end();
-      Serial.printf(" -> Modo de relés: %s\n", modoAutomaticoReles ? "AUTOMATICO" : "MANUAL");
+      bool esAuto = (strcmp(modo, "automatico") == 0);
+      int canalObj = params["canal"] | 0;
+      int idx = buscarIndiceRele(canalObj);
+      if (idx >= 0) {
+        relesDinamicos[idx].esAutomatico = esAuto;
+        guardarRelesDinamicosNvs();
+        Serial.printf(" -> Modo canal %d: %s\n", canalObj, esAuto ? "AUTOMATICO" : "MANUAL");
+      } else if (canalObj == 0) {
+        modoAutomaticoReles = esAuto;
+        for (int i = 0; i < totalRelesDinamicos; i++) {
+          relesDinamicos[i].esAutomatico = esAuto;
+        }
+        guardarRelesDinamicosNvs();
+        Serial.printf(" -> Modo de relés: %s\n", modoAutomaticoReles ? "AUTOMATICO" : "MANUAL");
+      }
     } else if (strcmp(tipo, "CONFIG_PINOUT") == 0) {
       Serial.println(" -> Matriz de Pinout GPIO sincronizada con el controlador.");
     } else if (strcmp(tipo, "CONFIG_RELES_TECNICO") == 0) {
-      if (params["logica"].is<const char*>()) {
-        const char* logica = params["logica"].as<const char*>();
-        if (strlen(logica) > 0) {
-          RELE_ACTIVO_LOW = (strcmp(logica, "low") == 0);
-        }
-      }
-      prefs.begin("axion_cfg", false);
-      prefs.putBool("relLow", RELE_ACTIVO_LOW);
-      if (params["pines"].is<JsonObject>()) {
-        JsonObject pinesObj = params["pines"].as<JsonObject>();
-        int propuestos[NUM_RELES];
-        for (int idx = 0; idx < NUM_RELES; idx++) {
-          propuestos[idx] = PINES_RELES[idx];
-        }
-        bool mapaValido = true;
-        for (int i = 1; i <= NUM_RELES; i++) {
-          String k = String(i);
-          if (!pinesObj[k].isNull()) {
-            int nuevoPin = extraerPinGpioJson(pinesObj[k]);
-            if (!esGpioSeguroEsp32S3(nuevoPin)) {
-              Serial.printf("[ADVERTENCIA] GPIO %d rechazado en canal %d por estar reservado.\n", nuevoPin, i);
-              mapaValido = false;
-              break;
-            }
-            propuestos[i - 1] = nuevoPin;
-          }
-        }
-        // Verificar que ningún par de canales comparta el mismo GPIO en el nuevo mapa
-        if (mapaValido) {
-          for (int a = 0; a < NUM_RELES && mapaValido; a++) {
-            for (int b = a + 1; b < NUM_RELES; b++) {
-              if (propuestos[a] == propuestos[b]) {
-                Serial.printf("[ADVERTENCIA] Mapa rechazado: GPIO %d duplicado en canales %d y %d.\n",
-                              propuestos[a], a + 1, b + 1);
-                mapaValido = false;
-                break;
-              }
-            }
-          }
-        }
-        if (mapaValido) {
-          int anteriores[NUM_RELES];
-          for (int idx = 0; idx < NUM_RELES; idx++) {
-            anteriores[idx] = PINES_RELES[idx];
-            bool estabaEncendido = (estadoRelesAplicado[idx] == 1);
-            int nivelSeguro = RELE_ACTIVO_LOW ? (estabaEncendido ? LOW : HIGH) : (estabaEncendido ? HIGH : LOW);
-            digitalWrite(propuestos[idx], nivelSeguro);
-            pinMode(propuestos[idx], OUTPUT);
-            digitalWrite(propuestos[idx], nivelSeguro);
-            PINES_RELES[idx] = propuestos[idx];
-            prefs.putInt(("relPin" + String(idx + 1)).c_str(), propuestos[idx]);
-          }
-          // Liberar como INPUT únicamente los GPIOs antiguos que ya no pertenezcan a ningún canal
-          for (int idx = 0; idx < NUM_RELES; idx++) {
-            int pinViejo = anteriores[idx];
-            bool sigueEnUso = false;
-            for (int j = 0; j < NUM_RELES; j++) {
-              if (PINES_RELES[j] == pinViejo) {
-                sigueEnUso = true;
-                break;
-              }
-            }
-            if (!sigueEnUso && esGpioSeguroEsp32S3(pinViejo)) {
-              pinMode(pinViejo, INPUT);
-            }
-          }
-        }
-      }
-      prefs.end();
-      // Re-aplicar niveles eléctricos de los 8 canales por si cambió la lógica Active LOW/HIGH
-      for (int i = 0; i < NUM_RELES; i++) {
-        aplicarEstadoRele(i + 1, estadoRelesAplicado[i] == 1, true);
-      }
+      Serial.println(" -> Configuración técnica de relés sincronizada vía tabla dinámica.");
     } else if (strcmp(tipo, "CONFIG_BUFFER") == 0) {
       long muestreoSeg = (long)leerFloatJson(params["muestreoSeg"], leerFloatJson(params["envioSeg"], 300.0f));
       if (muestreoSeg < 180L) muestreoSeg = 180L;
@@ -1709,6 +1771,13 @@ void procesarComandosPendientes(JsonArray comandos) {
       }
     } else if (strcmp(tipo, "ESCANEAR_WIFI") == 0) {
       escanearYEnviarRedesWifi();
+    } else if (strcmp(tipo, "ACTUALIZAR_FIRMWARE") == 0) {
+      const char* urlFw = params["url"] | "";
+      confirmarComandoAck(id);
+      if (strlen(urlFw) > 0) {
+        ejecutarOtaHttp(String(urlFw));
+      }
+      return;
     } else if (strcmp(tipo, "CONFIG_CONECTIVIDAD") == 0) {
       const char* nuevoSsid = params["ssid"] | "";
       const char* nuevaPass = params["password"] | (params["wifiPassword"] | "");
@@ -2015,7 +2084,7 @@ void consultarComandosHttp() {
 
 void asegurarWifi(bool primerIntento) {
   if (cfgSsid.length() == 0 || cfgServerUrl.length() == 0) {
-    apagarTodosLosReles("Sin configuración inicial de red Wi-Fi o servidor");
+    apagarRelesManuales("Sin configuración inicial de red Wi-Fi o servidor");
     iniciarApYPortalPermanente();
     establecerEstadoLed(LED_PORTAL_CAUTIVO);
     return;
@@ -2026,8 +2095,8 @@ void asegurarWifi(bool primerIntento) {
     return;
   }
 
-  // Fail-Safe inmediato: apagar relés y reactivar portal cautivo al perder Wi-Fi
-  apagarTodosLosReles("Sin conexión Wi-Fi");
+  // Fail-Safe inmediato: apagar solo relés manuales y mantener automáticos al perder Wi-Fi
+  apagarRelesManuales("Sin conexión Wi-Fi");
   iniciarApYPortalPermanente();
 
   // Protección anti-cortes de canal: si hay un celular/laptop conectado al AP del ESP32,
@@ -2080,9 +2149,6 @@ void asegurarWifi(bool primerIntento) {
       portalDns.processNextRequest();
       portalServer.handleClient();
     }
-    if (otaIniciado) {
-      ArduinoOTA.handle();
-    }
     actualizarLedEstado();
     if (millis() - ultimoPunto >= 500) {
       ultimoPunto = millis();
@@ -2097,9 +2163,6 @@ void asegurarWifi(bool primerIntento) {
     Serial.printf("\n[Wi-Fi] Conectado. IP STA: %s | IP AP: %s | RSSI: %d dBm\n",
                   WiFi.localIP().toString().c_str(), WiFi.softAPIP().toString().c_str(), WiFi.RSSI());
     configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-    if (!otaIniciado) {
-      iniciarArduinoOta();
-    }
     if (!primerIntento) {
       forzarEnvioTelemetriaPendiente = true;
     }
@@ -2113,13 +2176,13 @@ void asegurarWifi(bool primerIntento) {
 // 8. SETUP Y LOOP PRINCIPAL
 // ============================================================================
 void setup() {
-  // 1. Cargar NVS y asegurar los 8 relés en estado APAGADO antes de cualquier retardo
+  // 1. Cargar NVS y asegurar los relés guardados en estado APAGADO antes de cualquier retardo
   cargarConfiguracionNvs();
-  for (int i = 0; i < NUM_RELES; i++) {
-    int nivelInactivo = RELE_ACTIVO_LOW ? HIGH : LOW;
-    digitalWrite(PINES_RELES[i], nivelInactivo);
-    pinMode(PINES_RELES[i], OUTPUT);
-    estadoRelesAplicado[i] = 0;
+  for (int i = 0; i < totalRelesDinamicos; i++) {
+    int nivelInactivo = relesDinamicos[i].activoLow ? HIGH : LOW;
+    digitalWrite(relesDinamicos[i].pin, nivelInactivo);
+    pinMode(relesDinamicos[i].pin, OUTPUT);
+    relesDinamicos[i].estadoAplicado = 0;
   }
 
   Serial.begin(115200);
@@ -2129,8 +2192,8 @@ void setup() {
   }
 
   establecerEstadoLed(LED_INICIANDO);
-  for (int i = 0; i < NUM_RELES; i++) {
-    aplicarEstadoRele(i + 1, false, true);
+  for (int i = 0; i < totalRelesDinamicos; i++) {
+    aplicarEstadoRele(relesDinamicos[i].canal, false, true);
   }
 
   WiFi.persistent(false);
@@ -2159,15 +2222,11 @@ void setup() {
   // 3. Conectar STA al router guardado (si existe) manteniendo el AP activo
   asegurarWifi(true);
 
-  // 4. Iniciar ArduinoOTA después de tener IP STA (o sobre AP si aún no hay router) para que mDNS anuncie el puerto de red
-  iniciarArduinoOta();
-
   if (WiFi.status() == WL_CONNECTED && cfgServerUrl.length() > 0) {
     unsigned long esperaNtp = millis();
     while (obtenerTimestampIsoUtc().length() == 0 && millis() - esperaNtp < 2500) {
       portalDns.processNextRequest();
       portalServer.handleClient();
-      ArduinoOTA.handle();
       actualizarLedEstado();
       delay(50);
     }
@@ -2184,11 +2243,8 @@ void loop() {
     portalDns.processNextRequest();
     portalServer.handleClient();
   }
-  if (otaIniciado) {
-    ArduinoOTA.handle();
-  }
 
-  // Mientras se actualiza el firmware por OTA (Arduino IDE o Web), pausar telemetría y relés
+  // Mientras se actualiza el firmware por OTA remota HTTPS, pausar telemetría y relés
   if (otaEnProgreso) {
     actualizarLedEstado();
     delay(5);

@@ -28,38 +28,60 @@ export default function initController() {
 
     try {
         (function () {
-            const TOTAL_CANALES_RELES = 8;
-            const DEFAULTS_TECNICOS_RELES = {
-                pines: {
-                    1: "16",
-                    2: "17",
-                    3: "18",
-                    4: "8",
-                    5: "42",
-                    6: "41",
-                    7: "40",
-                    8: "39"
-                },
-                logicaDisparo: "low"
-            };
+            // Debe coincidir con esGpioSeguroEsp32S3() del firmware y con el backend:
+            // strapping/USB/UART0, flash/PSRAM, LED RGB (48) y pines de sensores (4-7, SPI PT100 10-13).
+            const GPIOS_RESERVADOS_S3 = new Set([
+                0, 3, 4, 5, 6, 7, 10, 11, 12, 13,
+                19, 20, 22, 23, 24, 25,
+                26, 27, 28, 29, 30, 31, 32,
+                33, 34, 35, 36, 37, 43, 44, 45, 46, 48
+            ]);
 
-            let estadoOperacionReles = {
-                canales: []
-            };
+            const OPCIONES_SENSORES = [
+                { valor: "temp_aire", texto: "Temperatura del Aire" },
+                { valor: "humedad_aire", texto: "Humedad Relativa" },
+                { valor: "temp_agua", texto: "Temperatura del Agua" },
+                { valor: "ph", texto: "pH de Solución" },
+                { valor: "ec", texto: "Conductividad Eléctrica" },
+                { valor: "tds", texto: "TDS" },
+                { valor: "nivel_agua", texto: "Nivel de Agua" }
+            ];
 
-            let estadoTecnicoReles = {
-                pines: { ...DEFAULTS_TECNICOS_RELES.pines },
-                logicaDisparo: DEFAULTS_TECNICOS_RELES.logicaDisparo
-            };
+            const OPCIONES_ENCENDER = [
+                { valor: "mayor_max", texto: "Supera el máximo del rango" },
+                { valor: "mayor_igual_max", texto: "Alcanza o supera el máximo" },
+                { valor: "menor_min", texto: "Cae por debajo del mínimo" },
+                { valor: "menor_igual_min", texto: "Alcanza o cae del mínimo" },
+                { valor: "fuera_rango", texto: "Sale del rango normal" },
+                { valor: "dentro_rango", texto: "Está dentro del rango normal" },
+                { valor: "mayor_valor", texto: "Es mayor que un valor" },
+                { valor: "mayor_igual_valor", texto: "Es mayor o igual que un valor" },
+                { valor: "menor_valor", texto: "Es menor que un valor" },
+                { valor: "menor_igual_valor", texto: "Es menor o igual que un valor" }
+            ];
 
-            const gridCanales = document.getElementById("grid-reles-canales");
+            const OPCIONES_APAGAR = [
+                { valor: "en_rango", texto: "Vuelve al rango normal" },
+                { valor: "inverso_encendido", texto: "Deja de cumplirse el encendido" },
+                { valor: "fuera_rango", texto: "Sale del rango normal" },
+                { valor: "menor_min", texto: "Cae por debajo del mínimo" },
+                { valor: "menor_igual_min", texto: "Alcanza o cae del mínimo" },
+                { valor: "mayor_max", texto: "Supera el máximo del rango" },
+                { valor: "mayor_igual_max", texto: "Alcanza o supera el máximo" },
+                { valor: "menor_valor", texto: "Es menor que un valor" },
+                { valor: "menor_igual_valor", texto: "Es menor o igual que un valor" },
+                { valor: "mayor_valor", texto: "Es mayor que un valor" },
+                { valor: "mayor_igual_valor", texto: "Es mayor o igual que un valor" }
+            ];
 
-            const bloqueTecnico = document.getElementById("bloque-tecnico-reles");
-            const btnAcordeonTecnico = document.getElementById("btn-acordeon-tecnico-reles");
-            const formTecnico = document.getElementById("form-tecnico-reles");
-            const selectLogica = document.getElementById("tec-rele-logica");
-            const errorTecnico = document.getElementById("error-tecnico-reles");
-            const btnRestaurarFabrica = document.getElementById("btn-restaurar-fabrica-reles");
+            let estadoOperacionReles = { canales: [] };
+
+            const formAgregar = document.getElementById("form-agregar-rele");
+            const inputNuevoNombre = document.getElementById("nuevo-rele-nombre");
+            const inputNuevoPin = document.getElementById("nuevo-rele-pin");
+            const errorCrear = document.getElementById("error-crear-rele");
+            const contTablaReles = document.getElementById("contenedor-tabla-reles");
+            const btnGuardarConfigReles = document.getElementById("btn-guardar-config-reles");
 
             const modal = document.getElementById("modal-confirmacion-reles");
             const modalTitulo = document.getElementById("modal-reles-titulo");
@@ -68,11 +90,16 @@ export default function initController() {
             const btnAceptar = document.getElementById("btn-modal-aceptar-reles");
             const toast = document.getElementById("toast-reles");
 
-            if (!gridCanales || !modal) return;
+            if (!contTablaReles || !modal) return;
 
             let accionConfirmarPendiente = null;
             let accionCancelarPendiente = null;
             let toastTimer = null;
+            let operacionReleEnCurso = false;
+
+            const filasExpandidas = new Set();
+            const canalesConBorrador = new Set();
+            const borradoresPorCanal = new Map();
 
             function mostrarToast(texto) {
                 if (!toast) return;
@@ -81,19 +108,27 @@ export default function initController() {
                 if (toastTimer) clearTimeout(toastTimer);
                 toastTimer = setTimeout(() => {
                     toast.hidden = true;
-                }, 3000);
+                }, 3200);
             }
 
-            function mostrarErrorTecnico(msg) {
-                if (!errorTecnico) return;
-                errorTecnico.textContent = msg;
-                errorTecnico.hidden = false;
+            function mostrarErrorCrear(msg) {
+                if (!errorCrear) return;
+                errorCrear.textContent = msg;
+                errorCrear.hidden = false;
             }
 
-            function limpiarErrorTecnico() {
-                if (!errorTecnico) return;
-                errorTecnico.textContent = "";
-                errorTecnico.hidden = true;
+            function limpiarErrorCrear() {
+                if (!errorCrear) return;
+                errorCrear.textContent = "";
+                errorCrear.hidden = true;
+            }
+
+            function escaparAttr(texto) {
+                return String(texto ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+            }
+
+            function escaparHtml(texto) {
+                return String(texto ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
             }
 
             function abrirModalConfirmacion({ titulo, mensaje, claseBoton, onAceptar, onCancelar }) {
@@ -115,147 +150,15 @@ export default function initController() {
                 accionCancelarPendiente = null;
             }
 
-            function calcularFirmaEstadoActual() {
-                const canalesFirma = estadoOperacionReles.canales
-                    .map((c) => `${c.canal}|${c.modoOperacion}|${Boolean(c.encendido)}|${c.nombre}|${estadoTecnicoReles.pines[c.canal] || ""}|${JSON.stringify(c.reglaAuto || {})}`)
-                    .join(";");
-                return `${estadoTecnicoReles.logicaDisparo}|${canalesFirma}`;
-            }
-
-            function calcularFirmaListaRemota(lista) {
-                const logica = lista[0].logicaDisparo === "high" ? "high" : "low";
-                const canalesFirma = lista
-                    .map((r) => {
-                        const modo = r.modoOperacion === "automatico" ? "automatico" : "manual";
-                        const nombre = String(r.nombre || `Canal ${r.canal}`).replace(/\s*\([^()]+\)/g, "");
-                        const pin = r.pinGpio || estadoTecnicoReles.pines[r.canal] || "";
-                        return `${r.canal}|${modo}|${Boolean(r.encendido)}|${nombre}|${pin}|${JSON.stringify(r.reglaAuto || {})}`;
-                    })
-                    .join(";");
-                return `${logica}|${canalesFirma}`;
-            }
-
-            const canalesConBorrador = new Set();
-            let operacionReleEnCurso = false;
-
-            function actualizarBadgesSilencioso(lista) {
-                if (!modal.hidden || operacionReleEnCurso) return;
-                lista.forEach((r) => {
-                    const encendido = Boolean(r.encendido);
-                    const canalObj = estadoOperacionReles.canales.find((c) => c.canal === r.canal);
-                    if (canalObj) canalObj.encendido = encendido;
-                    const badge = document.getElementById(`badge-rele-${r.canal}`);
-                    if (badge) {
-                        badge.className = `estado-rele-badge ${encendido ? "encendido" : "apagado"}`;
-                        const txt = badge.querySelector(".texto-estado-rele");
-                        if (txt) txt.textContent = encendido ? "Encendido" : "Apagado";
-                    }
-                    const sw = document.getElementById(`switch-rele-${r.canal}`);
-                    if (sw) sw.checked = encendido;
-                });
-            }
-
-            function aplicarListaDesdeBackend(lista, silencioso = false) {
-                if (!Array.isArray(lista) || lista.length === 0) return;
-                if (silencioso) {
-                    if (!modal.hidden || operacionReleEnCurso) return;
-                    const activo = document.activeElement;
-                    const editandoUi = canalesConBorrador.size > 0
-                        || (activo && (
-                            activo.classList?.contains("input-nombre-rele")
-                            || activo.classList?.contains("select-modo-canal")
-                            || activo.closest?.(".bloque-regla-auto")
-                            || (formTecnico && formTecnico.contains(activo))
-                        ));
-                    if (editandoUi) {
-                        actualizarBadgesSilencioso(lista);
-                        return;
-                    }
-                    if (calcularFirmaListaRemota(lista) === calcularFirmaEstadoActual()) return;
-                }
-                canalesConBorrador.clear();
-                estadoOperacionReles.canales = lista.map((r) => ({
-                    canal: r.canal,
-                    nombre: String(r.nombre || `Canal ${r.canal}`).replace(/\s*\([^()]+\)/g, ""),
-                    encendido: Boolean(r.encendido),
-                    modoOperacion: r.modoOperacion === "automatico" ? "automatico" : "manual",
-                    reglaAuto: r.reglaAuto && typeof r.reglaAuto === "object" ? { ...r.reglaAuto } : { activa: false }
-                }));
-                estadoTecnicoReles.logicaDisparo = lista[0].logicaDisparo === "high" ? "high" : "low";
-                lista.forEach((r) => {
-                    if (r.pinGpio) estadoTecnicoReles.pines[r.canal] = r.pinGpio;
-                });
-                renderizarTarjetasCanales();
-                sincronizarCamposTecnicos();
-            }
-
-            async function refrescarSilenciosoDesdeBackend() {
-                if (!window.AxionApi) return;
-                try {
-                    const lista = await window.AxionApi.get("/reles");
-                    aplicarListaDesdeBackend(lista, true);
-                } catch {
-                    // Mantener estado actual si hay fallo transitorio en polling
-                }
-            }
-
-            async function cargarDesdeBackend() {
-                if (!window.AxionApi) return;
-                try {
-                    const lista = await window.AxionApi.get("/reles");
-                    aplicarListaDesdeBackend(lista);
-                } catch (err) {
-                    mostrarToast(err.message || "No se pudo cargar el estado de los relés desde el servidor.");
-                }
-            }
-
-            const OPCIONES_SENSORES = [
-                ["temp_aire", "Temperatura del Aire"],
-                ["humedad_aire", "Humedad del Aire"],
-                ["temp_agua", "Temperatura del Agua"],
-                ["ph", "Nivel de pH"],
-                ["ec", "Conductividad EC"],
-                ["tds", "Sólidos Disueltos TDS"],
-                ["nivel_agua", "Nivel de Agua"]
-            ];
-
-            const OPCIONES_ENCENDER = [
-                ["menor_min", "Baja del mínimo configurado"],
-                ["menor_igual_min", "Baja o alcanza el mínimo"],
-                ["mayor_max", "Supera el máximo configurado"],
-                ["mayor_igual_max", "Alcanza o supera el máximo"],
-                ["fuera_rango", "Sale del rango normal"],
-                ["dentro_rango", "Está dentro del rango normal"],
-                ["menor_valor", "Es menor que un valor"],
-                ["menor_igual_valor", "Es menor o igual a un valor"],
-                ["mayor_valor", "Es mayor que un valor"],
-                ["mayor_igual_valor", "Es mayor o igual a un valor"]
-            ];
-
-            const OPCIONES_APAGAR = [
-                ["en_rango", "Vuelve al rango normal"],
-                ["inverso_encendido", "Deja de cumplirse el encendido"],
-                ["menor_min", "Baja del mínimo configurado"],
-                ["menor_igual_min", "Baja o alcanza el mínimo"],
-                ["mayor_max", "Supera el máximo configurado"],
-                ["mayor_igual_max", "Alcanza o supera el máximo"],
-                ["fuera_rango", "Sale del rango normal"],
-                ["menor_valor", "Es menor que un valor"],
-                ["menor_igual_valor", "Es menor o igual a un valor"],
-                ["mayor_valor", "Es mayor que un valor"],
-                ["mayor_igual_valor", "Es mayor o igual a un valor"]
-            ];
-
-            function construirOpcionesHtml(lista, valorActual) {
-                return lista
-                    .map(([val, txt]) => `<option value="${val}"${val === valorActual ? " selected" : ""}>${txt}</option>`)
+            function construirOpcionesHtml(opciones, seleccionada) {
+                return opciones
+                    .map((op) => `<option value="${op.valor}"${op.valor === seleccionada ? " selected" : ""}>${op.texto}</option>`)
                     .join("");
             }
 
             function normalizarReglaCanal(reglaRaw) {
-                if (reglaRaw && typeof reglaRaw === "object" && reglaRaw.activa !== false) {
-                    const tipoRaw = String(reglaRaw.tipo || "").toLowerCase();
-                    if (tipoRaw === "ciclo") {
+                if (reglaRaw && typeof reglaRaw === "object" && reglaRaw.activa) {
+                    if (reglaRaw.tipo === "ciclo") {
                         return {
                             activa: true,
                             tipo: "ciclo",
@@ -267,14 +170,14 @@ export default function initController() {
                             apagar: []
                         };
                     }
-                    if (tipoRaw === "horario") {
+                    if (reglaRaw.tipo === "horario") {
                         return {
                             activa: true,
                             tipo: "horario",
                             encendidoMin: "5",
                             apagadoMin: "5",
-                            horaInicio: reglaRaw.horaInicio || "18:00",
-                            horaFin: reglaRaw.horaFin || "06:00",
+                            horaInicio: String(reglaRaw.horaInicio || "18:00"),
+                            horaFin: String(reglaRaw.horaFin || "06:00"),
                             encender: [],
                             apagar: []
                         };
@@ -306,28 +209,6 @@ export default function initController() {
                             apagar
                         };
                     }
-                    if (reglaRaw.variable && reglaRaw.variable !== "ninguna") {
-                        return {
-                            activa: true,
-                            tipo: "sensores",
-                            encendidoMin: "5",
-                            apagadoMin: "5",
-                            horaInicio: "18:00",
-                            horaFin: "06:00",
-                            encender: [{
-                                variable: reglaRaw.variable,
-                                condicion: reglaRaw.encenderCuando || "menor_min",
-                                umbral: reglaRaw.umbralEncendido != null ? String(reglaRaw.umbralEncendido) : "",
-                                conector: null
-                            }],
-                            apagar: [{
-                                variable: reglaRaw.variable,
-                                condicion: reglaRaw.apagarCuando || "en_rango",
-                                umbral: reglaRaw.umbralApagado != null ? String(reglaRaw.umbralApagado) : "",
-                                conector: null
-                            }]
-                        };
-                    }
                 }
                 return {
                     activa: false,
@@ -341,89 +222,244 @@ export default function initController() {
                 };
             }
 
-            function renderizarTarjetasCanales() {
-                const hayAlgunAuto = estadoOperacionReles.canales.some((c) => c.modoOperacion === "automatico");
-                gridCanales.classList.toggle("modo-auto-grid", hayAlgunAuto);
+            function crearBorradorCanal(canalObj) {
+                return {
+                    nombre: canalObj.nombre,
+                    pinGpio: canalObj.pinGpio,
+                    modoOperacion: canalObj.modoOperacion,
+                    logicaDisparo: canalObj.logicaDisparo,
+                    regla: normalizarReglaCanal(canalObj.reglaAuto),
+                    reglaModificada: false
+                };
+            }
 
-                gridCanales.innerHTML = "";
+            function calcularFirmaEstadoActual() {
+                return estadoOperacionReles.canales
+                    .map((c) => `${c.canal}|${c.modoOperacion}|${Boolean(c.encendido)}|${c.nombre}|${c.pinGpio}|${c.logicaDisparo}|${JSON.stringify(c.reglaAuto || {})}`)
+                    .join(";");
+            }
 
-                estadoOperacionReles.canales.forEach((canalObj) => {
-                    const esAutoCanal = canalObj.modoOperacion === "automatico";
-                    const card = document.createElement("article");
-                    card.className = "tarjeta-canal-rele";
-                    card.dataset.canal = String(canalObj.canal);
+            function calcularFirmaListaRemota(lista) {
+                return lista
+                    .map((r) => {
+                        const modo = r.modoOperacion === "automatico" ? "automatico" : "manual";
+                        const logica = r.logicaDisparo === "high" ? "high" : "low";
+                        const nombre = String(r.nombre || `Relé ${r.canal}`);
+                        const pin = String(r.pinGpio || "").replace(/\D+/g, "");
+                        return `${r.canal}|${modo}|${Boolean(r.encendido)}|${nombre}|${pin}|${logica}|${JSON.stringify(r.reglaAuto || {})}`;
+                    })
+                    .join(";");
+            }
 
-                    const claseEstado = canalObj.encendido ? "encendido" : "apagado";
-                    const textoEstado = canalObj.encendido ? "Encendido" : "Apagado";
-                    const borrador = normalizarReglaCanal(canalObj.reglaAuto);
+            function actualizarBadgesSilencioso(lista) {
+                if (!modal.hidden || operacionReleEnCurso) return;
+                pintarBadges(lista);
+            }
 
-                    card.innerHTML = `
-                        <div class="cabecera-canal">
-                            <span class="etiqueta-canal-num">Canal ${canalObj.canal}</span>
-                            <span class="estado-rele-badge ${claseEstado}" id="badge-rele-${canalObj.canal}">
-                                <span class="punto-estado-rele" aria-hidden="true"></span>
-                                <span class="texto-estado-rele">${textoEstado}</span>
-                            </span>
-                        </div>
-                        <div class="cuerpo-canal">
-                            <label for="nombre-rele-${canalObj.canal}" class="etiqueta-campo">Equipo asignado</label>
-                            <input
-                                type="text"
-                                id="nombre-rele-${canalObj.canal}"
-                                class="campo-control input-nombre-rele"
-                                value="${canalObj.nombre.replace(/"/g, "&quot;")}"
-                            />
-                        </div>
-                        <div class="cuerpo-canal">
-                            <label for="modo-rele-${canalObj.canal}" class="etiqueta-campo">Modo de operación</label>
-                            <select
-                                id="modo-rele-${canalObj.canal}"
-                                class="campo-control select-modo-canal"
-                            >
-                                <option value="manual"${!esAutoCanal ? " selected" : ""}>Manual</option>
-                                <option value="automatico"${esAutoCanal ? " selected" : ""}>Automático</option>
-                            </select>
-                        </div>
-                        <div class="bloque-regla-auto" id="bloque-regla-${canalObj.canal}" ${esAutoCanal ? "" : "hidden"}></div>
-                        <div class="pie-canal" ${esAutoCanal ? "hidden" : ""}>
-                            <span class="texto-accion-rele">Control manual</span>
-                            <label class="switch-rele" aria-label="Encender o apagar Canal ${canalObj.canal}">
-                                <input
-                                    type="checkbox"
-                                    id="switch-rele-${canalObj.canal}"
-                                    ${canalObj.encendido ? "checked" : ""}
-                                />
-                                <span class="slider-rele"></span>
-                            </label>
-                        </div>
-                    `;
-
-                    const selModoCanal = card.querySelector(`#modo-rele-${canalObj.canal}`);
-                    selModoCanal.addEventListener("change", async () => {
-                        const modoPrevio = canalObj.modoOperacion;
-                        const nuevoModo = selModoCanal.value === "automatico" ? "automatico" : "manual";
-                        operacionReleEnCurso = true;
-                        try {
-                            const actualizado = await window.AxionApi.patch(`/reles/${canalObj.canal}/modo`, {
-                                modoOperacion: nuevoModo
-                            });
-                            canalObj.modoOperacion = actualizado.modoOperacion === "automatico" ? "automatico" : "manual";
-                            canalObj.encendido = false;
-                            canalesConBorrador.delete(canalObj.canal);
-                            renderizarTarjetasCanales();
-                            mostrarToast(
-                                `Canal ${canalObj.canal} cambiado a modo ${canalObj.modoOperacion === "automatico" ? "automático" : "manual"} y apagado.`
-                            );
-                        } catch (err) {
-                            canalObj.modoOperacion = modoPrevio;
-                            selModoCanal.value = modoPrevio;
-                            mostrarToast(err.message || "No se pudo cambiar el modo del canal.");
-                        } finally {
-                            operacionReleEnCurso = false;
+            function pintarBadges(lista) {
+                lista.forEach((r) => {
+                    const encendido = Boolean(r.encendido);
+                    const enAuto = r.modoOperacion === "automatico";
+                    const deshabilitadoAuto = Boolean(enAuto && r.reglaAuto && r.reglaAuto.deshabilitadoManual === true);
+                    const canalObj = estadoOperacionReles.canales.find((c) => c.canal === r.canal);
+                    if (canalObj) {
+                        canalObj.encendido = encendido;
+                        if (r.reglaAuto && typeof r.reglaAuto === "object") {
+                            canalObj.reglaAuto = { ...r.reglaAuto };
                         }
-                    });
+                    }
+                    const badge = document.getElementById(`badge-rele-${r.canal}`);
+                    if (badge) {
+                        badge.className = `estado-rele-badge ${encendido ? "encendido" : "apagado"}`;
+                        const txt = badge.querySelector(".texto-estado-rele");
+                        if (txt) txt.textContent = deshabilitadoAuto ? "Deshabilitado" : (encendido ? "Encendido" : "Apagado");
+                    }
+                    const sw = document.getElementById(`switch-rele-${r.canal}`);
+                    if (sw) sw.checked = enAuto ? !deshabilitadoAuto : encendido;
+                });
+            }
 
-                    const contRegla = card.querySelector(`#bloque-regla-${canalObj.canal}`);
+            function aplicarListaDesdeBackend(lista, silencioso = false) {
+                if (!Array.isArray(lista)) return;
+                if (silencioso) {
+                    if (!modal.hidden || operacionReleEnCurso) return;
+                    const activo = document.activeElement;
+                    const editandoUi = canalesConBorrador.size > 0
+                        || (activo && contTablaReles.contains(activo));
+                    if (editandoUi) {
+                        actualizarBadgesSilencioso(lista);
+                        return;
+                    }
+                    if (calcularFirmaListaRemota(lista) === calcularFirmaEstadoActual()) return;
+                }
+
+                canalesConBorrador.clear();
+                borradoresPorCanal.clear();
+                estadoOperacionReles.canales = lista.map((r) => {
+                    const canalObj = {
+                        canal: r.canal,
+                        nombre: String(r.nombre || `Relé ${r.canal}`),
+                        pinGpio: String(r.pinGpio || "").replace(/\D+/g, ""),
+                        encendido: Boolean(r.encendido),
+                        modoOperacion: r.modoOperacion === "automatico" ? "automatico" : "manual",
+                        logicaDisparo: r.logicaDisparo === "high" ? "high" : "low",
+                        reglaAuto: r.reglaAuto && typeof r.reglaAuto === "object" ? { ...r.reglaAuto } : { activa: false }
+                    };
+                    borradoresPorCanal.set(canalObj.canal, crearBorradorCanal(canalObj));
+                    return canalObj;
+                });
+
+                renderizarTablaReles();
+            }
+
+            async function cargarDesdeBackend() {
+                if (!window.AxionApi) return;
+                try {
+                    const lista = await window.AxionApi.get("/reles");
+                    aplicarListaDesdeBackend(lista, false);
+                } catch (err) {
+                    mostrarToast(err.message || "Error al cargar los relés.");
+                }
+            }
+
+            async function refrescarSilenciosoDesdeBackend() {
+                if (!window.AxionApi) return;
+                try {
+                    const lista = await window.AxionApi.get("/reles");
+                    aplicarListaDesdeBackend(lista, true);
+                } catch {
+                    // Mantener estado actual en fallos transitorios
+                }
+            }
+
+            function renderizarTablaPinesInformativa() {
+                if (!contTablaPines) return;
+                const canales = estadoOperacionReles.canales;
+                if (canales.length === 0) {
+                    contTablaPines.innerHTML = `<p class="estado-vacio-reles">Sin relés configurados.</p>`;
+                    return;
+                }
+
+                const filas = canales.map((c) => {
+                    const logicaTexto = c.logicaDisparo === "high" ? "Activo en Alto" : "Activo en Bajo";
+                    const modoTexto = c.modoOperacion === "automatico" ? "Automático" : "Manual";
+                    const estadoClase = c.encendido ? "encendido" : "apagado";
+                    const estadoTexto = c.encendido ? "Encendido" : "Apagado";
+                    return `
+                        <tr>
+                            <td><strong>${escaparHtml(c.nombre)}</strong></td>
+                            <td><code>GPIO ${escaparHtml(c.pinGpio)}</code></td>
+                            <td>${logicaTexto}</td>
+                            <td>${modoTexto}</td>
+                            <td>
+                                <span class="estado-rele-badge ${estadoClase}">
+                                    <span class="punto-estado-rele" aria-hidden="true"></span>
+                                    <span class="texto-estado-rele">${estadoTexto}</span>
+                                </span>
+                            </td>
+                        </tr>
+                    `;
+                }).join("");
+
+                contTablaPines.innerHTML = `
+                    <table class="tabla-reles tabla-pines-info">
+                        <thead>
+                            <tr>
+                                <th>Relé</th>
+                                <th>Pin ESP32-S3</th>
+                                <th>Lógica de disparo</th>
+                                <th>Modo</th>
+                                <th>Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody>${filas}</tbody>
+                    </table>
+                `;
+            }
+
+            function compilarListaPayload(lista, nombreBloque) {
+                const salida = [];
+                for (let i = 0; i < lista.length; i++) {
+                    const item = lista[i];
+                    const usaValor = item.condicion.endsWith("_valor");
+                    let umbralNum = null;
+                    if (usaValor) {
+                        umbralNum = Number.parseFloat(item.umbral);
+                        if (!Number.isFinite(umbralNum)) {
+                            mostrarToast(`Ingresa un valor numérico válido en "${nombreBloque}", condición ${i + 1}.`);
+                            return null;
+                        }
+                    }
+                    salida.push({
+                        variable: item.condicion === "inverso_encendido" ? null : item.variable,
+                        condicion: item.condicion,
+                        umbral: umbralNum,
+                        conector: i === 0 ? null : (item.conector === "AND" ? "AND" : "OR")
+                    });
+                }
+                return salida;
+            }
+
+            function construirPayloadRegla(canalNum, regla) {
+                if (!regla || !regla.activa) {
+                    return { activa: false, tipo: "ninguna", encender: [], apagar: [] };
+                }
+                if (regla.tipo === "ciclo") {
+                    const onMin = Number.parseInt(regla.encendidoMin, 10);
+                    const offMin = Number.parseInt(regla.apagadoMin, 10);
+                    if (!Number.isInteger(onMin) || onMin < 1 || onMin > 1440 || !Number.isInteger(offMin) || offMin < 1 || offMin > 1440) {
+                        mostrarToast(`Relé ${canalNum}: ingresa minutos válidos entre 1 y 1440.`);
+                        return null;
+                    }
+                    return { activa: true, tipo: "ciclo", encendidoMin: onMin, apagadoMin: offMin };
+                }
+                if (regla.tipo === "horario") {
+                    if (!regla.horaInicio || !regla.horaFin || regla.horaInicio === regla.horaFin) {
+                        mostrarToast(`Relé ${canalNum}: selecciona horas de encendido y apagado válidas y distintas.`);
+                        return null;
+                    }
+                    return { activa: true, tipo: "horario", horaInicio: regla.horaInicio, horaFin: regla.horaFin };
+                }
+                const encenderPayload = compilarListaPayload(regla.encender, `Relé ${canalNum} · Encender si`);
+                if (!encenderPayload) return null;
+                const apagarPayload = compilarListaPayload(regla.apagar, `Relé ${canalNum} · Apagar si`);
+                if (!apagarPayload) return null;
+                return {
+                    activa: true,
+                    tipo: "sensores",
+                    encender: encenderPayload,
+                    apagar: apagarPayload
+                };
+            }
+
+            function renderizarDetalleCanal(contDetalle, canalObj, draft) {
+                contDetalle.innerHTML = "";
+
+                const panel = document.createElement("div");
+                panel.className = "panel-detalle-rele";
+
+                const bloqueLogica = document.createElement("div");
+                bloqueLogica.className = "subbloque-regla bloque-logica-individual";
+                bloqueLogica.innerHTML = `
+                    <div class="cabecera-subbloque-regla">
+                        <span class="titulo-subbloque-regla">Lógica de disparo</span>
+                    </div>
+                    <select class="campo-control select-logica-canal" id="logica-rele-${canalObj.canal}" aria-label="Lógica de disparo">
+                        <option value="low"${draft.logicaDisparo === "low" ? " selected" : ""}>Activo en Bajo / Low-Level Trigger</option>
+                        <option value="high"${draft.logicaDisparo === "high" ? " selected" : ""}>Activo en Alto / High-Level Trigger</option>
+                    </select>
+                `;
+                const selLogica = bloqueLogica.querySelector(".select-logica-canal");
+                selLogica.addEventListener("change", () => {
+                    draft.logicaDisparo = selLogica.value === "high" ? "high" : "low";
+                    canalesConBorrador.add(canalObj.canal);
+                });
+                panel.appendChild(bloqueLogica);
+
+                if (draft.modoOperacion === "automatico") {
+                    const contRegla = document.createElement("div");
+                    contRegla.className = "bloque-regla-auto bloque-regla-expandido";
+                    const regla = draft.regla;
 
                     const construirSubBloque = (tipo, titulo, subtitulo, lista, opcionesCond) => {
                         const seccion = document.createElement("div");
@@ -450,6 +486,7 @@ export default function initController() {
                                 const selCon = sep.querySelector("select");
                                 selCon.addEventListener("change", () => {
                                     item.conector = selCon.value;
+                                    draft.reglaModificada = true;
                                     canalesConBorrador.add(canalObj.canal);
                                 });
                                 seccion.appendChild(sep);
@@ -475,7 +512,7 @@ export default function initController() {
                                     step="any"
                                     class="campo-control input-umbral-regla"
                                     placeholder="Valor numérico"
-                                    value="${item.umbral != null ? String(item.umbral).replace(/"/g, "&quot;") : ""}"
+                                    value="${escaparAttr(item.umbral != null ? item.umbral : "")}"
                                     ${usaValor ? "" : "hidden"}
                                 />
                             `;
@@ -487,6 +524,7 @@ export default function initController() {
 
                             selSensor.addEventListener("change", () => {
                                 item.variable = selSensor.value;
+                                draft.reglaModificada = true;
                                 canalesConBorrador.add(canalObj.canal);
                             });
 
@@ -494,11 +532,13 @@ export default function initController() {
                                 item.condicion = selOp.value;
                                 selSensor.hidden = item.condicion === "inverso_encendido";
                                 inpUmb.hidden = !item.condicion.endsWith("_valor");
+                                draft.reglaModificada = true;
                                 canalesConBorrador.add(canalObj.canal);
                             });
 
                             inpUmb.addEventListener("input", () => {
                                 item.umbral = inpUmb.value;
+                                draft.reglaModificada = true;
                                 canalesConBorrador.add(canalObj.canal);
                             });
 
@@ -506,8 +546,9 @@ export default function initController() {
                                 btnDel.addEventListener("click", () => {
                                     lista.splice(idx, 1);
                                     if (lista.length > 0) lista[0].conector = null;
+                                    draft.reglaModificada = true;
                                     canalesConBorrador.add(canalObj.canal);
-                                    renderizarBloqueRegla();
+                                    renderizarDetalleCanal(contDetalle, canalObj, draft);
                                 });
                             }
 
@@ -524,10 +565,11 @@ export default function initController() {
                                     variable: tipo === "apagar" ? "nivel_agua" : "ph",
                                     condicion: tipo === "apagar" ? "menor_igual_min" : "fuera_rango",
                                     umbral: "",
-                                    conector: tipo === "apagar" ? "OR" : "OR"
+                                    conector: "OR"
                                 });
+                                draft.reglaModificada = true;
                                 canalesConBorrador.add(canalObj.canal);
-                                renderizarBloqueRegla();
+                                renderizarDetalleCanal(contDetalle, canalObj, draft);
                             });
                             seccion.appendChild(btnAdd);
                         }
@@ -535,52 +577,25 @@ export default function initController() {
                         return seccion;
                     };
 
-                    const compilarListaPayload = (lista, nombreBloque) => {
-                        const salida = [];
-                        for (let i = 0; i < lista.length; i++) {
-                            const item = lista[i];
-                            const usaValor = item.condicion.endsWith("_valor");
-                            let umbralNum = null;
-                            if (usaValor) {
-                                umbralNum = Number.parseFloat(item.umbral);
-                                if (!Number.isFinite(umbralNum)) {
-                                    mostrarToast(`Ingresa un valor numérico válido en "${nombreBloque}", condición ${i + 1}.`);
-                                    return null;
-                                }
-                            }
-                            salida.push({
-                                variable: item.condicion === "inverso_encendido" ? null : item.variable,
-                                condicion: item.condicion,
-                                umbral: umbralNum,
-                                conector: i === 0 ? null : (item.conector === "AND" ? "AND" : "OR")
-                            });
-                        }
-                        return salida;
-                    };
-
-                    const renderizarBloqueRegla = () => {
-                        contRegla.innerHTML = "";
-                        if (!borrador.activa) {
-                            contRegla.innerHTML = `
-                                <div class="regla-vacia-bar">
-                                    <span class="texto-sin-regla">Sin regla automática</span>
-                                    <button type="button" class="btn-modal btn-modal-cancelar btn-crear-regla">
-                                        + Configurar regla
-                                    </button>
-                                </div>
-                            `;
-                            contRegla.querySelector(".btn-crear-regla").addEventListener("click", () => {
-                                borrador.activa = true;
-                                borrador.tipo = "sensores";
-                                borrador.encender = [{ variable: "temp_aire", condicion: "mayor_max", umbral: "", conector: null }];
-                                borrador.apagar = [{ variable: "temp_aire", condicion: "en_rango", umbral: "", conector: null }];
-                                canalesConBorrador.add(canalObj.canal);
-                                renderizarBloqueRegla();
-                            });
-                            return;
-                        }
-
-                        // Selector de tipo de automatización: Sensores | Ciclo repetitivo | Horario diario
+                    if (!regla.activa) {
+                        contRegla.innerHTML = `
+                            <div class="regla-vacia-bar">
+                                <span class="texto-sin-regla">Sin regla automática</span>
+                                <button type="button" class="btn-modal btn-modal-cancelar btn-crear-regla">
+                                    + Configurar regla
+                                </button>
+                            </div>
+                        `;
+                        contRegla.querySelector(".btn-crear-regla").addEventListener("click", () => {
+                            regla.activa = true;
+                            regla.tipo = "sensores";
+                            regla.encender = [{ variable: "temp_aire", condicion: "mayor_max", umbral: "", conector: null }];
+                            regla.apagar = [{ variable: "temp_aire", condicion: "en_rango", umbral: "", conector: null }];
+                            draft.reglaModificada = true;
+                            canalesConBorrador.add(canalObj.canal);
+                            renderizarDetalleCanal(contDetalle, canalObj, draft);
+                        });
+                    } else {
                         const tipoWrap = document.createElement("div");
                         tipoWrap.className = "subbloque-regla";
                         tipoWrap.innerHTML = `
@@ -588,24 +603,25 @@ export default function initController() {
                                 <span class="titulo-subbloque-regla">Tipo de automatización</span>
                             </div>
                             <select class="campo-control select-tipo-regla" aria-label="Tipo de automatización">
-                                <option value="sensores"${borrador.tipo === "sensores" ? " selected" : ""}>Por sensores</option>
-                                <option value="ciclo"${borrador.tipo === "ciclo" ? " selected" : ""}>Por ciclo repetitivo</option>
-                                <option value="horario"${borrador.tipo === "horario" ? " selected" : ""}>Por horario diario</option>
+                                <option value="sensores"${regla.tipo === "sensores" ? " selected" : ""}>Por sensores</option>
+                                <option value="ciclo"${regla.tipo === "ciclo" ? " selected" : ""}>Por ciclo repetitivo</option>
+                                <option value="horario"${regla.tipo === "horario" ? " selected" : ""}>Por horario diario</option>
                             </select>
                         `;
                         const selTipo = tipoWrap.querySelector(".select-tipo-regla");
                         selTipo.addEventListener("change", () => {
-                            borrador.tipo = selTipo.value;
-                            if (borrador.tipo === "sensores" && borrador.encender.length === 0) {
-                                borrador.encender = [{ variable: "temp_aire", condicion: "mayor_max", umbral: "", conector: null }];
-                                borrador.apagar = [{ variable: "temp_aire", condicion: "en_rango", umbral: "", conector: null }];
+                            regla.tipo = selTipo.value;
+                            if (regla.tipo === "sensores" && regla.encender.length === 0) {
+                                regla.encender = [{ variable: "temp_aire", condicion: "mayor_max", umbral: "", conector: null }];
+                                regla.apagar = [{ variable: "temp_aire", condicion: "en_rango", umbral: "", conector: null }];
                             }
+                            draft.reglaModificada = true;
                             canalesConBorrador.add(canalObj.canal);
-                            renderizarBloqueRegla();
+                            renderizarDetalleCanal(contDetalle, canalObj, draft);
                         });
                         contRegla.appendChild(tipoWrap);
 
-                        if (borrador.tipo === "ciclo") {
+                        if (regla.tipo === "ciclo") {
                             const secCiclo = document.createElement("div");
                             secCiclo.className = "subbloque-regla";
                             secCiclo.innerHTML = `
@@ -616,28 +632,29 @@ export default function initController() {
                                 <div class="grid-regla-tiempo">
                                     <div class="campo-regla-tiempo">
                                         <label class="etiqueta-campo">Minutos encendido</label>
-                                        <input type="number" min="1" max="1440" step="1" class="campo-control inp-ciclo-on" value="${borrador.encendidoMin}" />
+                                        <input type="number" min="1" max="1440" step="1" class="campo-control inp-ciclo-on" value="${escaparAttr(regla.encendidoMin)}" />
                                     </div>
                                     <div class="campo-regla-tiempo">
                                         <label class="etiqueta-campo">Minutos apagado</label>
-                                        <input type="number" min="1" max="1440" step="1" class="campo-control inp-ciclo-off" value="${borrador.apagadoMin}" />
+                                        <input type="number" min="1" max="1440" step="1" class="campo-control inp-ciclo-off" value="${escaparAttr(regla.apagadoMin)}" />
                                     </div>
                                 </div>
-                                <p class="ayuda-subbloque-regla resumen-tiempo-regla">Repite continuamente: ${borrador.encendidoMin} min encendido y ${borrador.apagadoMin} min apagado.</p>
+                                <p class="ayuda-subbloque-regla resumen-tiempo-regla">Repite continuamente: ${escaparHtml(regla.encendidoMin)} min encendido y ${escaparHtml(regla.apagadoMin)} min apagado.</p>
                             `;
                             const inpOn = secCiclo.querySelector(".inp-ciclo-on");
                             const inpOff = secCiclo.querySelector(".inp-ciclo-off");
                             const resTxt = secCiclo.querySelector(".resumen-tiempo-regla");
                             const actualizarResumenCiclo = () => {
-                                borrador.encendidoMin = inpOn.value;
-                                borrador.apagadoMin = inpOff.value;
-                                resTxt.textContent = `Repite continuamente: ${borrador.encendidoMin || "?"} min encendido y ${borrador.apagadoMin || "?"} min apagado.`;
+                                regla.encendidoMin = inpOn.value;
+                                regla.apagadoMin = inpOff.value;
+                                resTxt.textContent = `Repite continuamente: ${regla.encendidoMin || "?"} min encendido y ${regla.apagadoMin || "?"} min apagado.`;
+                                draft.reglaModificada = true;
                                 canalesConBorrador.add(canalObj.canal);
                             };
                             inpOn.addEventListener("input", actualizarResumenCiclo);
                             inpOff.addEventListener("input", actualizarResumenCiclo);
                             contRegla.appendChild(secCiclo);
-                        } else if (borrador.tipo === "horario") {
+                        } else if (regla.tipo === "horario") {
                             const secHorario = document.createElement("div");
                             secHorario.className = "subbloque-regla";
                             const textoCruce = (ini, fin) =>
@@ -652,136 +669,223 @@ export default function initController() {
                                 <div class="grid-regla-tiempo">
                                     <div class="campo-regla-tiempo">
                                         <label class="etiqueta-campo">Hora encendido</label>
-                                        <input type="time" class="campo-control inp-hora-ini" value="${borrador.horaInicio}" />
+                                        <input type="time" class="campo-control inp-hora-ini" value="${escaparAttr(regla.horaInicio)}" />
                                     </div>
                                     <div class="campo-regla-tiempo">
                                         <label class="etiqueta-campo">Hora apagado</label>
-                                        <input type="time" class="campo-control inp-hora-fin" value="${borrador.horaFin}" />
+                                        <input type="time" class="campo-control inp-hora-fin" value="${escaparAttr(regla.horaFin)}" />
                                     </div>
                                 </div>
-                                <p class="ayuda-subbloque-regla resumen-tiempo-regla">${textoCruce(borrador.horaInicio, borrador.horaFin)}</p>
+                                <p class="ayuda-subbloque-regla resumen-tiempo-regla">${textoCruce(regla.horaInicio, regla.horaFin)}</p>
                             `;
                             const inpIni = secHorario.querySelector(".inp-hora-ini");
                             const inpFin = secHorario.querySelector(".inp-hora-fin");
                             const resTxt = secHorario.querySelector(".resumen-tiempo-regla");
                             const actualizarResumenHorario = () => {
-                                borrador.horaInicio = inpIni.value;
-                                borrador.horaFin = inpFin.value;
-                                resTxt.textContent = textoCruce(borrador.horaInicio, borrador.horaFin);
+                                regla.horaInicio = inpIni.value;
+                                regla.horaFin = inpFin.value;
+                                resTxt.textContent = textoCruce(regla.horaInicio, regla.horaFin);
+                                draft.reglaModificada = true;
                                 canalesConBorrador.add(canalObj.canal);
                             };
                             inpIni.addEventListener("change", actualizarResumenHorario);
                             inpFin.addEventListener("change", actualizarResumenHorario);
                             contRegla.appendChild(secHorario);
                         } else {
-                            contRegla.appendChild(
-                                construirSubBloque("encender", "Encender si", "", borrador.encender, OPCIONES_ENCENDER)
-                            );
-                            contRegla.appendChild(
-                                construirSubBloque("apagar", "Apagar si", "Prioridad sobre encendido", borrador.apagar, OPCIONES_APAGAR)
-                            );
+                            const gridConds = document.createElement("div");
+                            gridConds.className = "grid-condiciones-expandidas";
+                            gridConds.appendChild(construirSubBloque("encender", "Encender si", "", regla.encender, OPCIONES_ENCENDER));
+                            gridConds.appendChild(construirSubBloque("apagar", "Apagar si", "Prioridad sobre encendido", regla.apagar, OPCIONES_APAGAR));
+                            contRegla.appendChild(gridConds);
                         }
 
                         const acciones = document.createElement("div");
                         acciones.className = "acciones-regla-auto";
                         acciones.innerHTML = `
-                            <button type="button" class="btn-modal btn-modal-cancelar btn-quitar-regla">Quitar</button>
-                            <button type="button" class="btn-modal btn-modal-activar btn-guardar-regla">Guardar Regla</button>
+                            <button type="button" class="btn-modal btn-modal-cancelar btn-quitar-regla">Quitar regla</button>
                         `;
-
-                        acciones.querySelector(".btn-quitar-regla").addEventListener("click", async () => {
-                            try {
-                                const actualizado = await window.AxionApi.put(`/reles/${canalObj.canal}/regla`, {
-                                    activa: false,
-                                    tipo: "ninguna",
-                                    encender: [],
-                                    apagar: []
-                                });
-                                canalesConBorrador.delete(canalObj.canal);
-                                canalObj.reglaAuto = actualizado.reglaAuto || { activa: false };
-                                canalObj.encendido = Boolean(actualizado.encendido);
-                                renderizarTarjetasCanales();
-                                mostrarToast(`Regla eliminada del Canal ${canalObj.canal}.`);
-                            } catch (err) {
-                                mostrarToast(err.message || "Error al quitar la regla automática.");
-                            }
+                        acciones.querySelector(".btn-quitar-regla").addEventListener("click", () => {
+                            regla.activa = false;
+                            regla.encender = [];
+                            regla.apagar = [];
+                            draft.reglaModificada = true;
+                            canalesConBorrador.add(canalObj.canal);
+                            renderizarDetalleCanal(contDetalle, canalObj, draft);
                         });
-
-                        acciones.querySelector(".btn-guardar-regla").addEventListener("click", async () => {
-                            let payload;
-                            if (borrador.tipo === "ciclo") {
-                                const onMin = Number.parseInt(borrador.encendidoMin, 10);
-                                const offMin = Number.parseInt(borrador.apagadoMin, 10);
-                                if (!Number.isInteger(onMin) || onMin < 1 || onMin > 1440 || !Number.isInteger(offMin) || offMin < 1 || offMin > 1440) {
-                                    mostrarToast("Ingresa minutos válidos entre 1 y 1440 para encendido y apagado.");
-                                    return;
-                                }
-                                payload = { activa: true, tipo: "ciclo", encendidoMin: onMin, apagadoMin: offMin };
-                            } else if (borrador.tipo === "horario") {
-                                if (!borrador.horaInicio || !borrador.horaFin || borrador.horaInicio === borrador.horaFin) {
-                                    mostrarToast("Selecciona horas de encendido y apagado válidas y distintas.");
-                                    return;
-                                }
-                                payload = { activa: true, tipo: "horario", horaInicio: borrador.horaInicio, horaFin: borrador.horaFin };
-                            } else {
-                                const encenderPayload = compilarListaPayload(borrador.encender, "Encender si");
-                                if (!encenderPayload) return;
-                                const apagarPayload = compilarListaPayload(borrador.apagar, "Apagar si");
-                                if (!apagarPayload) return;
-                                payload = {
-                                    activa: true,
-                                    tipo: "sensores",
-                                    encender: encenderPayload,
-                                    apagar: apagarPayload
-                                };
-                            }
-                            try {
-                                const actualizado = await window.AxionApi.put(`/reles/${canalObj.canal}/regla`, payload);
-                                canalesConBorrador.delete(canalObj.canal);
-                                canalObj.reglaAuto = actualizado.reglaAuto || payload;
-                                canalObj.encendido = Boolean(actualizado.encendido);
-                                renderizarTarjetasCanales();
-                                mostrarToast(`Regla automática guardada para el Canal ${canalObj.canal}.`);
-                            } catch (err) {
-                                mostrarToast(err.message || "Error al guardar la regla automática.");
-                            }
-                        });
-
                         contRegla.appendChild(acciones);
-                    };
+                    }
 
-                    renderizarBloqueRegla();
+                    panel.appendChild(contRegla);
+                }
 
-                    const inputNombre = card.querySelector(`#nombre-rele-${canalObj.canal}`);
-                    inputNombre.addEventListener("change", async () => {
-                        const limpio = inputNombre.value.trim();
-                        if (!limpio) {
-                            inputNombre.value = canalObj.nombre;
-                            return;
+                contDetalle.appendChild(panel);
+            }
+
+            function renderizarTablaReles() {
+                const canales = estadoOperacionReles.canales;
+                if (btnGuardarConfigReles) {
+                    btnGuardarConfigReles.hidden = canales.length === 0;
+                }
+
+                if (canales.length === 0) {
+                    contTablaReles.innerHTML = `<p class="estado-vacio-reles">No hay relés creados. Agrega uno indicando su nombre y pin GPIO del ESP32-S3.</p>`;
+                    return;
+                }
+
+                const tabla = document.createElement("table");
+                tabla.className = "tabla-reles";
+                tabla.innerHTML = `
+                    <thead>
+                        <tr>
+                            <th>Nombre</th>
+                            <th>Pin GPIO</th>
+                            <th>Modo</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                `;
+                const tbody = tabla.querySelector("tbody");
+
+                canales.forEach((canalObj) => {
+                    const draft = borradoresPorCanal.get(canalObj.canal) || crearBorradorCanal(canalObj);
+                    borradoresPorCanal.set(canalObj.canal, draft);
+                    const expandida = filasExpandidas.has(canalObj.canal);
+                    const esAuto = draft.modoOperacion === "automatico";
+                    const enAutoPersistido = canalObj.modoOperacion === "automatico";
+                    const deshabilitadoAuto = Boolean(enAutoPersistido && canalObj.reglaAuto && canalObj.reglaAuto.deshabilitadoManual === true);
+                    const claseEstado = canalObj.encendido ? "encendido" : "apagado";
+                    const textoEstado = deshabilitadoAuto ? "Deshabilitado" : (canalObj.encendido ? "Encendido" : "Apagado");
+                    const switchActivo = enAutoPersistido ? !deshabilitadoAuto : canalObj.encendido;
+
+                    const tr = document.createElement("tr");
+                    tr.className = "fila-rele";
+                    tr.dataset.canal = String(canalObj.canal);
+                    tr.innerHTML = `
+                        <td data-label="Nombre">
+                            <input
+                                type="text"
+                                id="nombre-rele-${canalObj.canal}"
+                                class="campo-control input-nombre-rele"
+                                value="${escaparAttr(draft.nombre)}"
+                                aria-label="Nombre del relé ${canalObj.canal}"
+                            />
+                        </td>
+                        <td data-label="Pin GPIO">
+                            <div class="campo-gpio-prefijo campo-gpio-tabla">
+                                <span class="prefijo-gpio" aria-hidden="true">GPIO</span>
+                                <input
+                                    type="number"
+                                    id="pin-rele-${canalObj.canal}"
+                                    class="campo-control input-gpio-num"
+                                    min="1"
+                                    max="48"
+                                    step="1"
+                                    value="${escaparAttr(draft.pinGpio)}"
+                                    aria-label="Pin GPIO del relé ${canalObj.canal}"
+                                />
+                            </div>
+                        </td>
+                        <td data-label="Modo">
+                            <select id="modo-rele-${canalObj.canal}" class="campo-control select-modo-canal" aria-label="Modo de operación">
+                                <option value="manual"${!esAuto ? " selected" : ""}>Manual</option>
+                                <option value="automatico"${esAuto ? " selected" : ""}>Automático</option>
+                            </select>
+                        </td>
+                        <td data-label="Estado">
+                            <div class="celda-estado-rele">
+                                <span class="estado-rele-badge ${claseEstado}" id="badge-rele-${canalObj.canal}">
+                                    <span class="punto-estado-rele" aria-hidden="true"></span>
+                                    <span class="texto-estado-rele">${textoEstado}</span>
+                                </span>
+                                <label class="switch-rele" id="wrap-switch-rele-${canalObj.canal}" aria-label="${enAutoPersistido ? "Habilitar o deshabilitar funcionamiento automático de " : "Encender o apagar "}${escaparAttr(draft.nombre)}">
+                                    <input type="checkbox" id="switch-rele-${canalObj.canal}" ${switchActivo ? "checked" : ""} />
+                                    <span class="slider-rele"></span>
+                                </label>
+                            </div>
+                        </td>
+                        <td data-label="Acciones">
+                            <div class="acciones-fila-rele">
+                                <button type="button" class="btn-modal btn-modal-cancelar btn-expandir-rele" aria-expanded="${expandida ? "true" : "false"}">
+                                    ${expandida ? "Ocultar ▴" : "Lógica ▾"}
+                                </button>
+                                <button type="button" class="btn-modal btn-modal-pausar btn-eliminar-rele">
+                                    Eliminar
+                                </button>
+                            </div>
+                        </td>
+                    `;
+
+                    const trDetalle = document.createElement("tr");
+                    trDetalle.className = "fila-detalle-rele";
+                    trDetalle.hidden = !expandida;
+                    const tdDetalle = document.createElement("td");
+                    tdDetalle.colSpan = 5;
+                    trDetalle.appendChild(tdDetalle);
+
+                    if (expandida) {
+                        renderizarDetalleCanal(tdDetalle, canalObj, draft);
+                    }
+
+                    const inpNombre = tr.querySelector(`#nombre-rele-${canalObj.canal}`);
+                    inpNombre.addEventListener("input", () => {
+                        draft.nombre = inpNombre.value;
+                        canalesConBorrador.add(canalObj.canal);
+                    });
+
+                    const inpPin = tr.querySelector(`#pin-rele-${canalObj.canal}`);
+                    inpPin.addEventListener("input", () => {
+                        draft.pinGpio = inpPin.value;
+                        canalesConBorrador.add(canalObj.canal);
+                    });
+
+                    const selModo = tr.querySelector(`#modo-rele-${canalObj.canal}`);
+                    const btnExpandir = tr.querySelector(".btn-expandir-rele");
+
+                    selModo.addEventListener("change", () => {
+                        draft.modoOperacion = selModo.value === "automatico" ? "automatico" : "manual";
+                        canalesConBorrador.add(canalObj.canal);
+                        if (draft.modoOperacion === "automatico") {
+                            filasExpandidas.add(canalObj.canal);
+                            trDetalle.hidden = false;
+                            btnExpandir.textContent = "Ocultar ▴";
+                            btnExpandir.setAttribute("aria-expanded", "true");
                         }
-                        try {
-                            const actualizado = await window.AxionApi.patch(`/reles/${canalObj.canal}/nombre`, {
-                                nombre: limpio
-                            });
-                            canalObj.nombre = actualizado.nombre || limpio;
-                            inputNombre.value = canalObj.nombre;
-                            mostrarToast(`Nombre del Canal ${canalObj.canal} actualizado.`);
-                        } catch (err) {
-                            inputNombre.value = canalObj.nombre;
-                            mostrarToast(err.message || "Error al actualizar el nombre del canal.");
+                        if (!trDetalle.hidden) {
+                            renderizarDetalleCanal(tdDetalle, canalObj, draft);
                         }
                     });
 
-                    const toggle = card.querySelector(`#switch-rele-${canalObj.canal}`);
+                    btnExpandir.addEventListener("click", () => {
+                        const ahoraExpandida = trDetalle.hidden;
+                        trDetalle.hidden = !ahoraExpandida;
+                        btnExpandir.textContent = ahoraExpandida ? "Ocultar ▴" : "Lógica ▾";
+                        btnExpandir.setAttribute("aria-expanded", ahoraExpandida ? "true" : "false");
+                        if (ahoraExpandida) {
+                            filasExpandidas.add(canalObj.canal);
+                            renderizarDetalleCanal(tdDetalle, canalObj, draft);
+                        } else {
+                            filasExpandidas.delete(canalObj.canal);
+                        }
+                    });
+
+                    const toggle = tr.querySelector(`#switch-rele-${canalObj.canal}`);
                     toggle.addEventListener("change", () => {
                         const nuevoEstado = toggle.checked;
+                        const esAutoActual = canalObj.modoOperacion === "automatico";
+                        const tituloModal = esAutoActual
+                            ? (nuevoEstado ? `¿Habilitar funcionamiento de ${canalObj.nombre}?` : `¿Deshabilitar funcionamiento de ${canalObj.nombre}?`)
+                            : (nuevoEstado ? `¿Encender ${canalObj.nombre}?` : `¿Apagar ${canalObj.nombre}?`);
+                        const mensajeModal = esAutoActual
+                            ? (nuevoEstado
+                                ? `Se habilitará el funcionamiento automático configurado para "${canalObj.nombre}".`
+                                : `Se deshabilitará el funcionamiento automático y se apagará "${canalObj.nombre}" en GPIO ${canalObj.pinGpio}.`)
+                            : `Se enviará la orden al ESP32-S3 para ${nuevoEstado ? "encender" : "apagar"} "${canalObj.nombre}" en GPIO ${canalObj.pinGpio}.`;
+
                         abrirModalConfirmacion({
-                            titulo: nuevoEstado
-                                ? `¿Encender Canal ${canalObj.canal}?`
-                                : `¿Apagar Canal ${canalObj.canal}?`,
-                            mensaje: `Se enviará la orden al microcontrolador ESP32-S3 para ${
-                                nuevoEstado ? "encender" : "apagar"
-                            } "${canalObj.nombre}".`,
+                            titulo: tituloModal,
+                            mensaje: mensajeModal,
                             claseBoton: nuevoEstado ? "btn-modal-activar" : "btn-modal-pausar",
                             onAceptar: async () => {
                                 operacionReleEnCurso = true;
@@ -790,11 +894,18 @@ export default function initController() {
                                         encendido: nuevoEstado
                                     });
                                     canalObj.encendido = Boolean(resp.encendido);
-                                    renderizarTarjetasCanales();
-                                    mostrarToast(`Canal ${canalObj.canal} ${canalObj.encendido ? "encendido" : "apagado"}.`);
+                                    if (resp.reglaAuto && typeof resp.reglaAuto === "object") {
+                                        canalObj.reglaAuto = { ...resp.reglaAuto };
+                                    }
+                                    pintarBadges([resp]);
+                                    mostrarToast(
+                                        esAutoActual
+                                            ? `Funcionamiento automático de ${canalObj.nombre} ${nuevoEstado ? "habilitado" : "deshabilitado"}.`
+                                            : `${canalObj.nombre} ${canalObj.encendido ? "encendido" : "apagado"}.`
+                                    );
                                 } catch (err) {
                                     toggle.checked = !nuevoEstado;
-                                    mostrarToast(err.message || "No se pudo cambiar el estado del canal.");
+                                    mostrarToast(err.message || "No se pudo cambiar el estado del relé.");
                                 } finally {
                                     operacionReleEnCurso = false;
                                 }
@@ -805,104 +916,158 @@ export default function initController() {
                         });
                     });
 
-                    gridCanales.appendChild(card);
-                });
-            }
-
-            function sincronizarCamposTecnicos() {
-                for (let i = 1; i <= TOTAL_CANALES_RELES; i++) {
-                    const inputPin = document.getElementById(`pin-rele-${i}`);
-                    if (inputPin) {
-                        const soloNum = String(estadoTecnicoReles.pines[i] || "").replace(/\D+/g, "");
-                        inputPin.value = soloNum;
-                    }
-                }
-                if (selectLogica) selectLogica.value = estadoTecnicoReles.logicaDisparo;
-            }
-
-            if (btnAcordeonTecnico && bloqueTecnico) {
-                btnAcordeonTecnico.addEventListener("click", () => {
-                    const abierto = bloqueTecnico.classList.toggle("abierto");
-                    btnAcordeonTecnico.setAttribute("aria-expanded", abierto ? "true" : "false");
-                });
-            }
-
-            if (formTecnico) {
-                const GPIOS_RESERVADOS_S3 = new Set([
-                    0, 3, 19, 20, 22, 23, 24, 25,
-                    26, 27, 28, 29, 30, 31, 32,
-                    33, 34, 35, 36, 37, 45, 46
-                ]);
-
-                formTecnico.addEventListener("submit", async (e) => {
-                    e.preventDefault();
-                    limpiarErrorTecnico();
-
-                    const nuevosPines = {};
-                    const usados = new Set();
-
-                    for (let i = 1; i <= TOTAL_CANALES_RELES; i++) {
-                        const val = (document.getElementById(`pin-rele-${i}`)?.value || "").trim();
-                        if (!val) {
-                            mostrarErrorTecnico(`Indica el pin GPIO para el Relé ${i}.`);
-                            return;
-                        }
-                        const limpio = val.toUpperCase().replace(/^GPIO\s*/, "").trim();
-                        if (!/^\d+$/.test(limpio)) {
-                            mostrarErrorTecnico(`Formato inválido en Relé ${i}: "${val}". Usa ej. GPIO 16.`);
-                            return;
-                        }
-                        const numGpio = Number.parseInt(limpio, 10);
-                        if (numGpio < 1 || numGpio > 48 || GPIOS_RESERVADOS_S3.has(numGpio)) {
-                            mostrarErrorTecnico(`GPIO ${numGpio} está reservado en el ESP32-S3.`);
-                            return;
-                        }
-                        const clave = String(numGpio);
-                        if (usados.has(clave)) {
-                            mostrarErrorTecnico(`El GPIO ${numGpio} está duplicado. Cada relé requiere un pin único.`);
-                            return;
-                        }
-                        usados.add(clave);
-                        nuevosPines[i] = clave;
-                    }
-
-                    const payloadTecnico = {
-                        pines: nuevosPines,
-                        logicaDisparo: selectLogica.value === "high" ? "high" : "low"
-                    };
-
-                    try {
-                        const lista = await window.AxionApi.put("/reles/tecnico", payloadTecnico);
-                        aplicarListaDesdeBackend(lista);
-                        mostrarToast("Configuración técnica de pines guardada.");
-                    } catch (err) {
-                        mostrarErrorTecnico(err.message || "Error al guardar la configuración técnica.");
-                    }
-                });
-
-                for (let i = 1; i <= TOTAL_CANALES_RELES; i++) {
-                    const inputPin = document.getElementById(`pin-rele-${i}`);
-                    if (inputPin) inputPin.addEventListener("input", limpiarErrorTecnico);
-                }
-            }
-
-            if (btnRestaurarFabrica) {
-                btnRestaurarFabrica.addEventListener("click", () => {
-                    abrirModalConfirmacion({
-                        titulo: "¿Restaurar valores de fábrica?",
-                        mensaje: "Se restablecerán los pines GPIO por defecto y la lógica de disparo Activo en Bajo.",
-                        claseBoton: "btn-modal-pausar",
-                        onAceptar: async () => {
-                            try {
-                                const lista = await window.AxionApi.put("/reles/tecnico", DEFAULTS_TECNICOS_RELES);
-                                aplicarListaDesdeBackend(lista);
-                                limpiarErrorTecnico();
-                                mostrarToast("Pines y lógica restaurados a valores de fábrica.");
-                            } catch (err) {
-                                mostrarToast(err.message || "Error al restaurar valores de fábrica.");
+                    const btnEliminar = tr.querySelector(".btn-eliminar-rele");
+                    btnEliminar.addEventListener("click", () => {
+                        abrirModalConfirmacion({
+                            titulo: `¿Eliminar ${canalObj.nombre}?`,
+                            mensaje: `Se apagará y liberará el pin GPIO ${canalObj.pinGpio} en el ESP32-S3.`,
+                            claseBoton: "btn-modal-pausar",
+                            onAceptar: async () => {
+                                operacionReleEnCurso = true;
+                                try {
+                                    await window.AxionApi.delete(`/reles/${canalObj.canal}`);
+                                    filasExpandidas.delete(canalObj.canal);
+                                    canalesConBorrador.delete(canalObj.canal);
+                                    borradoresPorCanal.delete(canalObj.canal);
+                                    await cargarDesdeBackend();
+                                    mostrarToast(`Relé "${canalObj.nombre}" eliminado.`);
+                                } catch (err) {
+                                    mostrarToast(err.message || "No se pudo eliminar el relé.");
+                                } finally {
+                                    operacionReleEnCurso = false;
+                                }
                             }
-                        }
+                        });
                     });
+
+                    tbody.appendChild(tr);
+                    tbody.appendChild(trDetalle);
+                });
+
+                contTablaReles.innerHTML = "";
+                contTablaReles.appendChild(tabla);
+            }
+
+            if (formAgregar) {
+                formAgregar.addEventListener("submit", async (e) => {
+                    e.preventDefault();
+                    limpiarErrorCrear();
+
+                    const nombre = (inputNuevoNombre?.value || "").trim();
+                    const pinRaw = (inputNuevoPin?.value || "").trim();
+                    if (!nombre) {
+                        mostrarErrorCrear("Ingresa el nombre del relé.");
+                        return;
+                    }
+                    if (!/^\d+$/.test(pinRaw)) {
+                        mostrarErrorCrear("Ingresa un número de pin GPIO válido.");
+                        return;
+                    }
+                    const gpio = Number.parseInt(pinRaw, 10);
+                    if (gpio < 1 || gpio > 48 || GPIOS_RESERVADOS_S3.has(gpio)) {
+                        mostrarErrorCrear(`GPIO ${gpio} está reservado en el ESP32-S3, lo usa un sensor o está fuera de rango.`);
+                        return;
+                    }
+
+                    operacionReleEnCurso = true;
+                    try {
+                        const creado = await window.AxionApi.post("/reles", {
+                            nombre,
+                            pinGpio: String(gpio)
+                        });
+                        if (inputNuevoNombre) inputNuevoNombre.value = "";
+                        if (inputNuevoPin) inputNuevoPin.value = "";
+                        await cargarDesdeBackend();
+                        mostrarToast(`Relé "${creado.nombre}" agregado en GPIO ${creado.pinGpio}.`);
+                    } catch (err) {
+                        mostrarErrorCrear(err.message || "No se pudo crear el relé.");
+                    } finally {
+                        operacionReleEnCurso = false;
+                    }
+                });
+
+                if (inputNuevoNombre) inputNuevoNombre.addEventListener("input", limpiarErrorCrear);
+                if (inputNuevoPin) inputNuevoPin.addEventListener("input", limpiarErrorCrear);
+            }
+
+            if (btnGuardarConfigReles) {
+                btnGuardarConfigReles.addEventListener("click", async () => {
+                    const usados = new Set();
+                    const cambiosConfig = [];
+                    const cambiosRegla = [];
+
+                    for (const canalObj of estadoOperacionReles.canales) {
+                        const draft = borradoresPorCanal.get(canalObj.canal);
+                        if (!draft) continue;
+
+                        const nombreLimpio = String(draft.nombre || "").trim();
+                        if (!nombreLimpio) {
+                            mostrarToast(`El nombre del relé ${canalObj.canal} no puede estar vacío.`);
+                            return;
+                        }
+
+                        const pinStr = String(draft.pinGpio || "").trim();
+                        if (!/^\d+$/.test(pinStr)) {
+                            mostrarToast(`Pin GPIO inválido en "${nombreLimpio}".`);
+                            return;
+                        }
+                        const numGpio = Number.parseInt(pinStr, 10);
+                        if (numGpio < 1 || numGpio > 48 || GPIOS_RESERVADOS_S3.has(numGpio)) {
+                            mostrarToast(`GPIO ${numGpio} está reservado en el ESP32-S3 o lo usa un sensor.`);
+                            return;
+                        }
+                        if (usados.has(String(numGpio))) {
+                            mostrarToast(`El pin GPIO ${numGpio} está duplicado entre dos relés.`);
+                            return;
+                        }
+                        usados.add(String(numGpio));
+
+                        const huboCambioConfig = nombreLimpio !== canalObj.nombre
+                            || String(numGpio) !== canalObj.pinGpio
+                            || draft.modoOperacion !== canalObj.modoOperacion
+                            || draft.logicaDisparo !== canalObj.logicaDisparo;
+
+                        if (huboCambioConfig) {
+                            cambiosConfig.push({
+                                canal: canalObj.canal,
+                                payload: {
+                                    nombre: nombreLimpio,
+                                    pinGpio: String(numGpio),
+                                    modoOperacion: draft.modoOperacion,
+                                    logicaDisparo: draft.logicaDisparo
+                                }
+                            });
+                        }
+
+                        if (draft.reglaModificada) {
+                            const payloadRegla = construirPayloadRegla(canalObj.canal, draft.regla);
+                            if (!payloadRegla) return;
+                            cambiosRegla.push({ canal: canalObj.canal, payload: payloadRegla });
+                        }
+                    }
+
+                    operacionReleEnCurso = true;
+                    btnGuardarConfigReles.disabled = true;
+                    try {
+                        for (const item of cambiosConfig) {
+                            await window.AxionApi.patch(`/reles/${item.canal}/config`, item.payload);
+                        }
+                        for (const item of cambiosRegla) {
+                            await window.AxionApi.put(`/reles/${item.canal}/regla`, item.payload);
+                        }
+                        canalesConBorrador.clear();
+                        await cargarDesdeBackend();
+                        mostrarToast(
+                            cambiosConfig.length + cambiosRegla.length > 0
+                                ? "Configuración de relés guardada."
+                                : "Configuración de relés sincronizada."
+                        );
+                    } catch (err) {
+                        mostrarToast(err.message || "Error al guardar la configuración de relés.");
+                    } finally {
+                        btnGuardarConfigReles.disabled = false;
+                        operacionReleEnCurso = false;
+                    }
                 });
             }
 

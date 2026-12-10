@@ -398,22 +398,40 @@ public class AsistenteVozService {
 
         switch (tipo) {
             case "RELE_ESTADO" -> {
-                int canal = leerEntero(accion.get("canal"), 1, 8, "Canal de relé inválido");
+                int canal = leerEntero(accion.get("canal"), 1, 999, "Canal de relé inválido");
                 boolean encendido = Boolean.parseBoolean(String.valueOf(accion.get("encendido")));
                 ReleCanal rele = releRepo.findById(canal)
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Canal de relé no encontrado"));
-                String previo = (rele.isEncendido() ? "Encendido" : "Apagado") + " · " + rele.getModoOperacion();
-                rele.setModoOperacion("manual");
-                rele.setEncendido(encendido);
-                rele.setActualizadoEn(OffsetDateTime.now());
-                releRepo.save(rele);
-                commandService.encolarComando("SET_RELE", Map.of("canal", canal, "encendido", encendido));
-                auditService.registrar("Asistente de Voz IA", "Relé " + canal + " · " + rele.getNombre(),
-                        previo, (encendido ? "Encendido" : "Apagado") + " · manual");
-                mensaje = "Listo, " + rele.getNombre() + " quedó " + (encendido ? "encendido" : "apagado") + " en modo manual.";
+                if ("automatico".equalsIgnoreCase(rele.getModoOperacion())) {
+                    Map<String, Object> regla = new LinkedHashMap<>(rele.getReglaAuto() != null ? rele.getReglaAuto() : Map.of());
+                    regla.put("deshabilitadoManual", !encendido);
+                    rele.setReglaAuto(regla);
+                    if (!encendido) {
+                        rele.setEncendido(false);
+                        commandService.encolarComando("SET_RELE", Map.of("canal", canal, "encendido", false));
+                    }
+                    rele.setActualizadoEn(OffsetDateTime.now());
+                    releRepo.save(rele);
+                    if (encendido) {
+                        telemetryService.evaluarRelesTemporizados(DISPOSITIVO_DEFAULT);
+                        telemetryService.recalcularModoAutomaticoReles(DISPOSITIVO_DEFAULT);
+                    }
+                    auditService.registrar("Asistente de Voz IA", "Funcionamiento Relé " + canal + " · " + rele.getNombre(),
+                            encendido ? "Deshabilitado" : "Habilitado", encendido ? "Habilitado" : "Deshabilitado");
+                    mensaje = "Listo, el funcionamiento automático de " + rele.getNombre() + " quedó " + (encendido ? "habilitado" : "deshabilitado") + ".";
+                } else {
+                    String previo = (rele.isEncendido() ? "Encendido" : "Apagado") + " · " + rele.getModoOperacion();
+                    rele.setEncendido(encendido);
+                    rele.setActualizadoEn(OffsetDateTime.now());
+                    releRepo.save(rele);
+                    commandService.encolarComando("SET_RELE", Map.of("canal", canal, "encendido", encendido));
+                    auditService.registrar("Asistente de Voz IA", "Relé " + canal + " · " + rele.getNombre(),
+                            previo, (encendido ? "Encendido" : "Apagado") + " · manual");
+                    mensaje = "Listo, " + rele.getNombre() + " quedó " + (encendido ? "encendido" : "apagado") + ".";
+                }
             }
             case "RELE_MODO" -> {
-                int canal = leerEntero(accion.get("canal"), 1, 8, "Canal de relé inválido");
+                int canal = leerEntero(accion.get("canal"), 1, 999, "Canal de relé inválido");
                 String modo = "automatico".equalsIgnoreCase(String.valueOf(accion.get("modoOperacion"))) ? "automatico" : "manual";
                 ReleCanal rele = releRepo.findById(canal)
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Canal de relé no encontrado"));
@@ -427,7 +445,7 @@ public class AsistenteVozService {
                 mensaje = "Listo, " + rele.getNombre() + " cambió a modo " + ("automatico".equals(modo) ? "automático" : "manual") + ".";
             }
             case "RELE_REGLA_CICLO" -> {
-                int canal = leerEntero(accion.get("canal"), 1, 8, "Canal de relé inválido");
+                int canal = leerEntero(accion.get("canal"), 1, 999, "Canal de relé inválido");
                 int onMin = leerEntero(accion.get("encendidoMin"), 1, 1440, "Minutos de encendido fuera de rango");
                 int offMin = leerEntero(accion.get("apagadoMin"), 1, 1440, "Minutos de apagado fuera de rango");
                 ReleCanal rele = releRepo.findById(canal)
@@ -448,7 +466,7 @@ public class AsistenteVozService {
                 mensaje = "Listo, " + rele.getNombre() + " quedó programado en ciclo de " + onMin + " minutos encendido y " + offMin + " minutos apagado.";
             }
             case "RELE_REGLA_HORARIO" -> {
-                int canal = leerEntero(accion.get("canal"), 1, 8, "Canal de relé inválido");
+                int canal = leerEntero(accion.get("canal"), 1, 999, "Canal de relé inválido");
                 String inicio = String.valueOf(accion.getOrDefault("horaInicio", "")).trim();
                 String fin = String.valueOf(accion.getOrDefault("horaFin", "")).trim();
                 if (!PATRON_HORA.matcher(inicio).matches() || !PATRON_HORA.matcher(fin).matches()) {

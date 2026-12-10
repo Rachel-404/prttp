@@ -140,7 +140,7 @@ export default function initController() {
             };
             let cacheSeriesPrincipal = null;
             let principalSeq = 0;
-            let cacheResumen = null;
+            let cacheResumen = typeof window !== "undefined" ? window.__axionUltimoResumen || null : null;
             let datosInicialesCargados = false;
 
             function leerEstadoPeriodosGuardado() {
@@ -1512,23 +1512,66 @@ export default function initController() {
                 renderizarComparativaTermica();
             }
 
-            async function cargarYRenderizarTodo() {
+            // Pide varias series en UNA petición (una sola consulta en BD). Devuelve { variable: puntos[] | null }.
+            // Si el backend aún no tiene /tendencias-multi (404), cae al endpoint antiguo por variable.
+            let multiDisponible = true;
+            async function obtenerSeries(vars, query) {
+                const sufijo = query ? `&${query}` : "";
+                if (multiDisponible) {
+                    try {
+                        const r = await window.AxionApi.get(
+                            `/dashboard/tendencias-multi?variables=${encodeURIComponent(vars.join(","))}${sufijo}`
+                        );
+                        const series = r && r.series && typeof r.series === "object" ? r.series : {};
+                        const salida = {};
+                        vars.forEach((v) => {
+                            salida[v] = Array.isArray(series[v]) ? series[v] : null;
+                        });
+                        return salida;
+                    } catch (err) {
+                        if (err && err.status === 404) {
+                            multiDisponible = false;
+                        } else {
+                            const salida = {};
+                            vars.forEach((v) => { salida[v] = null; });
+                            return salida;
+                        }
+                    }
+                }
+                const respuestas = await Promise.all(
+                    vars.map((v) =>
+                        window.AxionApi.get(`/dashboard/tendencias?variable=${encodeURIComponent(v)}${sufijo}`).catch(() => null)
+                    )
+                );
+                const salida = {};
+                vars.forEach((v, idx) => {
+                    const r = respuestas[idx];
+                    salida[v] = r && Array.isArray(r.puntos) ? r.puntos : null;
+                });
+                return salida;
+            }
+
+            // reutilizarResumen: el polling global (AxionContext) ya trae /dashboard/resumen y lo entrega con
+            // "dashboard:actualizarLecturas" justo después de "axion:telemetria"; no hace falta pedirlo otra vez.
+            async function cargarYRenderizarTodo({ reutilizarResumen = false } = {}) {
                 if (!window.AxionApi) return;
                 const seq = ++cargaSeq;
                 errorActual = null;
                 const rangoQs = construirQueryRango();
 
                 try {
-                    const [resumen, ...respuestasSeries] = await Promise.all([
-                        window.AxionApi.get("/dashboard/resumen").catch(() => null),
-                        ...VARIABLES.map((v) =>
-                            window.AxionApi.get(
-                                `/dashboard/tendencias?variable=${encodeURIComponent(v)}${rangoQs ? `&${rangoQs}` : ""}`
-                            ).catch(() => null)
-                        )
+                    const [resumenRemoto, seriesPorVar] = await Promise.all([
+                        reutilizarResumen && cacheResumen
+                            ? Promise.resolve(null)
+                            : window.AxionApi.get("/dashboard/resumen").catch(() => null),
+                        obtenerSeries(VARIABLES, rangoQs)
                     ]);
 
                     if (seq !== cargaSeq) return;
+                    const resumen = resumenRemoto || (reutilizarResumen ? cacheResumen : null);
+                    const respuestasSeries = VARIABLES.map((v) =>
+                        Array.isArray(seriesPorVar[v]) ? { puntos: seriesPorVar[v] } : null
+                    );
 
                     if (resumen) {
                         cacheResumen = resumen;
@@ -1688,18 +1731,12 @@ export default function initController() {
                 if (!window.AxionApi) return;
                 const seq = ++seqPorGrafica[claveGrafica];
                 const query = construirQueryPorPeriodo(claveGrafica);
-                const sufijo = query ? `&${query}` : "";
                 try {
-                    const respuestas = await Promise.all(
-                        cfg.vars.map((v) =>
-                            window.AxionApi.get(`/dashboard/tendencias?variable=${encodeURIComponent(v)}${sufijo}`).catch(() => null)
-                        )
-                    );
+                    const seriesPorVar = await obtenerSeries(cfg.vars, query);
                     if (seq !== seqPorGrafica[claveGrafica]) return;
                     const nuevas = {};
-                    cfg.vars.forEach((v, idx) => {
-                        const r = respuestas[idx];
-                        nuevas[v] = r && Array.isArray(r.puntos) ? r.puntos : [];
+                    cfg.vars.forEach((v) => {
+                        nuevas[v] = Array.isArray(seriesPorVar[v]) ? seriesPorVar[v] : [];
                     });
                     cacheSeriesPorGrafica[claveGrafica] = nuevas;
                 } catch {
@@ -1849,7 +1886,7 @@ export default function initController() {
             });
 
             window.addEventListener("axion:telemetria", () => {
-                cargarYRenderizarTodo();
+                cargarYRenderizarTodo({ reutilizarResumen: true });
                 Object.keys(CONFIG_TARJETAS_TIEMPO).forEach((claveGrafica) => {
                     const p = periodoPorGrafica[claveGrafica];
                     if (p && p !== "24h" && p !== "ayer") {
@@ -1893,7 +1930,7 @@ export default function initController() {
             observadorTema.observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
             restaurarPeriodosGuardados();
-            cargarYRenderizarTodo().then(() => {
+            cargarYRenderizarTodo({ reutilizarResumen: Boolean(cacheResumen) }).then(() => {
                 Object.keys(CONFIG_TARJETAS_TIEMPO).forEach((claveGrafica) => {
                     if ((periodoPorGrafica[claveGrafica] || "24h") !== "24h") {
                         cargarGraficaIndependiente(claveGrafica, true);
