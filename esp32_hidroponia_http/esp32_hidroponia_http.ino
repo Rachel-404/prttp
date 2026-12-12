@@ -1373,6 +1373,12 @@ bool lecturaDhtPlausible(float t, float h) {
     logDhtLimitado("[DHT22] Lectura fuera de rango del datasheet: descartada");
     return false;
   }
+  // Trama de ceros (00 00 00 00 00): su checksum también es 0 y la librería la acepta.
+  // Una HR < 1 % es imposible en aire ambiente (precisión del DHT22 ±2 %): línea de datos o sensor dañado.
+  if (h < 1.0f) {
+    logDhtLimitado("[DHT22] Trama en ceros / HR < 1 %: sensor o linea de datos GPIO 6 con falla");
+    return false;
+  }
   // Trama idéntica durante demasiado tiempo -> sensor congelado/dañado
   unsigned long ahora = millis();
   if (t != dhtCrudaT || h != dhtCrudaH) {
