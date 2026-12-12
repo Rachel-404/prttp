@@ -70,6 +70,8 @@ CREATE TABLE IF NOT EXISTS reles_canales (
 ALTER TABLE reles_canales DROP CONSTRAINT IF EXISTS reles_canales_canal_check;
 ALTER TABLE reles_canales ADD CONSTRAINT reles_canales_canal_check CHECK (canal >= 1);
 ALTER TABLE reles_canales ADD COLUMN IF NOT EXISTS regla_auto JSONB NOT NULL DEFAULT '{}'::jsonb;
+-- Relés manuales: true = mantener su estado si el ESP32 pierde Wi-Fi/API; false = apagar (fail-safe)
+ALTER TABLE reles_canales ADD COLUMN IF NOT EXISTS mantener_sin_conexion BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- 5. Alertas del Sistema
 CREATE TABLE IF NOT EXISTS alertas (

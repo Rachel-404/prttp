@@ -137,6 +137,7 @@ struct ReleDinamico {
   int pin;
   bool activoLow;
   bool esAutomatico;
+  bool mantenerSinConexion;  // Solo manuales: true = no apagar por Fail-Safe al perder Wi-Fi/API
   int estadoAplicado;
   // Copia local de la regla automática (se evalúa en el ESP32 solo en MODO LOCAL sin API)
   uint8_t reglaTipo;
@@ -584,6 +585,7 @@ void cargarConfiguracionNvs() {
       relesDinamicos[totalRelesDinamicos].activoLow = l;
       relesDinamicos[totalRelesDinamicos].esAutomatico = a;
       relesDinamicos[totalRelesDinamicos].estadoAplicado = -1;
+      relesDinamicos[totalRelesDinamicos].mantenerSinConexion = prefs.getBool(("rK" + String(i)).c_str(), false);
       relesDinamicos[totalRelesDinamicos].reglaTipo = (uint8_t)prefs.getUChar(("rT" + String(i)).c_str(), REGLA_NINGUNA);
       relesDinamicos[totalRelesDinamicos].reglaDeshabilitada = prefs.getBool(("rD" + String(i)).c_str(), false);
       relesDinamicos[totalRelesDinamicos].cicloOnMin = prefs.getUShort(("rOn" + String(i)).c_str(), 0);
@@ -1519,6 +1521,7 @@ void guardarRelesDinamicosNvs() {
     prefs.putInt(("rP" + String(i)).c_str(), relesDinamicos[i].pin);
     prefs.putBool(("rL" + String(i)).c_str(), relesDinamicos[i].activoLow);
     prefs.putBool(("rA" + String(i)).c_str(), relesDinamicos[i].esAutomatico);
+    prefs.putBool(("rK" + String(i)).c_str(), relesDinamicos[i].mantenerSinConexion);
     prefs.putUChar(("rT" + String(i)).c_str(), relesDinamicos[i].reglaTipo);
     prefs.putBool(("rD" + String(i)).c_str(), relesDinamicos[i].reglaDeshabilitada);
     prefs.putUShort(("rOn" + String(i)).c_str(), relesDinamicos[i].cicloOnMin);
@@ -1620,22 +1623,24 @@ void apagarTodosLosReles(const String& motivo) {
 }
 
 void apagarRelesManuales(const String& motivo) {
+  // Fail-Safe selectivo: apaga los manuales salvo los configurados como "mantener sin conexión".
+  // Los automáticos siguen bajo el MODO LOCAL (evaluarControlLocalReles).
   bool habiaManualesEncendidos = false;
   int automaticosMantenidos = 0;
+  int manualesMantenidos = 0;
   for (int i = 0; i < totalRelesDinamicos; i++) {
-    if (relesDinamicos[i].esAutomatico) {
-      if (relesDinamicos[i].estadoAplicado == 1) automaticosMantenidos++;
-    } else if (relesDinamicos[i].estadoAplicado == 1) {
-      habiaManualesEncendidos = true;
-    }
+    if (relesDinamicos[i].estadoAplicado != 1) continue;
+    if (relesDinamicos[i].esAutomatico) automaticosMantenidos++;
+    else if (relesDinamicos[i].mantenerSinConexion) manualesMantenidos++;
+    else habiaManualesEncendidos = true;
   }
   // Solo registrar cuando realmente hay manuales que apagar: esta función se invoca en cada loop() sin Wi-Fi
   if (habiaManualesEncendidos) {
-    Serial.printf("[FAIL-SAFE] Apagando relés manuales (%s) | Automáticos mantenidos: %d\n",
-                  motivo.c_str(), automaticosMantenidos);
+    Serial.printf("[FAIL-SAFE] Apagando relés manuales (%s) | Automáticos mantenidos: %d | Manuales 'mantener': %d\n",
+                  motivo.c_str(), automaticosMantenidos, manualesMantenidos);
   }
   for (int i = 0; i < totalRelesDinamicos; i++) {
-    if (!relesDinamicos[i].esAutomatico) {
+    if (!relesDinamicos[i].esAutomatico && !relesDinamicos[i].mantenerSinConexion) {
       aplicarEstadoRele(relesDinamicos[i].canal, false, false);
     }
   }
@@ -1672,6 +1677,7 @@ void sincronizarRelesDesdeJson(JsonArray reles) {
     nuevos[nuevoTotal].pin = pin;
     nuevos[nuevoTotal].activoLow = activoLow;
     nuevos[nuevoTotal].esAutomatico = esAuto;
+    nuevos[nuevoTotal].mantenerSinConexion = leerBoolJson(r["mantenerSinConexion"], false);
     leerReglaAutoJson(r["reglaAuto"], nuevos[nuevoTotal]);
     nuevos[nuevoTotal].estadoAplicado = (prevIdx >= 0 && relesDinamicos[prevIdx].pin == pin && relesDinamicos[prevIdx].activoLow == activoLow)
         ? relesDinamicos[prevIdx].estadoAplicado
@@ -1704,6 +1710,7 @@ void sincronizarRelesDesdeJson(JsonArray reles) {
           || relesDinamicos[i].pin != nuevos[i].pin
           || relesDinamicos[i].activoLow != nuevos[i].activoLow
           || relesDinamicos[i].esAutomatico != nuevos[i].esAutomatico
+          || relesDinamicos[i].mantenerSinConexion != nuevos[i].mantenerSinConexion
           || reglaLocalDistinta(relesDinamicos[i], nuevos[i])) {
         cambioMeta = true;
         break;

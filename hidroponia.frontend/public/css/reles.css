@@ -689,3 +689,19 @@ body.tema-claro .estado-rele-badge.apagado {
         grid-template-columns: 1fr;
     }
 }
+
+/* Comportamiento de relés manuales sin conexión (Wi-Fi/API) */
+.ayuda-sin-conexion-rele {
+    margin: 6px 0 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--text-muted);
+}
+
+.nota-sin-conexion-rele {
+    display: inline-block;
+    margin-top: 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+}

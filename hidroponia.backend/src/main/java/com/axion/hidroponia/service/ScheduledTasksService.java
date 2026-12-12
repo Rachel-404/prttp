@@ -95,7 +95,8 @@ public class ScheduledTasksService {
                 boolean huboCambios = false;
                 for (ReleCanal r : reles) {
                     boolean esAuto = "automatico".equalsIgnoreCase(r.getModoOperacion());
-                    if (!esAuto && r.isEncendido()) {
+                    // Los manuales marcados como "mantener sin conexión" conservan su estado (igual que en el ESP32)
+                    if (!esAuto && !r.isMantenerSinConexion() && r.isEncendido()) {
                         r.setEncendido(false);
                         r.setActualizadoEn(ahora);
                         huboCambios = true;
@@ -103,7 +104,7 @@ public class ScheduledTasksService {
                 }
                 if (huboCambios) {
                     releRepo.saveAll(reles);
-                    log.warn("[FAIL-SAFE] Relés manuales apagados en BD por pérdida de enlace con {} (automáticos mantenidos)", disp.getId());
+                    log.warn("[FAIL-SAFE] Relés manuales apagados en BD por pérdida de enlace con {} (automáticos y manuales 'mantener' conservados)", disp.getId());
                 }
 
                 alertEvaluationService.registrarCambioEnlaceNodo(disp.getId(), false, (int) umbralSeg);

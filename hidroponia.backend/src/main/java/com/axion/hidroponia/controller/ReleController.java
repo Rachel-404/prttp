@@ -40,7 +40,8 @@ public class ReleController {
     public record NombreReleRequest(String nombre) {}
     public record ModoReleRequest(String modoOperacion) {}
     public record CrearReleRequest(String nombre, String pinGpio) {}
-    public record ActualizarReleRequest(String nombre, String pinGpio, String modoOperacion, String logicaDisparo) {}
+    public record ActualizarReleRequest(String nombre, String pinGpio, String modoOperacion, String logicaDisparo,
+            Boolean mantenerSinConexion) {}
     public record TecnicoRelesRequest(String logicaDisparo, Map<Integer, String> pines) {}
     public record CondicionReglaRequest(
             String variable,
@@ -166,6 +167,10 @@ public class ReleController {
             }
         }
 
+        if (req.mantenerSinConexion() != null) {
+            rele.setMantenerSinConexion(req.mantenerSinConexion());
+        }
+
         rele.setActualizadoEn(OffsetDateTime.now());
         ReleCanal guardado = releRepo.save(rele);
 
@@ -175,7 +180,9 @@ public class ReleController {
         }
 
         auditService.registrar("Control de Equipos", "Configuración Relé " + canal, "Anterior",
-                guardado.getNombre() + " · GPIO " + guardado.getPinGpio() + " · " + guardado.getModoOperacion() + " · " + guardado.getLogicaDisparo());
+                guardado.getNombre() + " · GPIO " + guardado.getPinGpio() + " · " + guardado.getModoOperacion() + " · " + guardado.getLogicaDisparo()
+                        + ("manual".equalsIgnoreCase(guardado.getModoOperacion())
+                            ? " · sin conexión: " + (guardado.isMantenerSinConexion() ? "mantener" : "apagar") : ""));
         return guardado;
     }
 

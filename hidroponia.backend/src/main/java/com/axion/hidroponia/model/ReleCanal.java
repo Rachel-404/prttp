@@ -34,6 +34,10 @@ public class ReleCanal {
     @Column(name = "regla_auto", columnDefinition = "jsonb", nullable = false)
     private Map<String, Object> reglaAuto = new LinkedHashMap<>();
 
+    /** Solo aplica a relés manuales: true = conservar estado sin conexión; false = apagar por Fail-Safe. */
+    @Column(name = "mantener_sin_conexion", nullable = false)
+    private boolean mantenerSinConexion = false;
+
     @Column(name = "actualizado_en", nullable = false)
     private OffsetDateTime actualizadoEn = OffsetDateTime.now();
 
@@ -51,6 +55,8 @@ public class ReleCanal {
     public void setLogicaDisparo(String logicaDisparo) { this.logicaDisparo = logicaDisparo; }
     public Map<String, Object> getReglaAuto() { return reglaAuto; }
     public void setReglaAuto(Map<String, Object> reglaAuto) { this.reglaAuto = reglaAuto != null ? reglaAuto : new LinkedHashMap<>(); }
+    public boolean isMantenerSinConexion() { return mantenerSinConexion; }
+    public void setMantenerSinConexion(boolean mantenerSinConexion) { this.mantenerSinConexion = mantenerSinConexion; }
     public OffsetDateTime getActualizadoEn() { return actualizadoEn; }
     public void setActualizadoEn(OffsetDateTime actualizadoEn) { this.actualizadoEn = actualizadoEn; }
 }

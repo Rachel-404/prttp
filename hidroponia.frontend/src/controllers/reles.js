@@ -228,6 +228,7 @@ export default function initController() {
                     pinGpio: canalObj.pinGpio,
                     modoOperacion: canalObj.modoOperacion,
                     logicaDisparo: canalObj.logicaDisparo,
+                    mantenerSinConexion: Boolean(canalObj.mantenerSinConexion),
                     regla: normalizarReglaCanal(canalObj.reglaAuto),
                     reglaModificada: false
                 };
@@ -235,7 +236,7 @@ export default function initController() {
 
             function calcularFirmaEstadoActual() {
                 return estadoOperacionReles.canales
-                    .map((c) => `${c.canal}|${c.modoOperacion}|${Boolean(c.encendido)}|${c.nombre}|${c.pinGpio}|${c.logicaDisparo}|${JSON.stringify(c.reglaAuto || {})}`)
+                    .map((c) => `${c.canal}|${c.modoOperacion}|${Boolean(c.encendido)}|${c.nombre}|${c.pinGpio}|${c.logicaDisparo}|${Boolean(c.mantenerSinConexion)}|${JSON.stringify(c.reglaAuto || {})}`)
                     .join(";");
             }
 
@@ -246,7 +247,7 @@ export default function initController() {
                         const logica = r.logicaDisparo === "high" ? "high" : "low";
                         const nombre = String(r.nombre || `Relé ${r.canal}`);
                         const pin = String(r.pinGpio || "").replace(/\D+/g, "");
-                        return `${r.canal}|${modo}|${Boolean(r.encendido)}|${nombre}|${pin}|${logica}|${JSON.stringify(r.reglaAuto || {})}`;
+                        return `${r.canal}|${modo}|${Boolean(r.encendido)}|${nombre}|${pin}|${logica}|${Boolean(r.mantenerSinConexion)}|${JSON.stringify(r.reglaAuto || {})}`;
                     })
                     .join(";");
             }
@@ -303,6 +304,7 @@ export default function initController() {
                         encendido: Boolean(r.encendido),
                         modoOperacion: r.modoOperacion === "automatico" ? "automatico" : "manual",
                         logicaDisparo: r.logicaDisparo === "high" ? "high" : "low",
+                        mantenerSinConexion: Boolean(r.mantenerSinConexion),
                         reglaAuto: r.reglaAuto && typeof r.reglaAuto === "object" ? { ...r.reglaAuto } : { activa: false }
                     };
                     borradoresPorCanal.set(canalObj.canal, crearBorradorCanal(canalObj));
@@ -455,6 +457,28 @@ export default function initController() {
                     canalesConBorrador.add(canalObj.canal);
                 });
                 panel.appendChild(bloqueLogica);
+
+                if (draft.modoOperacion !== "automatico") {
+                    // Comportamiento del relé manual cuando el ESP32 pierde Wi-Fi o no alcanza la API
+                    const bloqueSinConexion = document.createElement("div");
+                    bloqueSinConexion.className = "subbloque-regla bloque-logica-individual";
+                    bloqueSinConexion.innerHTML = `
+                        <div class="cabecera-subbloque-regla">
+                            <span class="titulo-subbloque-regla">Si se pierde la conexión</span>
+                        </div>
+                        <select class="campo-control select-sin-conexion-canal" id="sin-conexion-rele-${canalObj.canal}" aria-label="Comportamiento sin conexión">
+                            <option value="apagar"${!draft.mantenerSinConexion ? " selected" : ""}>Apagar automáticamente (recomendado)</option>
+                            <option value="mantener"${draft.mantenerSinConexion ? " selected" : ""}>Mantener el último estado (encendido o apagado)</option>
+                        </select>
+                        <p class="ayuda-sin-conexion-rele">Aplica cuando el ESP32 pierde el Wi-Fi o pasa ~30 s sin respuesta de la API. Tras un corte de energía el relé siempre arranca apagado.</p>
+                    `;
+                    const selSinConexion = bloqueSinConexion.querySelector(".select-sin-conexion-canal");
+                    selSinConexion.addEventListener("change", () => {
+                        draft.mantenerSinConexion = selSinConexion.value === "mantener";
+                        canalesConBorrador.add(canalObj.canal);
+                    });
+                    panel.appendChild(bloqueSinConexion);
+                }
 
                 if (draft.modoOperacion === "automatico") {
                     const contRegla = document.createElement("div");
@@ -792,6 +816,7 @@ export default function initController() {
                                 <option value="manual"${!esAuto ? " selected" : ""}>Manual</option>
                                 <option value="automatico"${esAuto ? " selected" : ""}>Automático</option>
                             </select>
+                            ${!enAutoPersistido && canalObj.mantenerSinConexion ? `<span class="nota-sin-conexion-rele" title="Mantiene su estado si el ESP32 pierde la conexión">Sin conexión: mantiene</span>` : ""}
                         </td>
                         <td data-label="Estado">
                             <div class="celda-estado-rele">
@@ -1025,7 +1050,8 @@ export default function initController() {
                         const huboCambioConfig = nombreLimpio !== canalObj.nombre
                             || String(numGpio) !== canalObj.pinGpio
                             || draft.modoOperacion !== canalObj.modoOperacion
-                            || draft.logicaDisparo !== canalObj.logicaDisparo;
+                            || draft.logicaDisparo !== canalObj.logicaDisparo
+                            || Boolean(draft.mantenerSinConexion) !== Boolean(canalObj.mantenerSinConexion);
 
                         if (huboCambioConfig) {
                             cambiosConfig.push({
@@ -1034,7 +1060,8 @@ export default function initController() {
                                     nombre: nombreLimpio,
                                     pinGpio: String(numGpio),
                                     modoOperacion: draft.modoOperacion,
-                                    logicaDisparo: draft.logicaDisparo
+                                    logicaDisparo: draft.logicaDisparo,
+                                    mantenerSinConexion: Boolean(draft.mantenerSinConexion)
                                 }
                             });
                         }
