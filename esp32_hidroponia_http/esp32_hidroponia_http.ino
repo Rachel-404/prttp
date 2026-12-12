@@ -99,11 +99,16 @@ const char* DEFAULT_DEVICE_KEY = "axion_dev_esp32_key_2026";
 
 const char* PORTAL_AP_SSID       = "AXION_HIDRO_SETUP";
 const char* PORTAL_AP_PASS       = "20140878";
-const int MAX_FALLOS_HTTP_PORTAL = 10; // ~30 s sin recibir HTTP 200 del API -> Fail-Safe apaga relés
+// Fail-Safe por tiempo: 30 s sin recibir HTTP 200 del API -> apaga relés manuales y reactiva el portal
+const unsigned long UMBRAL_FAILSAFE_API_MS = 30000UL;
+// Tras FALLOS_PARA_BACKOFF consultas fallidas seguidas, consultar menos y con timeouts cortos:
+// cada consulta fallida bloquea el loop() (y con él el portal cautivo) hasta agotar el timeout.
+const int FALLOS_PARA_BACKOFF = 3;
 
 // Cadencia global configurable desde el Nodo Maestro (3 min a 15 min: 180 s a 900 s; defecto 300 s = 5 min)
 unsigned long intervaloTelemetriaMs       = 300000;
 const unsigned long INTERVALO_COMANDOS_MS = 3000;
+const unsigned long INTERVALO_COMANDOS_SIN_API_MS = 15000;
 
 // ============================================================================
 // 2. PINOUT FÍSICO SEGÚN elementos/CONEXIONES.md (ESP32-S3-WROOM-1)
@@ -284,6 +289,7 @@ String cfgDeviceId     = DEFAULT_DEVICE_ID;
 String cfgDeviceKey    = DEFAULT_DEVICE_KEY;
 
 int fallosHttpConsecutivos         = 0;
+bool falloApiNotificado            = false; // Fail-Safe ya aplicado en la caída actual del API
 int ultimoCodigoHttp               = 0;
 bool forzarEnvioTelemetriaPendiente = false;
 unsigned long ultimoIntentoReconectarMs = 0;
@@ -386,12 +392,28 @@ String construirUrlApi(const char* endpoint) {
 }
 
 WiFiClientSecure clienteTlsGlobal;
+String hostTlsGlobal = "";
 
-bool iniciarClienteHttp(HTTPClient& http, const String& url, uint16_t timeoutMs) {
-  http.setConnectTimeout(4000);
+// "https://host:puerto/ruta" -> "host:puerto"
+String extraerHostUrl(const String& url) {
+  int inicio = url.indexOf("://");
+  inicio = (inicio < 0) ? 0 : inicio + 3;
+  int fin = url.indexOf('/', inicio);
+  return (fin < 0) ? url.substring(inicio) : url.substring(inicio, fin);
+}
+
+bool iniciarClienteHttp(HTTPClient& http, const String& url, uint16_t timeoutMs, int32_t connectTimeoutMs = 4000) {
+  http.setConnectTimeout(connectTimeoutMs);
   http.setTimeout(timeoutMs);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   if (url.startsWith("https://")) {
+    // HTTPClient::connect() reutiliza cualquier socket abierto sin comprobar el host:
+    // si cambió el destino (URL nueva en caliente), cerrar la sesión TLS keep-alive anterior.
+    String host = extraerHostUrl(url);
+    if (host != hostTlsGlobal) {
+      clienteTlsGlobal.stop();
+      hostTlsGlobal = host;
+    }
     clienteTlsGlobal.setInsecure();
     return http.begin(clienteTlsGlobal, url);
   }
@@ -683,6 +705,7 @@ void apagarPortalSiApiActiva() {
 }
 
 void registrarFalloApi(const String& motivo) {
+  falloApiNotificado = true;
   ultimoEstadoPortal = motivo;
   apagarRelesManuales("Fail-Safe API: " + motivo);
   iniciarApYPortalPermanente();
@@ -1061,8 +1084,10 @@ float leerVoltajePhMv() {
   return leerAdcFiltradoMv(PIN_PH, 20, 10);
 }
 
-float leerAdcConPullDownMv(int pin) {
-  pinMode(pin, INPUT_PULLDOWN);
+// Lectura breve con la resistencia interna (~45 kΩ) activada para detectar un pin al aire:
+// una salida de op-amp conectada mantiene su voltaje; un pin flotante se va al riel.
+float leerAdcConResistenciaMv(int pin, uint8_t modoResistencia) {
+  pinMode(pin, modoResistencia);
   delay(2);
   float mV = leerAdcFiltradoMv(pin, 6, 1);
   pinMode(pin, INPUT);
@@ -1076,7 +1101,7 @@ float leerPHReal(bool& phOkOut) {
   }
   // Detección de pin flotante (placa SEN0169-V2 desconectada): el pulldown interno (~45k)
   // lleva un pin al aire a ~0 mV, mientras el op-amp de la placa sostiene > 50 mV.
-  if (leerAdcConPullDownMv(PIN_PH) < 50.0f) {
+  if (leerAdcConResistenciaMv(PIN_PH, INPUT_PULLDOWN) < 50.0f) {
     phOkOut = false;
     return 0.0f;
   }
@@ -1098,6 +1123,13 @@ float leerPHReal(bool& phOkOut) {
 
 // --- 5.2. Sensor de Conductividad / TDS: TDS Meter V1.0 (GPIO 5, 0-1000 ppm) ---
 float leerEcBaseUsCm(float temperaturaAgua, bool pt100Valida, bool* tdsOkOut) {
+  // Detección de placa TDS desconectada. Se usa PULL-UP (no pull-down como en pH) porque la salida
+  // del TDS Meter V1.0 vale ~0 mV en agua pura: con pull-down no se distinguiría de un pin al aire.
+  // Su salida máxima es ~2300 mV, así que > 2800 mV con pull-up solo ocurre con el pin flotante.
+  if (leerAdcConResistenciaMv(PIN_TDS, INPUT_PULLUP) > 2800.0f) {
+    if (tdsOkOut != nullptr) *tdsOkOut = false;
+    return 0.0f;
+  }
   float mV = leerAdcFiltradoMv(PIN_TDS, 20, 10);
   if (tdsOkOut != nullptr) {
     *tdsOkOut = (ecActivo && mV <= 2500.0f);
@@ -1241,6 +1273,7 @@ bool leerPT100Max31865(float& tempOutC) {
 // Mientras falte el sensor de nivel físico, genera un nivel óptimo realista del tanque (70 % - 79 %).
 // Si el sensor físico se conecta, usa automáticamente la lectura real; cambiar a false para desactivar simulación.
 const bool SIMULAR_NIVEL_SI_FALTA_SENSOR = true;
+bool nivelSimulado = false; // true si la última lectura de nivel fue generada (sensor ausente)
 
 void generarNivelAguaOptimo(float& nivelCmOut, float& nivelPctOut) {
   float tSeg = (float)millis() / 1000.0f;
@@ -1261,6 +1294,7 @@ void generarNivelAguaOptimo(float& nivelCmOut, float& nivelPctOut) {
 }
 
 bool leerNivelLmp633(float& nivelCmOut, float& nivelPctOut) {
+  nivelSimulado = false;
   if (!nivelActivo) {
     nivelCmOut  = 0.0f;
     nivelPctOut = 0.0f;
@@ -1268,9 +1302,10 @@ bool leerNivelLmp633(float& nivelCmOut, float& nivelPctOut) {
   }
 
   // Detectar pin al aire sin resistencia shunt/transmisor usando el pulldown interno (~45k)
-  if (leerAdcConPullDownMv(PIN_NIVEL) < 400.0f) {
+  if (leerAdcConResistenciaMv(PIN_NIVEL, INPUT_PULLDOWN) < 400.0f) {
     if (SIMULAR_NIVEL_SI_FALTA_SENSOR) {
       generarNivelAguaOptimo(nivelCmOut, nivelPctOut);
+      nivelSimulado = true;
       return true;
     }
     nivelCmOut  = 0.0f;
@@ -1288,6 +1323,7 @@ bool leerNivelLmp633(float& nivelCmOut, float& nivelPctOut) {
   if (corrienteMa < 3.5f) {
     if (SIMULAR_NIVEL_SI_FALTA_SENSOR) {
       generarNivelAguaOptimo(nivelCmOut, nivelPctOut);
+      nivelSimulado = true;
       return true;
     }
     nivelCmOut  = 0.0f;
@@ -1315,60 +1351,137 @@ bool leerNivelLmp633(float& nivelCmOut, float& nivelPctOut) {
 float ultimaTempAmbValida = NAN;
 float ultimaHumAmbValida  = NAN;
 int fallosConsecutivosDht = 0;
+unsigned long ultimaDhtValidaMs = 0;
+unsigned long ultimoLogDhtMs    = 0;
+// Detección de trama congelada: un DHT22 sano varía al menos 0.1 en T o HR en 20 min.
+// Un sensor dañado (humedad/condensación) puede devolver siempre la misma trama con checksum válido (ej. 0.0 °C / 10.0 %).
+float dhtCrudaT = NAN, dhtCrudaH = NAN;
+unsigned long dhtCrudaDesdeMs = 0;
+const unsigned long DHT_CONGELADA_MS = 20UL * 60UL * 1000UL;
+const float DHT_SALTO_MAX_TEMP = 8.0f;   // °C entre lecturas separadas < 60 s
+const float DHT_SALTO_MAX_HUM  = 25.0f;  // %HR entre lecturas separadas < 60 s
 
-LecturaSensores leerSensores() {
-  LecturaSensores l;
+void logDhtLimitado(const char* msg) {
+  if (ultimoLogDhtMs != 0 && millis() - ultimoLogDhtMs < 60000UL) return;
+  ultimoLogDhtMs = millis();
+  Serial.println(msg);
+}
 
-  // 1. DHT22 (AM2302) en GPIO 6 (con tolerancia a 2 fallos transitorios por interrupción Wi-Fi)
+bool lecturaDhtPlausible(float t, float h) {
+  // Rango del datasheet AM2302
+  if (t < -40.0f || t > 80.0f || h < 0.0f || h > 100.0f) {
+    logDhtLimitado("[DHT22] Lectura fuera de rango del datasheet: descartada");
+    return false;
+  }
+  // Trama idéntica durante demasiado tiempo -> sensor congelado/dañado
+  unsigned long ahora = millis();
+  if (t != dhtCrudaT || h != dhtCrudaH) {
+    dhtCrudaT = t;
+    dhtCrudaH = h;
+    dhtCrudaDesdeMs = ahora;
+  } else if (ahora - dhtCrudaDesdeMs >= DHT_CONGELADA_MS) {
+    char buf[128];
+    snprintf(buf, sizeof(buf), "[DHT22] Lectura congelada en %.1fC/%.1f%% por mas de 20 min: sensor posiblemente danado", t, h);
+    logDhtLimitado(buf);
+    return false;
+  }
+  // Salto brusco respecto a la última lectura válida reciente -> glitch de la línea de datos
+  if (ultimaDhtValidaMs != 0 && ahora - ultimaDhtValidaMs < 60000UL && !isnan(ultimaTempAmbValida)
+      && (fabsf(t - ultimaTempAmbValida) > DHT_SALTO_MAX_TEMP || fabsf(h - ultimaHumAmbValida) > DHT_SALTO_MAX_HUM)) {
+    logDhtLimitado("[DHT22] Salto brusco descartado (posible ruido en la linea de datos GPIO 6)");
+    return false;
+  }
+  return true;
+}
+
+void leerDhtEn(LecturaSensores& l) {
+  // DHT22 (AM2302) en GPIO 6 (con tolerancia a 2 fallos transitorios por interrupción Wi-Fi)
   if (!dht22Activo) {
     l.dhtOk     = false;
     l.tempAmbC  = 0.0f;
     l.humAmbPct = 0.0f;
+    return;
+  }
+  float tAmb = dht.readTemperature();
+  float hAmb = dht.readHumidity();
+  if (!isnan(tAmb) && !isnan(hAmb) && !lecturaDhtPlausible(tAmb, hAmb)) {
+    tAmb = NAN;  // Trama con checksum válido pero físicamente imposible: se trata como fallo
+    hAmb = NAN;
+  }
+  if (!isnan(tAmb) && !isnan(hAmb)) {
+    ultimaDhtValidaMs     = millis();
+    fallosConsecutivosDht = 0;
+    ultimaTempAmbValida   = tAmb;
+    ultimaHumAmbValida    = hAmb;
+    l.dhtOk               = true;
   } else {
-    float tAmb = dht.readTemperature();
-    float hAmb = dht.readHumidity();
-    if (!isnan(tAmb) && !isnan(hAmb)) {
-      fallosConsecutivosDht = 0;
-      ultimaTempAmbValida   = tAmb;
-      ultimaHumAmbValida    = hAmb;
-      l.dhtOk               = true;
+    fallosConsecutivosDht++;
+    if (fallosConsecutivosDht < 3 && !isnan(ultimaTempAmbValida) && !isnan(ultimaHumAmbValida)) {
+      tAmb    = ultimaTempAmbValida;
+      hAmb    = ultimaHumAmbValida;
+      l.dhtOk = true;
     } else {
-      fallosConsecutivosDht++;
-      if (fallosConsecutivosDht < 3 && !isnan(ultimaTempAmbValida) && !isnan(ultimaHumAmbValida)) {
-        tAmb    = ultimaTempAmbValida;
-        hAmb    = ultimaHumAmbValida;
-        l.dhtOk = true;
-      } else {
-        l.dhtOk = false;
-      }
-    }
-
-    if (l.dhtOk) {
-      l.tempAmbC = tAmb + dht22OffsetTemp;
-      float humAjustada = hAmb + dht22OffsetHum;
-      if (humAjustada < 0.0f) humAjustada = 0.0f;
-      if (humAjustada > 100.0f) humAjustada = 100.0f;
-      l.humAmbPct = humAjustada;
-    } else {
-      l.tempAmbC  = 0.0f;
-      l.humAmbPct = 0.0f;
-      Serial.println("[DHT22] Lectura NaN consecutiva en GPIO 6 - verificar cables +(3V3), out(GPIO 6), -(G)");
+      l.dhtOk = false;
     }
   }
 
-  // 2. PT100 + MAX31865 en Bus SPI (GPIO 10, 11, 12, 13)
-  l.pt100Ok = leerPT100Max31865(l.tempAguaC);
+  if (l.dhtOk) {
+    l.tempAmbC = tAmb + dht22OffsetTemp;
+    float humAjustada = hAmb + dht22OffsetHum;
+    if (humAjustada < 0.0f) humAjustada = 0.0f;
+    if (humAjustada > 100.0f) humAjustada = 100.0f;
+    l.humAmbPct = humAjustada;
+  } else {
+    l.tempAmbC  = 0.0f;
+    l.humAmbPct = 0.0f;
+    logDhtLimitado("[DHT22] Sin lectura valida en GPIO 6 - verificar cables +(3V3), out(GPIO 6), -(G) y el sensor");
+  }
+}
 
-  // 3. Gravity pH Meter V2.0 + Sonda H-101 en GPIO 4
-  l.ph = leerPHReal(l.phOk);
+// PT100 + MAX31865 en Bus SPI (GPIO 10, 11, 12, 13)
+void leerPt100En(LecturaSensores& l) { l.pt100Ok = leerPT100Max31865(l.tempAguaC); }
+// Gravity pH Meter V2.0 + Sonda H-101 en GPIO 4
+void leerPhEn(LecturaSensores& l) { l.ph = leerPHReal(l.phOk); }
+// TDS Meter V1.0 en GPIO 5 (compensado térmicamente con la última temperatura de agua de l)
+void leerTdsEn(LecturaSensores& l) { leerEcYTdsReal(l.tempAguaC, l.pt100Ok, l.ecUsCm, l.tdsPpm, l.tdsOk); }
+// Nivel sumergible LMP633-NCN (4-20 mA) en GPIO 7
+void leerNivelEn(LecturaSensores& l) { l.nivelOk = leerNivelLmp633(l.nivelCm, l.nivelPct); }
 
-  // 4. TDS Meter V1.0 en GPIO 5 (compensado térmicamente con PT100 o tempManual)
-  leerEcYTdsReal(l.tempAguaC, l.pt100Ok, l.ecUsCm, l.tdsPpm, l.tdsOk);
+// Última lectura completa conocida. La consulta de estado cada 3 s solo necesita los flags ok/desconectado,
+// así que refresca el DHT22 y UN sensor lento por consulta (máx. ~200 ms de bloqueo) en vez de los 5 (~1 s).
+LecturaSensores cacheSensores;
+bool cacheSensoresValida  = false;
+int indiceSensorRotativo  = 0;
 
-  // 5. Nivel sumergible LMP633-NCN (4-20 mA) en GPIO 7
-  l.nivelOk = leerNivelLmp633(l.nivelCm, l.nivelPct);
-
+LecturaSensores leerSensores() {
+  LecturaSensores l;
+  leerDhtEn(l);
+  leerPt100En(l);
+  leerPhEn(l);
+  leerTdsEn(l);   // después del PT100: usa su temperatura para la compensación
+  leerNivelEn(l);
+  cacheSensores = l;
+  cacheSensoresValida = true;
   return l;
+}
+
+const LecturaSensores& actualizarSensorRotativo() {
+  if (!cacheSensoresValida) {
+    leerSensores();
+    return cacheSensores;
+  }
+  // El DHT22 se lee en cada consulta: solo bloquea ~6 ms y falla de forma intermitente con Wi-Fi activo,
+  // así su tolerancia (último valor válido hasta 3 fallos seguidos) cubre ~9 s y no ~45 s.
+  leerDhtEn(cacheSensores);
+  // Los sensores lentos (ADC filtrado / conversión PT100, 75-200 ms) rotan: uno por consulta.
+  switch (indiceSensorRotativo) {
+    case 0: leerPt100En(cacheSensores); break;
+    case 1: leerPhEn(cacheSensores); break;
+    case 2: leerTdsEn(cacheSensores); break;
+    default: leerNivelEn(cacheSensores); break;
+  }
+  indiceSensorRotativo = (indiceSensorRotativo + 1) % 4;
+  return cacheSensores;
 }
 
 // ============================================================================
@@ -1625,12 +1738,25 @@ bool ejecutarOtaHttp(const String& url) {
   establecerEstadoLed(LED_PORTAL_CAUTIVO);
   Serial.println("[OTA-HTTP] Descargando firmware: " + url);
 
+  // Cliente propio para la descarga: el global puede tener abierta una sesión keep-alive con el API
+  // y HTTPClient la reutilizaría enviando el GET del firmware al servidor equivocado.
   HTTPClient http;
-  if (!iniciarClienteHttp(http, url, 30000)) {
+  WiFiClientSecure clienteOta;
+  http.setConnectTimeout(4000);
+  http.setTimeout(30000);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setReuse(false);
+  bool iniciado;
+  if (url.startsWith("https://")) {
+    clienteOta.setInsecure();
+    iniciado = http.begin(clienteOta, url);
+  } else {
+    iniciado = http.begin(url);
+  }
+  if (!iniciado) {
     otaEnProgreso = false;
     return false;
   }
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
     Serial.printf("[OTA-HTTP] Error HTTP %d\n", code);
@@ -1998,10 +2124,12 @@ void procesarComandosPendientes(JsonArray comandos) {
         nivelOffsetCm = 0.0f;
         nivelActivo = true;
         float cmBruto = 0.0f, pctDummy = 0.0f;
-        if (leerNivelLmp633(cmBruto, pctDummy)) {
+        if (leerNivelLmp633(cmBruto, pctDummy) && !nivelSimulado) {
           nivelOffsetCm = -cmBruto;
         } else {
+          // Sin transmisor real (lectura simulada o lazo abierto) no hay cero físico que registrar
           nivelOffsetCm = offsetAnterior;
+          Serial.println(" -> Tara de nivel ignorada: no hay lectura real del LMP633.");
         }
         nivelActivo = estabaActivo;
       }
@@ -2072,12 +2200,21 @@ void asignarNumeroJson(JsonObject obj, const char* clave, bool valido, float val
 // ============================================================================
 void registrarContactoApi() {
   ultimoContactoApiMs = millis();
+  falloApiNotificado = false;
   if (modoLocalActivo) {
     modoLocalActivo = false;
     // Telemetría inmediata para que el backend reevalúe las reglas por sensores con datos frescos
     forzarEnvioTelemetriaPendiente = true;
     Serial.println("[MODO LOCAL] API restaurada. El backend retoma el control de los relés automáticos.");
   }
+}
+
+// Aplica el Fail-Safe una sola vez por caída, cuando pasan UMBRAL_FAILSAFE_API_MS sin HTTP 200.
+// Basado en tiempo (no en número de fallos) para que el backoff de consultas no lo retrase.
+void verificarFailSafeApi(const String& motivo) {
+  if (falloApiNotificado) return;
+  if (millis() - ultimoContactoApiMs < UMBRAL_FAILSAFE_API_MS) return;
+  registrarFalloApi(motivo);
 }
 
 void agregarEstadoRelesJson(JsonDocument& doc) {
@@ -2119,6 +2256,7 @@ void evaluarControlLocalReles() {
     } else if (r.reglaTipo == REGLA_CICLO) {
       long durOn = (long)r.cicloOnMin * 60L;
       long periodo = durOn + (long)r.cicloOffMin * 60L;
+      if (periodo <= 0) continue;  // regla corrupta: evitar división por cero (panic)
       long pos;
       if (horaValida) {
         pos = (long)(epoch - (time_t)r.cicloInicioEpoch) % periodo;
@@ -2211,25 +2349,27 @@ bool enviarTelemetriaHttp() {
   Serial.printf("[POST %s] HTTP %d | pH(G4): %.2f | TDS(G5): %.1f ppm | DHT22(G6): %.1fC/%.1f%% | Nivel(G7): %.1f%% | PT100(SPI): %.1fC\n",
                 EP_TELEMETRIA, httpCode, s.ph, s.tdsPpm, s.tempAmbC, s.humAmbPct, s.nivelPct, s.tempAguaC);
   bool ok = (httpCode == 200 || httpCode == 201);
+  String respuesta = "";
   if (ok) {
     fallosHttpConsecutivos = 0;
     registrarContactoApi();
     apagarPortalSiApiActiva();
     establecerEstadoLed(LED_CONECTADO_OK);
     destellarLedEnvio();
-    procesarRespuestaServidor(http.getString());
+    respuesta = http.getString();
   } else {
-    fallosHttpConsecutivos += 4;
+    fallosHttpConsecutivos++;
     establecerEstadoLed(WiFi.status() == WL_CONNECTED ? LED_WIFI_SIN_API : LED_SIN_WIFI);
     if (httpCode < 0) {
       Serial.printf("[HTTP POST] Error de conexión a %s: %s\n", url.c_str(), http.errorToString(httpCode).c_str());
     }
   }
   http.end();
+  // Procesar después de cerrar la petición: los comandos abren sus propias peticiones (ACK, OTA, escaneo)
+  if (ok) procesarRespuestaServidor(respuesta);
 
-  if (!ok && fallosHttpConsecutivos >= MAX_FALLOS_HTTP_PORTAL) {
-    fallosHttpConsecutivos = 0;
-    registrarFalloApi("El servidor API no respondió a los envíos de telemetría · Último código: HTTP " + String(ultimoCodigoHttp) + ".");
+  if (!ok) {
+    verificarFailSafeApi("El servidor API no respondió a los envíos de telemetría · Último código: HTTP " + String(ultimoCodigoHttp) + ".");
   }
   return ok;
 }
@@ -2237,7 +2377,7 @@ bool enviarTelemetriaHttp() {
 void consultarComandosHttp() {
   if (WiFi.status() != WL_CONNECTED || cfgServerUrl.length() == 0) return;
 
-  LecturaSensores s = leerSensores();
+  const LecturaSensores& s = actualizarSensorRotativo();
 
   JsonDocument doc;
   doc["dispositivo_id"] = cfgDeviceId;
@@ -2255,29 +2395,32 @@ void consultarComandosHttp() {
 
   HTTPClient http;
   String url = construirUrlApi(EP_ESTADO);
-  if (!iniciarClienteHttp(http, url, 4000)) return;
+  // API caída: timeouts cortos para no congelar el portal mientras se espera una respuesta que no llega
+  bool degradado = (fallosHttpConsecutivos >= FALLOS_PARA_BACKOFF);
+  if (!iniciarClienteHttp(http, url, degradado ? 3000 : 4000, degradado ? 3000 : 4000)) return;
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-Key", cfgDeviceKey);
 
   int httpCode = http.POST(jsonBody);
   ultimoCodigoHttp = httpCode;
+  String respuesta = "";
   if (httpCode == 200) {
     fallosHttpConsecutivos = 0;
     registrarContactoApi();
     apagarPortalSiApiActiva();
     establecerEstadoLed(LED_CONECTADO_OK);
-    procesarRespuestaServidor(http.getString());
+    respuesta = http.getString();
   } else {
     fallosHttpConsecutivos++;
     establecerEstadoLed(WiFi.status() == WL_CONNECTED ? LED_WIFI_SIN_API : LED_SIN_WIFI);
-    Serial.printf("[HTTP POST] Error %d enviando estado/comandos en %s (fallo %d/%d)\n",
-                  httpCode, url.c_str(), fallosHttpConsecutivos, MAX_FALLOS_HTTP_PORTAL);
+    Serial.printf("[HTTP POST] Error %d enviando estado/comandos en %s (fallo consecutivo %d)\n",
+                  httpCode, url.c_str(), fallosHttpConsecutivos);
   }
   http.end();
+  if (httpCode == 200) procesarRespuestaServidor(respuesta);
 
-  if (fallosHttpConsecutivos >= MAX_FALLOS_HTTP_PORTAL) {
-    fallosHttpConsecutivos = 0;
-    registrarFalloApi("El servidor API no devolvió HTTP 200 · Último código: HTTP " + String(ultimoCodigoHttp) + ".");
+  if (httpCode != 200) {
+    verificarFailSafeApi("El servidor API no devolvió HTTP 200 · Último código: HTTP " + String(ultimoCodigoHttp) + ".");
   }
 }
 
@@ -2461,7 +2604,9 @@ void loop() {
   evaluarControlLocalReles();
 
   unsigned long ahora = millis();
-  if (ahora - ultimaConsultaComandos >= INTERVALO_COMANDOS_MS) {
+  unsigned long intervaloComandos = (fallosHttpConsecutivos >= FALLOS_PARA_BACKOFF)
+      ? INTERVALO_COMANDOS_SIN_API_MS : INTERVALO_COMANDOS_MS;
+  if (ahora - ultimaConsultaComandos >= intervaloComandos) {
     ultimaConsultaComandos = ahora;
     consultarComandosHttp();
   }

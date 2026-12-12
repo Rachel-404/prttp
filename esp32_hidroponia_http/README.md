@@ -23,7 +23,10 @@ Firmware unificado en Arduino C++ (`v1.1.0-http-real`) para el microcontrolador 
 
 ## 2. Requisitos en Arduino IDE
 
-1. Instalar el paquete de placas **esp32 by Espressif Systems** y seleccionar **`ESP32S3 Dev Module`** (Flash `16 MB`, PSRAM `OPI PSRAM`).
+1. Instalar el paquete de placas **esp32 by Espressif Systems** y seleccionar **`ESP32S3 Dev Module`** (Flash `16 MB`, PSRAM `OPI PSRAM`, Partition Scheme **`16M Flash (3MB APP/9.9MB FATFS)`**).
+   * El esquema por defecto solo reserva 1.3 MB por app y el firmware ya ocupa ~1.25 MB. El de 3 MB mantiene las dos particiones OTA y la NVS en la misma dirección (la configuración guardada no se pierde).
+   * **El cambio de esquema solo se aplica grabando por USB**: una actualización OTA (`ACTUALIZAR_FIRMWARE`) no puede modificar la tabla de particiones. Graba por cable una vez con el nuevo esquema; después las OTA funcionan normalmente.
+   * Con `arduino-cli`: `--fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB`
 2. Instalar las librerías desde el Gestor de Bibliotecas:
    * **ArduinoJson** (`v7.x`)
    * **DHT sensor library** (Adafruit) + **Adafruit Unified Sensor**
