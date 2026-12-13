@@ -7,6 +7,7 @@ import com.axion.hidroponia.model.TelemetriaLectura;
 import com.axion.hidroponia.repository.AlertaRepository;
 import com.axion.hidroponia.repository.SensorConfiguracionRepository;
 import com.axion.hidroponia.repository.SensorEstadoRepository;
+import com.axion.hidroponia.repository.SistemaPreferenciasRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,24 +23,138 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class AlertEvaluationService {
 
-    private static final Duration ENFRIAMIENTO_CORREO = Duration.ofMinutes(30);
+    private static final int INTERVALO_CORREO_DEFECTO_MIN = 120;
+    /** Tiempo que un sensor debe seguir caído (o recuperado) antes de avisar, para no avisar por parpadeos. */
+    private static final Duration ESPERA_CAMBIO_SENSOR = Duration.ofMinutes(3);
+    /** Si el nodo dejó de reportar más que esto, la observación pendiente se reinicia. */
+    private static final Duration HUECO_MAXIMO_OBSERVACION = Duration.ofSeconds(90);
+
+    private static final Map<String, String[]> SENSORES_FISICOS = new java.util.LinkedHashMap<>();
+    static {
+        // clave del firmware -> { nombre visible, url de la vista }
+        SENSORES_FISICOS.put("ph", new String[] {"Sensor de pH", "/sensores/ph"});
+        SENSORES_FISICOS.put("tds", new String[] {"Sensor de conductividad (TDS/EC)", "/sensores/ec"});
+        SENSORES_FISICOS.put("pt100", new String[] {"Sensor de temperatura del agua (PT100)", "/sensores/nivel-temperatura?tab=temperatura"});
+        SENSORES_FISICOS.put("dht22", new String[] {"Sensor de temperatura y humedad del aire (DHT22)", "/sensores/temperatura-humedad"});
+        SENSORES_FISICOS.put("nivel", new String[] {"Sensor de nivel del tanque", "/sensores/nivel-temperatura?tab=nivel"});
+    }
+
+    private record CambioPendiente(String objetivo, Instant desde, Instant ultimaVista) {}
 
     private final SensorConfiguracionRepository sensorRepo;
     private final SensorEstadoRepository sensorEstadoRepo;
     private final AlertaRepository alertaRepo;
+    private final SistemaPreferenciasRepository prefsRepo;
     private final EmailAlertService emailAlertService;
     private final Map<String, Instant> ultimoCorreoPorModulo = new ConcurrentHashMap<>();
     private final Map<String, String> ultimoNivelCorreoPorModulo = new ConcurrentHashMap<>();
+    private final Map<String, CambioPendiente> cambiosSensorPendientes = new ConcurrentHashMap<>();
 
     public AlertEvaluationService(
             SensorConfiguracionRepository sensorRepo,
             SensorEstadoRepository sensorEstadoRepo,
             AlertaRepository alertaRepo,
+            SistemaPreferenciasRepository prefsRepo,
             EmailAlertService emailAlertService) {
         this.sensorRepo = sensorRepo;
         this.sensorEstadoRepo = sensorEstadoRepo;
         this.alertaRepo = alertaRepo;
+        this.prefsRepo = prefsRepo;
         this.emailAlertService = emailAlertService;
+    }
+
+    /** Cada cuánto se repite el correo de una alerta que sigue con la misma severidad. */
+    private Duration intervaloRepeticionCorreo() {
+        int min = prefsRepo.findById(1)
+                .map(p -> p.getIntervaloCorreoMin())
+                .orElse(INTERVALO_CORREO_DEFECTO_MIN);
+        if (min < 15 || min > 1440) {
+            min = INTERVALO_CORREO_DEFECTO_MIN;
+        }
+        return Duration.ofMinutes(min);
+    }
+
+    /**
+     * Avisa cuando el firmware reporta un sensor como desconectado durante más de
+     * {@link #ESPERA_CAMBIO_SENSOR}, y cuando vuelve a "ok". "pausado" (apagado a propósito
+     * desde el panel) cierra la alerta sin enviar correo.
+     */
+    @Transactional
+    public void evaluarEstadosSensores(Map<String, Object> estados) {
+        if (estados == null || estados.isEmpty()) {
+            return;
+        }
+        Instant ahora = Instant.now();
+        List<Alerta> loteNuevas = new ArrayList<>();
+
+        for (Map.Entry<String, String[]> sensor : SENSORES_FISICOS.entrySet()) {
+            String clave = sensor.getKey();
+            Object crudo = estados.get(clave);
+            if (crudo == null) {
+                continue;
+            }
+            String estado = String.valueOf(crudo).trim().toLowerCase();
+            boolean ok = "ok".equals(estado);
+            boolean pausado = "pausado".equals(estado);
+            String modulo = "sensor_" + clave;
+
+            boolean alertaActiva = alertaRepo.findTopByModuloOrderByCreadaEnDesc(modulo)
+                    .map(a -> "critico".equalsIgnoreCase(a.getNivel()))
+                    .orElse(false);
+
+            if (pausado && alertaActiva) {
+                alertaRepo.deleteByModulo(modulo);
+                cambiosSensorPendientes.remove(clave);
+                continue;
+            }
+
+            String objetivo = null;
+            if (!ok && !pausado && !alertaActiva) {
+                objetivo = "caido";
+            } else if (ok && alertaActiva) {
+                objetivo = "recuperado";
+            }
+            if (objetivo == null) {
+                cambiosSensorPendientes.remove(clave);
+                continue;
+            }
+
+            CambioPendiente p = cambiosSensorPendientes.get(clave);
+            if (p == null || !p.objetivo().equals(objetivo)
+                    || Duration.between(p.ultimaVista(), ahora).compareTo(HUECO_MAXIMO_OBSERVACION) > 0) {
+                cambiosSensorPendientes.put(clave, new CambioPendiente(objetivo, ahora, ahora));
+                continue;
+            }
+            if (Duration.between(p.desde(), ahora).compareTo(ESPERA_CAMBIO_SENSOR) < 0) {
+                cambiosSensorPendientes.put(clave, new CambioPendiente(objetivo, p.desde(), ahora));
+                continue;
+            }
+            cambiosSensorPendientes.remove(clave);
+
+            String nombre = sensor.getValue()[0];
+            alertaRepo.deleteByModulo(modulo);
+            Alerta alerta = new Alerta();
+            alerta.setModulo(modulo);
+            alerta.setUrlDestino(sensor.getValue()[1]);
+            alerta.setLeida(false);
+            alerta.setCreadaEn(OffsetDateTime.now());
+            if ("caido".equals(objetivo)) {
+                alerta.setNivel("critico");
+                alerta.setTitulo(nombre + " desconectado");
+                alerta.setDetalle("El nodo ESP32-S3 reporta el sensor como \"" + estado
+                        + "\" desde hace más de " + ESPERA_CAMBIO_SENSOR.toMinutes()
+                        + " minutos. Sus lecturas no se registran ni se evalúan hasta que vuelva. Revisa el cableado y la alimentación.");
+            } else {
+                alerta.setNivel("normal");
+                alerta.setTitulo(nombre + " reconectado");
+                alerta.setDetalle("El sensor volvió a reportar lecturas válidas.");
+            }
+            loteNuevas.add(alertaRepo.save(alerta));
+        }
+
+        if (!loteNuevas.isEmpty()) {
+            emailAlertService.enviarLoteAlertasAsync(loteNuevas);
+        }
     }
 
     @Transactional
@@ -75,7 +190,7 @@ public class AlertEvaluationService {
             if (dhtCfg != null && dhtCfg.isActivo() && lectura.getTempAmbC() != null
                     && dhtCfg.getMinNormal() != null && dhtCfg.getMaxNormal() != null) {
                 evaluarRango("dht22_temp", lectura.getTempAmbC(), dhtCfg.getMinNormal(), dhtCfg.getMaxNormal(),
-                        "Temperatura Ambiental", "°C", "/sensores/temperatura-humedad", loteNuevas);
+                        "Temperatura del aire", "°C", "/sensores/temperatura-humedad", loteNuevas);
             }
             evaluarHumedadDht22(dhtCfg, lectura.getHumAmbPct(), loteNuevas);
         }
@@ -143,7 +258,7 @@ public class AlertEvaluationService {
         if (humMin == null || humMax == null || humMin >= humMax) {
             return;
         }
-        evaluarRango("dht22_hum", hum, humMin, humMax, "Humedad Ambiental", "%", "/sensores/temperatura-humedad", loteNuevas);
+        evaluarRango("dht22_hum", hum, humMin, humMax, "Humedad del aire", "%", "/sensores/temperatura-humedad", loteNuevas);
     }
 
     private Double toDouble(Object obj) {
@@ -227,7 +342,7 @@ public class AlertEvaluationService {
         Instant fechaCorreoPrevio = ultimoCorreoPorModulo.get(modulo);
         boolean cambioSeveridad = !nivelActual.equalsIgnoreCase(nivelCorreoPrevio);
         boolean vencioEnfriamiento = fechaCorreoPrevio == null
-                || Duration.between(fechaCorreoPrevio, ahoraInst).compareTo(ENFRIAMIENTO_CORREO) >= 0;
+                || Duration.between(fechaCorreoPrevio, ahoraInst).compareTo(intervaloRepeticionCorreo()) >= 0;
 
         if (cambioSeveridad || vencioEnfriamiento) {
             ultimoNivelCorreoPorModulo.put(modulo, nivelActual);

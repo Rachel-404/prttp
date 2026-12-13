@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import Icono from "./Icono";
 import { leerSesionGuardada } from "../context/AxionContext";
 import { apiGet, apiPost, apiPostBlobUrl } from "../services/apiClient";
 
@@ -1354,9 +1355,7 @@ export default function VoiceOrb() {
                   }
                 }}
               >
-                <span className="material-symbols-outlined voice-orb-ms-icon">
-                  {audioActivo ? "volume_up" : "volume_off"}
-                </span>
+                <Icono nombre={audioActivo ? "volume-2" : "volume-x"} className="voice-orb-ms-icon" />
               </button>
               <button
                 type="button"
@@ -1364,7 +1363,7 @@ export default function VoiceOrb() {
                 title="Escribir consulta manualmente"
                 onClick={() => setMostrarInputManual((v) => !v)}
               >
-                <span className="material-symbols-outlined voice-orb-ms-icon">keyboard</span>
+                <Icono nombre="keyboard" className="voice-orb-ms-icon" />
               </button>
               {(respuesta || transcripcion) && (
                 <button
@@ -1373,7 +1372,7 @@ export default function VoiceOrb() {
                   title="Limpiar conversación"
                   onClick={handleLimpiarHistorial}
                 >
-                  <span className="material-symbols-outlined voice-orb-ms-icon">refresh</span>
+                  <Icono nombre="refresh-cw" className="voice-orb-ms-icon" />
                 </button>
               )}
               <button
@@ -1385,7 +1384,7 @@ export default function VoiceOrb() {
                   setPanelAbierto(false);
                 }}
               >
-                <span className="material-symbols-outlined voice-orb-ms-icon">close</span>
+                <Icono nombre="x" className="voice-orb-ms-icon" />
               </button>
             </div>
           </div>
@@ -1393,7 +1392,7 @@ export default function VoiceOrb() {
           <div className="voice-orb-card-body">
             {!servicioInfo.configurado && (
               <div className="voice-orb-alert">
-                <span className="material-symbols-outlined voice-orb-ms-icon">key</span>
+                <Icono nombre="key-round" className="voice-orb-ms-icon" />
                 <span>
                   Falta configurar <code>IA_API_KEY</code> en el backend para activar respuestas.
                 </span>
@@ -1425,7 +1424,7 @@ export default function VoiceOrb() {
                     title="Repetir audio"
                     onClick={() => hablarTexto(respuesta)}
                   >
-                    <span className="material-symbols-outlined voice-orb-ms-icon sm">play_arrow</span> Escuchar
+                    <Icono nombre="play" className="voice-orb-ms-icon sm" /> Escuchar
                   </button>
                 </div>
                 <p>{respuesta}</p>
@@ -1460,7 +1459,7 @@ export default function VoiceOrb() {
 
             {errorMsg && (
               <div className="voice-orb-error">
-                <span className="material-symbols-outlined voice-orb-ms-icon">error</span>
+                <Icono nombre="circle-alert" className="voice-orb-ms-icon" />
                 <span>{errorMsg}</span>
               </div>
             )}
@@ -1483,7 +1482,7 @@ export default function VoiceOrb() {
                 disabled={estado === "thinking"}
               />
               <button type="submit" disabled={!textoManual.trim() || estado === "thinking"} title="Enviar">
-                <span className="material-symbols-outlined voice-orb-ms-icon">send</span>
+                <Icono nombre="send" className="voice-orb-ms-icon" />
               </button>
             </form>
           )}
@@ -1498,7 +1497,7 @@ export default function VoiceOrb() {
             title="Ver última respuesta"
             onClick={() => setPanelAbierto(true)}
           >
-            <span className="material-symbols-outlined voice-orb-ms-icon">chat</span>
+            <Icono nombre="message-circle" className="voice-orb-ms-icon" />
           </button>
         )}
 
@@ -1516,15 +1515,16 @@ export default function VoiceOrb() {
             className="voice-orb-canvas"
           />
           <span className="voice-orb-mic-badge" aria-hidden="true">
-            <span className="material-symbols-outlined voice-orb-ms-icon xs">
-              {estado === "listening"
-                ? "graphic_eq"
+            <Icono
+              nombre={estado === "listening"
+                ? "audio-lines"
                 : estado === "speaking"
-                ? "stop"
+                ? "square"
                 : estado === "thinking"
-                ? "auto_awesome"
+                ? "sparkles"
                 : "mic"}
-            </span>
+              className="voice-orb-ms-icon xs"
+            />
           </span>
         </button>
       </div>

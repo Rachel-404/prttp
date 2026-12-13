@@ -79,18 +79,18 @@
 
 .badge-conexion.conectado .punto-estado {
     background-color: var(--color-ok-brillante);
-    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+    box-shadow: 0 0 0 3px rgba(143, 209, 79, 0.2);
 }
 
 .badge-conexion.advertencia .punto-estado {
     background-color: var(--color-advertencia);
-    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+    box-shadow: 0 0 0 3px rgba(242, 179, 61, 0.22);
 }
 
 .badge-conexion.critico .punto-estado,
 .badge-conexion.sin-senal .punto-estado {
     background-color: var(--color-critico-brillante);
-    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
+    box-shadow: 0 0 0 3px rgba(255, 107, 91, 0.22);
 }
 
 /* ==========================================================================
@@ -184,7 +184,7 @@ body.tema-claro .rango-referencia .valor-critico {
     display: flex;
     align-items: center;
     padding: 5px 11px;
-    border-top: 1px solid rgba(148, 163, 184, 0.14);
+    border-top: 1px solid rgba(168, 188, 175, 0.14);
 }
 
 body.tema-claro .pie-sensor {
@@ -332,8 +332,8 @@ body.tema-claro .pie-sensor {
 
 .tendencia-rango-btn.activo {
     background-color: rgba(22, 163, 74, 0.16);
-    border-color: rgba(34, 197, 94, 0.38);
-    color: #4ade80;
+    border-color: rgba(143, 209, 79, 0.38);
+    color: #A8E070;
 }
 
 body.tema-claro .tendencia-rango-btn.activo {
@@ -372,7 +372,7 @@ body.tema-claro .selector-tendencia {
 
 .selector-tendencia:focus {
     border-color: var(--color-ok);
-    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16);
+    box-shadow: 0 0 0 3px rgba(143, 209, 79, 0.16);
 }
 
 .selector-tendencia option {
@@ -609,7 +609,7 @@ body.tema-claro .enlace-gestionar-equipos {
 
 .estado-equipo.encendido .punto-estado-equipo {
     background-color: var(--color-ok-brillante);
-    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+    box-shadow: 0 0 0 3px rgba(143, 209, 79, 0.2);
 }
 
 .estado-equipo.apagado {
@@ -703,9 +703,10 @@ body.tema-claro .estado-equipo.apagado {
 }
 
 .dash-tab-btn.activo {
-    background-color: rgba(22, 163, 74, 0.16);
-    border-color: rgba(34, 197, 94, 0.38);
-    color: #4ade80;
+    background-color: var(--acento);
+    border-color: var(--acento);
+    color: var(--acento-texto);
+    font-weight: 700;
 }
 
 body.tema-claro .dash-tab-btn.activo {
@@ -737,9 +738,9 @@ body.tema-claro .dash-tab-btn.activo {
 }
 
 .dash-autorotate-btn.activo {
-    background-color: rgba(56, 189, 248, 0.14);
-    border-color: rgba(56, 189, 248, 0.45);
-    color: #38bdf8;
+    background-color: rgba(94, 179, 246, 0.14);
+    border-color: rgba(94, 179, 246, 0.45);
+    color: #5EB3F6;
 }
 
 body.tema-claro .dash-autorotate-btn.activo {
@@ -755,9 +756,9 @@ body.tema-claro .dash-autorotate-btn.activo {
     z-index: 5;
     padding: 4px 10px;
     border-radius: var(--radio-pill);
-    border: 1px solid rgba(34, 197, 94, 0.35);
+    border: 1px solid rgba(143, 209, 79, 0.35);
     background-color: var(--bg-card);
-    color: #4ade80;
+    color: #A8E070;
     font-family: inherit;
     font-size: 11px;
     font-weight: 700;
@@ -867,21 +868,21 @@ body.tema-claro .btn-reset-zoom:hover {
 }
 
 .pill-analitica.pill-ok {
-    border-color: rgba(34, 197, 94, 0.35);
-    background-color: rgba(34, 197, 94, 0.14);
-    color: #4ade80;
+    border-color: rgba(143, 209, 79, 0.35);
+    background-color: rgba(143, 209, 79, 0.14);
+    color: #A8E070;
 }
 
 .pill-analitica.pill-warn {
-    border-color: rgba(245, 158, 11, 0.38);
-    background-color: rgba(245, 158, 11, 0.14);
-    color: #fbbf24;
+    border-color: rgba(242, 179, 61, 0.38);
+    background-color: rgba(242, 179, 61, 0.14);
+    color: #F2B33D;
 }
 
 .pill-analitica.pill-crit {
-    border-color: rgba(239, 68, 68, 0.4);
-    background-color: rgba(239, 68, 68, 0.14);
-    color: #f87171;
+    border-color: rgba(255, 107, 91, 0.4);
+    background-color: rgba(255, 107, 91, 0.14);
+    color: #FF8A7D;
 }
 
 body.tema-claro .pill-analitica.pill-ok {
@@ -944,7 +945,7 @@ body.tema-claro .grafica-select-tiempo {
 
 .grafica-select-tiempo:focus {
     border-color: var(--color-ok);
-    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16);
+    box-shadow: 0 0 0 3px rgba(143, 209, 79, 0.16);
 }
 
 .grafica-select-tiempo option {
@@ -1008,7 +1009,7 @@ body.tema-claro .grafica-fecha-input {
 
 .grafica-fecha-input:focus {
     border-color: var(--color-ok);
-    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.15);
+    box-shadow: 0 0 0 3px rgba(143, 209, 79, 0.15);
 }
 
 .canvas-analitica-wrap {
@@ -1095,4 +1096,280 @@ body.tema-claro .grafica-fecha-input {
 .card-sensor:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
+}
+
+
+/* Ícono de cada tarjeta KPI (estética A) */
+.dashboard-grid .titulo-card h3 {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dashboard-grid .titulo-card h3 .icono {
+    font-size: 1.25em;
+    color: var(--acento);
+}
+
+
+/* ==========================================================================
+   TARJETAS DE SENSOR ALIGERADAS: qué mide, cuánto marca, en qué estado está
+   Escala de 4 tamaños: 44 (dato) · 18 (unidad) · 14 (nombre) · 12 (chip y nota)
+   ========================================================================== */
+.dashboard-grid {
+    gap: 16px;
+}
+
+.dashboard-grid .card-sensor.kpi {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 0;
+    height: 188px;
+    padding: 16px 16px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radio-lg);
+    box-shadow: none;
+}
+
+.dashboard-grid .card-sensor.kpi.kpi-apagado {
+    background: var(--superficie-apagada);
+}
+
+.kpi-cabecera {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+}
+
+.dashboard-grid .kpi-nombre {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    letter-spacing: 0;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dashboard-grid .kpi-nombre .icono {
+    font-size: 20px;
+    color: var(--acento);
+}
+
+.kpi-apagado .kpi-nombre .icono {
+    color: var(--estado-apagado);
+}
+
+.chip-estado {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: var(--radio-pill);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 16px;
+    white-space: nowrap;
+}
+
+.chip-ok { background: var(--chip-ok-fondo); color: var(--chip-ok-texto); }
+.chip-aviso { background: var(--chip-aviso-fondo); color: var(--chip-aviso-texto); }
+.chip-critico { background: var(--chip-critico-fondo); color: var(--chip-critico-texto); }
+.chip-apagado { background: var(--chip-apagado-fondo); color: var(--chip-apagado-texto); }
+
+.kpi-valor {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 0;
+    min-width: 0;
+    color: var(--text-main);
+}
+
+.kpi-dato {
+    font-size: 44px;
+    font-weight: 800;
+    line-height: 44px;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.kpi-unidad {
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 24px;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.kpi-valor.valor-advertencia .kpi-dato { color: var(--color-advertencia); }
+.kpi-valor.valor-critico .kpi-dato { color: var(--color-critico-brillante); }
+.kpi-apagado .kpi-dato { color: var(--estado-apagado); }
+body.tema-claro .kpi-valor.valor-advertencia .kpi-dato { color: #b45309; }
+body.tema-claro .kpi-valor.valor-critico .kpi-dato { color: var(--color-critico); }
+
+.kpi-chispa {
+    position: relative;
+    height: 36px;
+}
+
+.kpi-chispa .sparkline-canvas {
+    height: 36px !important;
+}
+
+.kpi-medio-wifi {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    font-size: 14px;
+    color: var(--text-muted);
+}
+
+.kpi-medio-wifi svg {
+    flex: none;
+}
+
+.kpi-nota {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 1500px) {
+    .kpi-dato { font-size: 36px; line-height: 40px; }
+}
+
+
+/* ==========================================================================
+   GRÁFICAS ALIGERADAS: título, leyenda con el valor actual, periodo
+   ========================================================================== */
+.grafica-ligera .encabezado-analitica h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 24px;
+    color: var(--text-main);
+}
+
+.grafica-ligera .controles-grafica-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.leyenda-serie {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.leyenda-serie b {
+    color: var(--text-main);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.punto-serie {
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+}
+
+.serie-ph { background: #8FD14F; }
+.serie-ec { background: #F2B33D; }
+.serie-vpd { background: #B79CFF; }
+.serie-humedad { background: #5EB3F6; }
+body.tema-claro .serie-ph { background: #059669; }
+body.tema-claro .serie-ec { background: #d97706; }
+body.tema-claro .serie-vpd { background: #7e22ce; }
+body.tema-claro .serie-humedad { background: #0284c7; }
+
+.grafica-ligera .grafica-select-tiempo {
+    font-size: 14px;
+}
+
+.grafica-ligera .canvas-analitica-wrap {
+    position: relative;
+}
+
+.grafica-vacia {
+    position: absolute;
+    inset: 8px 48px 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 24px;
+    text-align: center;
+    border: 1px dashed var(--borde-control);
+    border-radius: var(--radio-md);
+    background: var(--superficie-apagada);
+}
+
+.grafica-vacia[hidden] {
+    display: none;
+}
+
+.grafica-vacia .icono {
+    font-size: 28px;
+    color: var(--estado-apagado);
+    margin-bottom: 4px;
+}
+
+.grafica-vacia b {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.grafica-vacia span {
+    max-width: 340px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-muted);
+}
+
+/* Las dos gráficas ocupan el alto que queda en pantalla (escritorio) */
+@media (min-width: 1101px) and (min-height: 760px) {
+    .grafica-ligera .canvas-analitica-wrap.protagonista {
+        height: max(320px, calc(100dvh - 434px));
+    }
+}
+
+/* Pestañas y Presentación en la escala: 14 px */
+.dash-tab-btn,
+.dash-tab-btn span,
+.dash-autorotate-btn,
+.dash-autorotate-label {
+    font-size: 14px;
+}
+
+
+/* Franja de alertas: existe en el DOM pero solo se muestra en modo TV */
+.franja-alertas {
+    display: none;
 }

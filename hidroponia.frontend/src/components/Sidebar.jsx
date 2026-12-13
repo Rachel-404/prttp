@@ -1,32 +1,33 @@
 import React, { useEffect, useState } from "react";
+import Icono from "./Icono";
 import { Link, useLocation } from "react-router-dom";
 import { useAxion } from "../context/AxionContext";
 
 const SUBMENU_CONFIG = [
   {
     ruta: "/sensores/ph",
-    icono: "water_ph",
+    icono: "ph",
     texto: "Sensor de pH"
   },
   {
     ruta: "/sensores/ec",
-    icono: "water_ec",
+    icono: "ec",
     texto: "Sensor de EC"
   },
   {
     ruta: "/sensores/nivel-temperatura",
-    icono: "water",
-    texto: "Nivel y Temperatura"
+    icono: "nivel",
+    texto: "Nivel y temperatura"
   },
   {
     ruta: "/sensores/temperatura-humedad",
-    icono: "humidity_percentage",
-    texto: "Temperatura y Humedad"
+    icono: "humedad",
+    texto: "Sensor del aire"
   },
   {
     ruta: "/reles",
-    icono: "bolt",
-    texto: "Control de Equipos"
+    icono: "power",
+    texto: "Control de equipos"
   }
 ];
 
@@ -63,10 +64,8 @@ export default function Sidebar() {
         <ul className="sidebar-lista">
           <li className="sidebar-item">
             <Link to="/" className={`contenedor-opcion${esDashboard ? " activo" : ""}`}>
-              <span className="material-symbols-outlined" aria-hidden="true">
-                dashboard
-              </span>
-              <span>Dashboard Principal</span>
+              <Icono nombre="layout-dashboard" />
+              <span>Dashboard principal</span>
             </Link>
           </li>
 
@@ -80,13 +79,9 @@ export default function Sidebar() {
                 aria-controls="submenu-sensores"
                 onClick={() => setConfigAbierto(!configAbierto)}
               >
-                <span className="material-symbols-outlined" aria-hidden="true">
-                  tune
-                </span>
+                <Icono nombre="sliders-horizontal" />
                 <span className="texto-opcion-sidebar">Configuración</span>
-                <span className="material-symbols-outlined icono-chevron-sidebar" aria-hidden="true">
-                  expand_more
-                </span>
+                <Icono nombre="chevron-down" className="icono-chevron-sidebar" />
               </button>
 
               {configAbierto && (
@@ -96,9 +91,7 @@ export default function Sidebar() {
                     return (
                       <li key={item.ruta} className={`opcionII${activo ? " activo" : ""}`}>
                         <Link to={item.ruta}>
-                          <span className="material-symbols-outlined" aria-hidden="true">
-                            {item.icono}
-                          </span>
+                          <Icono nombre={item.icono} />
                           <span>{item.texto}</span>
                         </Link>
                       </li>
@@ -115,9 +108,7 @@ export default function Sidebar() {
                 to="/nodo-maestro"
                 className={`contenedor-opcion${esNodo ? " activo" : ""}`}
               >
-                <span className="material-symbols-outlined" aria-hidden="true">
-                  memory
-                </span>
+                <Icono nombre="chip" />
                 <span>Controlador</span>
               </Link>
             </li>
@@ -128,11 +119,9 @@ export default function Sidebar() {
               to="/reportes"
               className={`contenedor-opcion${esReportes ? " activo" : ""}`}
             >
-              <span className="material-symbols-outlined" aria-hidden="true">
-                analytics
-              </span>
+              <Icono nombre="chart-column" />
               <span id="sidebar-label-reportes">
-                {esAdministrador ? "Reportes y Respaldos" : "Reportes e Investigación"}
+                {esAdministrador ? "Reportes y respaldos" : "Reportes y datos"}
               </span>
             </Link>
           </li>
@@ -143,10 +132,8 @@ export default function Sidebar() {
                 to="/configuracion"
                 className={`contenedor-opcion${esConfigGeneral ? " activo" : ""}`}
               >
-                <span className="material-symbols-outlined" aria-hidden="true">
-                  person
-                </span>
-                <span>Configuración General</span>
+                <Icono nombre="user" />
+                <span>Configuración general</span>
               </Link>
             </li>
           )}

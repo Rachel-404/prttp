@@ -1,0 +1,91 @@
+/* Hoja · L4 + F1. Ondas estáticas en el fondo; superficies de datos opacas. */
+:root {
+    --bg-navbar: #102017;
+    --bg-sidebar: #0d1711;
+    --bg-main: #101b14;
+    --hoja-luz: rgba(143, 209, 79, 0.035);
+    --hoja-ondas-inferiores: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 180' preserveAspectRatio='none'%3E%3Cg transform='translate(1440 180) scale(-1 -1)'%3E%3Cpath d='M0 80C200 155 320 0 560 50S890 160 1110 65S1350 5 1440 40V0H0Z' fill='%238fd14f' fill-opacity='.04'/%3E%3Cpath d='M0 40C240 115 360 0 650 65S1100 110 1440 10V0H0Z' fill='%2371ac66' fill-opacity='.045'/%3E%3C/g%3E%3C/svg%3E");
+    --hoja-ondas: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 180' preserveAspectRatio='none'%3E%3Cpath d='M0 80C200 155 320 0 560 50S890 160 1110 65S1350 5 1440 40V0H0Z' fill='%238fd14f' fill-opacity='.04'/%3E%3Cpath d='M0 40C240 115 360 0 650 65S1100 110 1440 10V0H0Z' fill='%2371ac66' fill-opacity='.045'/%3E%3C/svg%3E");
+}
+
+body.tema-claro {
+    --bg-navbar: #f1f7eb;
+    --bg-sidebar: #f7faf3;
+    --bg-main: #f3f7ef;
+    --bg-card: #ffffff;
+    --text-main: #183322;
+    --text-muted: #526653;
+    --border-color: #d4e1d1;
+    --hover-bg: #e7f0df;
+    /* Mismas dos superficies amplias del oscuro, cerradas hacia arriba.
+       Verde suave, segundo tono superpuesto y fondo claro debajo. */
+    --hoja-luz: rgba(143, 209, 79, 0.04);
+    --hoja-ondas-inferiores: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 180' preserveAspectRatio='none'%3E%3Cg transform='translate(1440 180) scale(-1 -1)'%3E%3Cpath d='M0 80C200 155 320 0 560 50S890 160 1110 65S1350 5 1440 40V0H0Z' fill='%2371ac66' fill-opacity='.16'/%3E%3Cpath d='M0 40C240 115 360 0 650 65S1100 110 1440 10V0H0Z' fill='%238fd14f' fill-opacity='.09'/%3E%3C/g%3E%3C/svg%3E");
+    --hoja-ondas: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 180' preserveAspectRatio='none'%3E%3Cpath d='M0 80C200 155 320 0 560 50S890 160 1110 65S1350 5 1440 40V0H0Z' fill='%2371ac66' fill-opacity='.16'/%3E%3Cpath d='M0 40C240 115 360 0 650 65S1100 110 1440 10V0H0Z' fill='%238fd14f' fill-opacity='.09'/%3E%3C/svg%3E");
+}
+
+#contenedor-navbar {
+    background-image: var(--hoja-ondas);
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+}
+
+#contenedor-base {
+    /* Reflejo vertical y horizontal: las curvas inferiores se orientan al lado opuesto. */
+    background-image: var(--hoja-ondas), var(--hoja-ondas-inferiores),
+        linear-gradient(180deg, var(--hoja-luz), transparent 280px),
+        linear-gradient(0deg, var(--hoja-luz), transparent 280px);
+    background-size: 100% 230px, 100% 230px, 100% 300px, 100% 300px;
+    background-position: center top, center bottom, center top, center bottom;
+    background-repeat: no-repeat;
+}
+
+.img-logo {
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+    border-radius: 0;
+}
+
+.login-logo-img {
+    object-fit: contain;
+}
+
+/* Huella botánica F2: una sola composición, recortada al pie del menú.
+   La máscara toma el verde del tema y nunca intercepta los controles. */
+#contenedor-sidebar {
+    isolation: isolate;
+    --hojas-posicion: left -90px bottom -56px;
+    --hojas-tamano: 310px 291px;
+    --hojas-opacidad: 0.065;
+}
+
+/* Solo en escritorio: en celulares (768 px o menos) el menú ya es position: fixed
+   (style.css), que también sirve de referencia para la huella, y no hay que pisarlo. */
+@media (min-width: 769px) {
+    #contenedor-sidebar {
+        position: relative;
+    }
+}
+
+body.tema-claro #contenedor-sidebar {
+    --hojas-opacidad: 0.18;
+}
+
+#contenedor-sidebar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--acento);
+    opacity: var(--hojas-opacidad);
+    -webkit-mask: url("/img/hojas-lechuga-contorno.svg") var(--hojas-posicion) / var(--hojas-tamano) no-repeat;
+    mask: url("/img/hojas-lechuga-contorno.svg") var(--hojas-posicion) / var(--hojas-tamano) no-repeat;
+}
+
+@media (max-width: 600px) {
+    #contenedor-base {
+        background-size: 180% 170px, 180% 170px, 100% 240px, 100% 240px;
+    }
+}

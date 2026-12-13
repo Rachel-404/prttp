@@ -45,6 +45,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/alertas").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/configuracion/apariencia").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/reportes/historial", "/api/v1/reportes/exportar").permitAll()
+                // Latido de las TV (APK sin sesión): validado y limitado en PantallaTvService
+                .requestMatchers(HttpMethod.POST, "/api/v1/pantallas/latido").permitAll()
                 // Rutas IoT HTTP para el ESP32-S3 (validadas mediante header X-Device-Key)
                 .requestMatchers("/api/v1/iot/**").permitAll()
                 // Rutas exclusivas del Administrador Único

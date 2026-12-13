@@ -3,7 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { apiGet } from "../../services/apiClient";
 import { useAxion } from "../../context/AxionContext";
 import { evaluarSenalWifi, renderIconoWifiSvg } from "../../utils/wifiSignal.js";
-import { construirModelo, formatearTiempoRelativo } from "./modeloDashboard.js";
+import Icono from "../../components/Icono";
+import { construirModelo, formatearHaceCorto } from "./modeloDashboard.js";
 
 // Último /dashboard/resumen: carga inicial + lo que publica el polling global de AxionContext.
 export function useResumenDashboard() {
@@ -51,11 +52,11 @@ function useAhora(intervaloMs) {
   return ahora;
 }
 
-function BadgeEstado({ id, badge, titulo }) {
+// Estado en una palabra: el color nunca va solo
+function ChipEstado({ id, chip }) {
   return (
-    <span id={`badge-${id}`} className={`badge-conexion ${badge.clase}`} role="status" aria-live="polite" title={titulo}>
-      <span className="punto-estado" aria-hidden="true"></span>
-      <span id={`texto-badge-${id}`}>{badge.texto}</span>
+    <span id={`badge-${id}`} className={`chip-estado chip-${chip.tipo}`} role="status" aria-live="polite">
+      {chip.texto}
     </span>
   );
 }
@@ -91,125 +92,66 @@ function TarjetaKpi({ id, ruta, titulo, esAdmin, className = "card card-sensor",
   );
 }
 
-function TarjetaSensor({ id, sufijo, titulo, ruta, vista, diag, extra, esAdmin, tituloBadge }) {
+// Tres cosas: qué mide, cuánto marca y en qué estado está. Debajo, 24 h con el rango normal como franja.
+function TarjetaSensor({ id, sufijo, titulo, icono, ruta, vista, esAdmin, medio }) {
+  const apagado = vista.chip.tipo === "apagado";
+  const clases = `card card-sensor kpi${apagado ? " kpi-apagado" : ""}`;
   return (
-    <TarjetaKpi id={`card-${sufijo}`} ruta={ruta} titulo={titulo} esAdmin={esAdmin}>
-      <header className="titulo-card">
-        <h3>{titulo}</h3>
-        <BadgeEstado id={sufijo} badge={vista.badge} titulo={tituloBadge} />
+    <TarjetaKpi id={`card-${sufijo}`} ruta={ruta} titulo={titulo} esAdmin={esAdmin} className={clases}>
+      <header className="kpi-cabecera">
+        <h3 className="kpi-nombre"><Icono nombre={icono} />{titulo}</h3>
+        <ChipEstado id={sufijo} chip={vista.chip} />
       </header>
-
-      <div className="cuerpo-sensor" aria-live="polite">
-        <p id={`valor-${sufijo}`} className={`valor-principal ${vista.claseValor}`.trim()}>{vista.texto}</p>
-        <p id={`ref-${sufijo}`} className="rango-referencia">{vista.ref}</p>
-        <p id={`diag-${sufijo}`} className="submetricas-tecnicas" aria-label="Métricas de diagnóstico">{diag}</p>
-        <div className="sparkline-wrap" aria-hidden="true">
+      <p id={`valor-${sufijo}`} className={`kpi-valor ${vista.claseValor || ""}`.trim()} aria-live="polite">
+        <span className="kpi-dato">{vista.numero}</span>
+        {vista.unidad && <span className="kpi-unidad">{vista.unidad}</span>}
+      </p>
+      {medio || (
+        <div className="kpi-chispa" aria-hidden="true">
           <canvas id={`sparkline-${id}`} className="sparkline-canvas"></canvas>
         </div>
-      </div>
-
-      <footer className="pie-sensor">
-        <span id={`extra-${sufijo}`} className="dato-inferior">{extra}</span>
-      </footer>
+      )}
+      <p className="kpi-nota">{vista.nota}</p>
     </TarjetaKpi>
   );
 }
 
-function IndicadorWifi({ esp32 }) {
-  // El SVG se genera solo a partir de números y constantes; el SSID se pinta como texto (React lo escapa).
-  const icono = <span style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: renderIconoWifiSvg(esp32.rssi, esp32.conectado, 15) }} />;
-  if (!esp32.conectado) {
-    return (
-      <span className="wifi-indicador">
-        {icono}
-        <span>Sin conexión</span>
-      </span>
-    );
-  }
-  const info = evaluarSenalWifi(esp32.rssi, true);
+function WifiResumen({ esp32 }) {
+  // El SVG se genera solo a partir de números y constantes.
+  const icono = <span style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: renderIconoWifiSvg(esp32.rssi, esp32.conectado, 16) }} />;
+  const texto = esp32.conectado ? `Wi-Fi ${evaluarSenalWifi(esp32.rssi, true).etiqueta.toLowerCase()}` : "Wi-Fi sin conexión";
   return (
-    <span className="wifi-indicador" title={`Señal ${info.etiqueta}`}>
+    <div id="wifi-esp32" className="kpi-medio-wifi">
       {icono}
-      <span className="wifi-texto-truncado">{esp32.ssid || info.etiqueta}</span>
-    </span>
+      <span>{texto}</span>
+    </div>
   );
 }
 
 export function TarjetasKpi({ modelo }) {
   const { esAdministrador } = useAxion();
   const esAdmin = Boolean(esAdministrador);
-  const ahora = useAhora(15000);
+  const ahora = useAhora(5000);
   const { ec, ph, nivel, tempAgua, dht22, esp32 } = modelo;
+  const vistaEsp32 = {
+    numero: esp32.ultimoTs ? formatearHaceCorto(esp32.ultimoTs, ahora) : "—",
+    unidad: "",
+    claseValor: "",
+    chip: esp32.conectado ? { tipo: "ok", texto: "En línea" } : { tipo: "apagado", texto: "Sin señal" },
+    nota: esp32.ultimoTs ? "desde la última lectura" : "sin registros"
+  };
 
   return (
     <section className="dashboard-grid" aria-label="Monitoreo del cultivo en tiempo real">
+      <TarjetaSensor id="ec" sufijo="ec" titulo="EC" icono="ec" ruta="/sensores/ec" esAdmin={esAdmin} vista={ec} />
+      <TarjetaSensor id="ph" sufijo="ph" titulo="pH" icono="ph" ruta="/sensores/ph" esAdmin={esAdmin} vista={ph} />
+      <TarjetaSensor id="nivel" sufijo="nivel" titulo="Nivel" icono="nivel" ruta="/sensores/nivel-temperatura?tab=nivel" esAdmin={esAdmin} vista={nivel} />
+      <TarjetaSensor id="temp-agua" sufijo="temp-agua" titulo="Agua" icono="temp" ruta="/sensores/nivel-temperatura?tab=temperatura" esAdmin={esAdmin} vista={tempAgua} />
+      <TarjetaSensor id="dht22" sufijo="dht22" titulo="Aire" icono="aire" ruta="/sensores/temperatura-humedad" esAdmin={esAdmin} vista={dht22} />
       <TarjetaSensor
-        id="ec" sufijo="ec" titulo="EC" ruta="/sensores/ec" esAdmin={esAdmin}
-        vista={ec} diag={ec.diag} extra={ec.extra} tituloBadge="Estado de Conductividad"
+        id="esp32" sufijo="esp32" titulo="ESP32-S3" icono="chip" ruta="/nodo-maestro" esAdmin={esAdmin}
+        vista={vistaEsp32} medio={<WifiResumen esp32={esp32} />}
       />
-      <TarjetaSensor
-        id="ph" sufijo="ph" titulo="pH" ruta="/sensores/ph" esAdmin={esAdmin}
-        vista={ph} diag="Analógico ADC1 · GPIO 4" extra="Sonda DFRobot Gravity V2.0"
-      />
-      <TarjetaSensor
-        id="nivel" sufijo="nivel" titulo="Nivel" ruta="/sensores/nivel-temperatura?tab=nivel" esAdmin={esAdmin}
-        vista={nivel} diag="Transmisor 4–20 mA" extra={nivel.extra} tituloBadge="Estado de Nivel de agua"
-      />
-      <TarjetaSensor
-        id="temp-agua" sufijo="temp-agua" titulo="Temp. Agua" ruta="/sensores/nivel-temperatura?tab=temperatura" esAdmin={esAdmin}
-        vista={tempAgua} diag={tempAgua.diag} extra={tempAgua.extra}
-      />
-
-      <TarjetaKpi id="card-dht22" ruta="/sensores/temperatura-humedad" titulo="Microclima" esAdmin={esAdmin}>
-        <header className="titulo-card">
-          <h3>Microclima</h3>
-          <BadgeEstado id="dht22" badge={dht22.badge} />
-        </header>
-
-        <div className="cuerpo-sensor" aria-live="polite">
-          <p id="val-temp-amb" className={`valor-principal ${dht22.temp.clase}`.trim()}>{dht22.temp.texto}</p>
-          <p id="ref-dht22" className="rango-referencia">
-            Humedad: <strong id="val-hum-amb" className={dht22.hum.clase || undefined}>{dht22.hum.texto}</strong>
-          </p>
-          <p className="submetricas-tecnicas" aria-label="Métricas de diagnóstico">DHT22 · Aire y Humedad</p>
-          <div className="sparkline-wrap" aria-hidden="true">
-            <canvas id="sparkline-dht22" className="sparkline-canvas"></canvas>
-          </div>
-        </div>
-
-        <footer className="pie-sensor">
-          <span id="extra-dht22" className="dato-inferior">{dht22.extra}</span>
-        </footer>
-      </TarjetaKpi>
-
-      <TarjetaKpi id="card-microcontrolador" ruta="/nodo-maestro" titulo="ESP32-S3" esAdmin={esAdmin} className="card card-sensor card-sistema">
-        <header className="titulo-card">
-          <h3>ESP32-S3</h3>
-          <BadgeEstado
-            id="esp32"
-            badge={esp32.conectado ? { clase: "conectado", texto: "Conectado" } : { clase: "sin-senal", texto: "Sin señal" }}
-          />
-        </header>
-
-        <ul className="lista-estado-sistema" aria-live="polite">
-          <li className="item-estado-sistema">
-            <span className="etiqueta-sistema">Wi-Fi:</span>
-            <strong id="wifi-esp32" className="valor-sistema"><IndicadorWifi esp32={esp32} /></strong>
-          </li>
-          <li className="item-estado-sistema">
-            <span className="etiqueta-sistema">IP:</span>
-            <strong id="ip-esp32" className="valor-sistema">{esp32.ip}</strong>
-          </li>
-          <li className="item-estado-sistema">
-            <span className="etiqueta-sistema">Lectura:</span>
-            <strong id="actualizacion-esp32" className="valor-sistema">{formatearTiempoRelativo(esp32.ultimoTs, ahora)}</strong>
-          </li>
-        </ul>
-
-        <p className="submetricas-tecnicas submetricas-sistema" aria-label="Métricas de diagnóstico del microcontrolador">
-          {esp32.submetrica}
-        </p>
-      </TarjetaKpi>
     </section>
   );
 }
@@ -234,7 +176,9 @@ export function EstadoEquipos({ reles }) {
           reles.map((r) => (
             <div key={r.canal} className="item-equipo" data-canal={r.canal}>
               <span className="nombre-equipo">
-                {`${r.nombre} · GPIO ${r.pinGpio || "--"}${r.automatico ? " · Auto" : ""}`}
+                {r.nombre}
+                <span className="detalle-equipo">{` · GPIO ${r.pinGpio || "--"}`}</span>
+                {r.automatico ? " · Auto" : ""}
               </span>
               <span id={`dash-estado-rele-${r.canal}`} className={`estado-equipo ${r.encendido ? "encendido" : "apagado"}`}>
                 <span className="punto-estado-equipo" aria-hidden="true"></span>

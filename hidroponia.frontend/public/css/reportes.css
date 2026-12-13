@@ -253,3 +253,36 @@ body.tema-claro .valor-metrica-normal {
         height: 250px;
     }
 }
+
+
+/* Pantallas TV (Controlador) */
+.card-pantallas-tv {
+    margin-top: 30px;
+}
+
+.card-pantallas-tv .pantalla-modelo {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+}
+
+.card-pantallas-tv .pantalla-dato-viejo {
+    color: var(--chip-aviso-texto);
+}
+
+.btn-texto-pantalla {
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--borde-control);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-main);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.btn-texto-pantalla:hover {
+    border-color: var(--estado-critico, #FF6B5B);
+    color: var(--estado-critico, #FF6B5B);
+}

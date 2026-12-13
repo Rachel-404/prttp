@@ -130,6 +130,80 @@ public class ConfiguracionController {
         );
     }
 
+    public static final int MAX_CORREOS_EXTRA = 9;
+    public static final int INTERVALO_MIN = 15;
+    public static final int INTERVALO_MAX = 1440;
+
+    public record NotificacionesRequest(Object correosExtra, Integer intervaloMin) {}
+
+    @GetMapping("/configuracion/notificaciones")
+    public Map<String, Object> obtenerNotificaciones() {
+        SistemaPreferencias prefs = prefsRepo.findById(1).orElseGet(SistemaPreferencias::new);
+        return Map.of(
+                "correoPrincipal", emailAlertService.obtenerCorreoPrincipal(),
+                "correosExtra", EmailAlertService.parsearCorreos(prefs.getCorreosAlertasExtra()),
+                "intervaloMin", prefs.getIntervaloCorreoMin(),
+                "smtpConfigurado", emailAlertService.estaConfigurado(),
+                "maxCorreosExtra", MAX_CORREOS_EXTRA
+        );
+    }
+
+    @PutMapping("/configuracion/notificaciones")
+    public Map<String, Object> actualizarNotificaciones(@RequestBody NotificacionesRequest req) {
+        SistemaPreferencias prefs = prefsRepo.findById(1).orElseGet(SistemaPreferencias::new);
+        String anteriorCorreos = prefs.getCorreosAlertasExtra();
+        Integer anteriorIntervalo = prefs.getIntervaloCorreoMin();
+
+        if (req.correosExtra() != null) {
+            List<String> crudos = new ArrayList<>();
+            if (req.correosExtra() instanceof List<?> lista) {
+                lista.forEach(o -> { if (o != null) crudos.add(String.valueOf(o)); });
+            } else {
+                crudos.add(String.valueOf(req.correosExtra()));
+            }
+            List<String> correos = new ArrayList<>();
+            for (String bloque : crudos) {
+                for (String parte : bloque.split("[,;\\s]+")) {
+                    String c = parte.trim().toLowerCase();
+                    if (c.isEmpty()) continue;
+                    if (!EmailAlertService.esCorreoValido(c)) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Correo no válido: " + c);
+                    }
+                    if (!correos.contains(c)) correos.add(c);
+                }
+            }
+            correos.remove(emailAlertService.obtenerCorreoPrincipal());
+            if (correos.size() > MAX_CORREOS_EXTRA) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Máximo " + MAX_CORREOS_EXTRA + " correos adicionales.");
+            }
+            prefs.setCorreosAlertasExtra(String.join(",", correos));
+        }
+        if (req.intervaloMin() != null) {
+            if (req.intervaloMin() < INTERVALO_MIN || req.intervaloMin() > INTERVALO_MAX) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "El intervalo debe estar entre " + INTERVALO_MIN + " y " + INTERVALO_MAX + " minutos.");
+            }
+            prefs.setIntervaloCorreoMin(req.intervaloMin());
+        }
+        prefs.setActualizadoEn(OffsetDateTime.now());
+        prefsRepo.save(prefs);
+
+        if (!java.util.Objects.equals(anteriorCorreos, prefs.getCorreosAlertasExtra())) {
+            auditService.registrar("Notificaciones", "Destinatarios adicionales",
+                    EmailAlertService.parsearCorreos(anteriorCorreos).size() + " correos",
+                    EmailAlertService.parsearCorreos(prefs.getCorreosAlertasExtra()).size() + " correos");
+        }
+        if (!java.util.Objects.equals(anteriorIntervalo, prefs.getIntervaloCorreoMin())) {
+            auditService.registrar("Notificaciones", "Repetición de alertas",
+                    anteriorIntervalo + " min", prefs.getIntervaloCorreoMin() + " min");
+        }
+
+        Map<String, Object> resp = new LinkedHashMap<>(obtenerNotificaciones());
+        resp.put("mensaje", "Notificaciones por correo actualizadas.");
+        return resp;
+    }
+
     @PostMapping("/configuracion/regenerar-token")
     public Map<String, Object> regenerarToken() {
         AdminCuenta admin = adminRepo.findById(1)
@@ -173,7 +247,15 @@ public class ConfiguracionController {
         return (root, query, cb) -> {
             List<Predicate> preds = new ArrayList<>();
             if (modulo != null && !modulo.isBlank() && !"todos".equalsIgnoreCase(modulo.trim())) {
-                preds.add(cb.like(cb.lower(root.get("modulo")), "%" + modulo.trim().toLowerCase() + "%"));
+                String m = modulo.trim().toLowerCase();
+                if ("aire".equals(m) || "microclima".equals(m)) {
+                    // El DHT22 se llamó «Microclima Ambiental» hasta 2026-12; el historial guarda ambos nombres
+                    preds.add(cb.or(
+                            cb.like(cb.lower(root.get("modulo")), "%microclima%"),
+                            cb.like(cb.lower(root.get("modulo")), "%del aire%")));
+                } else {
+                    preds.add(cb.like(cb.lower(root.get("modulo")), "%" + m + "%"));
+                }
             }
             if (q != null && !q.isBlank()) {
                 String patron = "%" + q.trim().toLowerCase() + "%";

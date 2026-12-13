@@ -202,7 +202,7 @@ export default function initController() {
 
                     const ctx = chart.ctx;
                     ctx.save();
-                    ctx.fillStyle = pluginOpts.color || "rgba(16, 185, 129, 0.10)";
+                    ctx.fillStyle = pluginOpts.color || "rgba(143, 209, 79, 0.10)";
                     ctx.fillRect(area.left, yTop, area.right - area.left, yBottom - yTop);
                     ctx.strokeStyle = pluginOpts.borderColor || "rgba(16, 185, 129, 0.35)";
                     ctx.setLineDash([4, 4]);
@@ -249,17 +249,17 @@ export default function initController() {
                     esClaro: esTemaClaro,
                     esMovil,
                     esTv,
-                    maxTicksX: esMovil ? 5 : (esTv ? 8 : 10),
-                    mostrarTitulosEje: !esMovil,
-                    fontTick: esMovil ? 10 : (esTv ? 11.5 : 11),
-                    texto: esTemaClaro ? "#1e293b" : "#cbd5e1",
-                    textoSuave: esTemaClaro ? "#475569" : "#94a3b8",
-                    grid: esTemaClaro ? "rgba(15, 23, 42, 0.11)" : "rgba(148, 163, 184, 0.13)",
-                    tooltipBg: esTemaClaro ? "#ffffff" : "#0f172a",
-                    tooltipTitle: esTemaClaro ? "#0f172a" : "#f8fafc",
-                    tooltipBody: esTemaClaro ? "#334155" : "#e2e8f0",
-                    tooltipBorder: esTemaClaro ? "#cbd5e1" : "#334155",
-                    pointBorder: esTemaClaro ? "#ffffff" : "#0f172a",
+                    maxTicksX: esMovil ? 4 : 5,
+                    mostrarTitulosEje: false, // la unidad va en la leyenda de la cabecera
+                    fontTick: 12,
+                    texto: esTemaClaro ? "#1e293b" : "#C9D6CD",
+                    textoSuave: esTemaClaro ? "#475569" : "#A8BCAF",
+                    grid: esTemaClaro ? "rgba(15, 23, 42, 0.11)" : "rgba(168, 188, 175, 0.12)",
+                    tooltipBg: esTemaClaro ? "#ffffff" : "#151F1A",
+                    tooltipTitle: esTemaClaro ? "#0f172a" : "#EEF5EF",
+                    tooltipBody: esTemaClaro ? "#334155" : "#C9D6CD",
+                    tooltipBorder: esTemaClaro ? "#cbd5e1" : "#23332B",
+                    pointBorder: esTemaClaro ? "#ffffff" : "#0D1411",
                     colores: esTemaClaro
                         ? {
                             ph: "#059669",
@@ -270,12 +270,12 @@ export default function initController() {
                             aire: "#ea580c"
                         }
                         : {
-                            ph: "#10b981",
-                            ec: "#f59e0b",
-                            vpd: "#a855f7",
-                            humedad: "#38bdf8",
-                            agua: "#06b6d4",
-                            aire: "#f97316"
+                            ph: "#8FD14F",
+                            ec: "#F2B33D",
+                            vpd: "#B79CFF",
+                            humedad: "#5EB3F6",
+                            agua: "#45C4D6",
+                            aire: "#FF9F5A"
                         }
                 };
             }
@@ -541,10 +541,11 @@ export default function initController() {
                         day: "2-digit",
                         month: "2-digit",
                         hour: "2-digit",
-                        minute: "2-digit"
+                        minute: "2-digit",
+                        hourCycle: "h23"
                     });
                 }
-                return d.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
+                return d.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
             }
 
             function obtenerSerieDeGrafica(claveGrafica, claveVar) {
@@ -590,6 +591,17 @@ export default function initController() {
                 params.set("inicio", dIni.toISOString());
                 params.set("fin", dFin.toISOString());
                 return params.toString();
+            }
+
+            // Valor actual de cada serie en la leyenda de la cabecera, y aviso si la gráfica no tiene datos
+            function ponerTexto(id, texto) {
+                const el = document.getElementById(id);
+                if (el) el.textContent = texto;
+            }
+
+            function mostrarVacio(id, vacio) {
+                const el = document.getElementById(id);
+                if (el) el.hidden = !vacio;
             }
 
             function actualizarPill(id, texto, nivel) {
@@ -811,7 +823,7 @@ export default function initController() {
                                 suggestedMin: cfg.sugeridoMin,
                                 suggestedMax: cfg.sugeridoMax,
                                 title: {
-                                    display: true,
+                                    display: tema.mostrarTitulosEje,
                                     text: cfg.tituloEje,
                                     color: tema.texto,
                                     font: { size: 12, weight: "600" }
@@ -825,6 +837,8 @@ export default function initController() {
             }
 
             // 1. Mini Sparklines dentro de cada tarjeta de sensor
+            const COLOR_SPARKLINE = { ec: "ec", ph: "ph", nivel_agua: "agua", temp_agua: "agua", temp_ambiente: "aire" };
+
             function renderizarSparklines() {
                 const mapa = [
                     { id: "sparkline-ec", clave: "ec" },
@@ -843,21 +857,24 @@ export default function initController() {
                     const vals = puntos.map((p) => Number(p.valor)).filter(Number.isFinite);
                     const labels = puntos.map((p) => formatearHora(p.ts));
 
+                    // Color de la serie según el tema y el rango normal como franja
+                    const colorSerie = tema.colores[COLOR_SPARKLINE[clave]] || cfg.color;
                     crearChart(id, canvas, {
                         type: "line",
+                        plugins: [bandaOptimaPlugin],
                         data: {
                             labels,
                             datasets: [
                                 {
                                     data: vals,
-                                    borderColor: cfg.color,
-                                    backgroundColor: cfg.fillColor,
+                                    borderColor: colorSerie,
+                                    backgroundColor: "transparent",
                                     borderWidth: 2,
                                     tension: 0.4,
-                                    fill: true,
+                                    fill: false,
                                     pointRadius: 0,
                                     pointHoverRadius: 3.5,
-                                    pointBackgroundColor: cfg.color
+                                    pointBackgroundColor: colorSerie
                                 }
                             ]
                         },
@@ -866,8 +883,17 @@ export default function initController() {
                             maintainAspectRatio: false,
                             animation: { duration: 200 },
                             interaction: { mode: "index", intersect: false },
+                            layout: { padding: { top: 2, bottom: 2 } },
                             plugins: {
                                 legend: { display: false },
+                                bandaOptima: {
+                                    enabled: true,
+                                    min: cfg.sugeridoMin,
+                                    max: cfg.sugeridoMax,
+                                    yAxisID: "y",
+                                    color: tema.esClaro ? "rgba(21, 128, 61, 0.08)" : "rgba(143, 209, 79, 0.10)",
+                                    borderColor: "transparent"
+                                },
                                 tooltip: {
                                     enabled: vals.length > 0,
                                     backgroundColor: tema.tooltipBg,
@@ -888,7 +914,7 @@ export default function initController() {
                             },
                             scales: {
                                 x: { display: false },
-                                y: { display: false }
+                                y: { display: false, suggestedMin: cfg.sugeridoMin, suggestedMax: cfg.sugeridoMax }
                             }
                         }
                     });
@@ -919,6 +945,9 @@ export default function initController() {
                 } else {
                     actualizarPill("badge-nutritiva", "Sin lecturas", null);
                 }
+                ponerTexto("leyenda-valor-ph", ultPh !== undefined ? ultPh.toFixed(2) : "—");
+                ponerTexto("leyenda-valor-ec", ultEc !== undefined ? `${Math.round(ultEc)} µS/cm` : "—");
+                mostrarVacio("vacio-nutritiva", ultPh === undefined && ultEc === undefined);
 
                 crearChart("nutritiva", canvas, {
                     type: "line",
@@ -931,7 +960,7 @@ export default function initController() {
                                 data: phVals,
                                 yAxisID: "yPh",
                                 borderColor: tema.colores.ph,
-                                backgroundColor: "rgba(16, 185, 129, 0.10)",
+                                backgroundColor: "rgba(143, 209, 79, 0.10)",
                                 borderWidth: labels.length > 120 ? 1.8 : 2.3,
                                 tension: 0.25,
                                 spanGaps: true,
@@ -976,14 +1005,10 @@ export default function initController() {
                                 yAxisID: "yPh",
                                 min: phCfg.sugeridoMin,
                                 max: phCfg.sugeridoMax,
-                                color: tema.esClaro ? "rgba(16, 185, 129, 0.12)" : "rgba(16, 185, 129, 0.10)",
+                                color: tema.esClaro ? "rgba(16, 185, 129, 0.12)" : "rgba(143, 209, 79, 0.10)",
                                 borderColor: "rgba(16, 185, 129, 0.42)"
                             },
-                            legend: {
-                                display: true,
-                                position: "bottom",
-                                labels: { color: tema.texto, boxWidth: 12, usePointStyle: true, padding: 14, font: { size: 12 } }
-                            },
+                            legend: { display: false },
                             tooltip: {
                                 backgroundColor: tema.tooltipBg,
                                 titleColor: tema.tooltipTitle,
@@ -1006,7 +1031,7 @@ export default function initController() {
                                 suggestedMax: phCfg.sugeridoMax + 0.8,
                                 title: { display: tema.mostrarTitulosEje, text: "pH", color: tema.colores.ph, font: { size: tema.fontTick, weight: "700" } },
                                 grid: { color: tema.grid, drawBorder: false },
-                                ticks: { color: tema.texto, font: { size: tema.fontTick } }
+                                ticks: { color: tema.texto, maxTicksLimit: 5, font: { size: tema.fontTick } }
                             },
                             yEc: {
                                 type: "linear",
@@ -1015,7 +1040,7 @@ export default function initController() {
                                 suggestedMax: ecCfg.sugeridoMax + 200,
                                 title: { display: tema.mostrarTitulosEje, text: "EC · µS/cm", color: tema.colores.ec, font: { size: tema.fontTick, weight: "700" } },
                                 grid: { drawOnChartArea: false },
-                                ticks: { color: tema.texto, font: { size: tema.fontTick } }
+                                ticks: { color: tema.texto, maxTicksLimit: 5, font: { size: tema.fontTick } }
                             }
                         }
                     }
@@ -1298,6 +1323,10 @@ export default function initController() {
                 } else {
                     actualizarPill("badge-vpd", "VPD -- kPa", null);
                 }
+                const ultHum = [...hums].reverse().find((v) => v !== null && Number.isFinite(v));
+                ponerTexto("leyenda-valor-vpd", ultVpd !== undefined ? `${ultVpd.toFixed(2)} kPa` : "—");
+                ponerTexto("leyenda-valor-hum", ultHum !== undefined ? `${Math.round(ultHum)} %` : "—");
+                mostrarVacio("vacio-vpd", ultVpd === undefined && ultHum === undefined);
 
                 crearChart("vpd", canvas, {
                     type: "line",
@@ -1353,14 +1382,10 @@ export default function initController() {
                                 yAxisID: "yVpd",
                                 min: 0.8,
                                 max: 1.2,
-                                color: tema.esClaro ? "rgba(16, 185, 129, 0.12)" : "rgba(16, 185, 129, 0.10)",
+                                color: tema.esClaro ? "rgba(16, 185, 129, 0.12)" : "rgba(143, 209, 79, 0.10)",
                                 borderColor: "rgba(16, 185, 129, 0.42)"
                             },
-                            legend: {
-                                display: true,
-                                position: "bottom",
-                                labels: { color: tema.texto, boxWidth: 12, usePointStyle: true, padding: 12, font: { size: 11 } }
-                            },
+                            legend: { display: false },
                             tooltip: {
                                 backgroundColor: tema.tooltipBg,
                                 titleColor: tema.tooltipTitle,
@@ -1381,7 +1406,7 @@ export default function initController() {
                                 suggestedMax: 2.0,
                                 title: { display: tema.mostrarTitulosEje, text: "VPD · kPa", color: tema.colores.vpd, font: { size: tema.fontTick, weight: "700" } },
                                 grid: { color: tema.grid, drawBorder: false },
-                                ticks: { color: tema.texto, font: { size: tema.fontTick } }
+                                ticks: { color: tema.texto, maxTicksLimit: 5, font: { size: tema.fontTick } }
                             },
                             yHum: {
                                 type: "linear",
@@ -1390,7 +1415,7 @@ export default function initController() {
                                 suggestedMax: 100,
                                 title: { display: tema.mostrarTitulosEje, text: "Humedad · %", color: tema.colores.humedad, font: { size: tema.fontTick, weight: "700" } },
                                 grid: { drawOnChartArea: false },
-                                ticks: { color: tema.texto, font: { size: tema.fontTick } }
+                                ticks: { color: tema.texto, maxTicksLimit: 5, font: { size: tema.fontTick } }
                             }
                         }
                     }

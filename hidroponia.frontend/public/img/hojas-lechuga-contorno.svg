@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 300" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="hoja-centro" d="M151 283C132 247 121 204 130 159C121 148 126 138 137 134C125 120 133 109 145 107C134 94 142 81 155 83C152 65 165 57 177 63C183 47 196 48 204 61C220 56 230 65 228 80C245 82 251 95 241 108C257 115 258 129 246 138C256 151 249 165 237 169C229 212 192 254 151 283Z"/>
+    <path id="hoja-frente" d="M153 284C174 244 204 208 238 194C239 181 249 174 261 179C262 164 275 159 285 167C293 153 306 155 313 167C327 168 332 181 323 191C334 201 332 214 320 220C325 234 316 243 302 242C294 265 273 277 248 278C220 290 188 291 153 284Z"/>
+    <!-- Máscaras de oclusión: las hojas delanteras borran el trazado posterior.
+         El hueco queda transparente, sin manchas de relleno en el tema oscuro. -->
+    <mask id="ocultar-fondo" maskUnits="userSpaceOnUse" x="0" y="0" width="340" height="300" style="mask-type:luminance">
+      <rect width="340" height="300" fill="white" stroke="none"/>
+      <use href="#hoja-centro" fill="black" stroke="black" stroke-width="2.8"/>
+      <use href="#hoja-frente" fill="black" stroke="black" stroke-width="2.8"/>
+    </mask>
+    <mask id="ocultar-centro" maskUnits="userSpaceOnUse" x="0" y="0" width="340" height="300" style="mask-type:luminance">
+      <rect width="340" height="300" fill="white" stroke="none"/>
+      <use href="#hoja-frente" fill="black" stroke="black" stroke-width="2.8"/>
+    </mask>
+    <clipPath id="interior-centro"><use href="#hoja-centro"/></clipPath>
+    <clipPath id="interior-frente"><use href="#hoja-frente"/></clipPath>
+  </defs>
+  <!-- Orden de las capas: hoja izquierda, central, delantera. -->
+  <g mask="url(#ocultar-fondo)">
+  <path d="M154 282C120 256 83 242 59 211C48 198 49 190 42 179C31 177 27 169 33 160C19 154 16 143 25 135C11 124 17 111 28 108C18 94 27 84 39 85C36 69 47 61 59 66C63 51 77 52 84 62C96 55 107 62 108 75C124 72 134 82 130 95C145 96 150 108 144 120C158 128 161 143 155 156C166 184 165 225 154 282Z"/>
+  <path d="M154 282C119 224 86 151 62 75M123 224L70 200M108 190L58 162M94 155L44 133M83 123L47 104M113 203L141 160M98 170L130 128M86 137L112 104"/>
+  </g>
+  <g mask="url(#ocultar-centro)">
+    <use href="#hoja-centro"/>
+    <path clip-path="url(#interior-centro)" d="M151 283C171 220 184 147 190 70M165 236L138 201M173 208L141 174M179 176L145 141M184 141L157 110M168 228L211 199M179 193L226 159M184 158L231 125M188 120L218 94"/>
+  </g>
+  <use href="#hoja-frente"/>
+  <path clip-path="url(#interior-frente)" d="M153 284C207 259 259 217 303 179M198 259L211 229M225 243L241 210M254 222L271 190M209 251L245 259M240 232L281 238M268 209L306 214"/>
+</svg>

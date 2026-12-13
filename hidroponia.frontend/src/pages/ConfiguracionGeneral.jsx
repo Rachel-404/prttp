@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import Layout from "../components/Layout";
 import usePageStyles from "../components/usePageStyles";
 import initCtrl1 from "../controllers/configuracion.js";
+import initNotificaciones from "../controllers/notificaciones_correo.js";
 
 const PAGE_CSS = ["/css/configuracion.css"];
 
@@ -10,8 +11,10 @@ export default function ConfiguracionGeneral() {
 
   useEffect(() => {
     const c1 = initCtrl1();
+    const c2 = initNotificaciones();
     return () => {
       if (typeof c1 === 'function') c1();
+      if (typeof c2 === 'function') c2();
     };
   }, []);
 
@@ -88,7 +91,56 @@ export default function ConfiguracionGeneral() {
                     </form>
                 </article>
 
-                
+                <article className="card card-config-ancha">
+                    <header className="titulo-card">
+                        <h3>Notificaciones por Correo</h3>
+                    </header>
+
+                    <form id="form-notificaciones" className="cuerpo-card" noValidate>
+                        <p id="estado-smtp" className="texto-guia">Cargando configuración de correo…</p>
+
+                        <div className="grid-cuenta-campos">
+                            <div className="grupo-campo">
+                                <label htmlFor="correo-principal-alertas" className="etiqueta-campo">Correo Principal</label>
+                                <input type="email" id="correo-principal-alertas" className="campo-control" disabled />
+                                <small className="texto-guia">Es el correo de la cuenta administrativa (también sirve para iniciar sesión). Se cambia en la tarjeta de arriba.</small>
+                            </div>
+
+                            <div className="grupo-campo">
+                                <label htmlFor="intervalo-correo" className="etiqueta-campo">Repetir aviso si la alerta sigue activa</label>
+                                <select id="intervalo-correo" className="campo-control" defaultValue="120">
+                                    <option value="30">Cada 30 minutos</option>
+                                    <option value="60">Cada hora</option>
+                                    <option value="120">Cada 2 horas</option>
+                                    <option value="180">Cada 3 horas</option>
+                                    <option value="360">Cada 6 horas</option>
+                                    <option value="720">Cada 12 horas</option>
+                                    <option value="1440">Una vez al día</option>
+                                </select>
+                                <small className="texto-guia">Los cambios de severidad, la vuelta a la normalidad y la desconexión de un sensor se avisan siempre al momento.</small>
+                            </div>
+
+                            <div className="grupo-campo" style={{ gridColumn: "1 / -1" }}>
+                                <label htmlFor="correos-extra" className="etiqueta-campo">Destinatarios Adicionales</label>
+                                <textarea id="correos-extra" className="campo-control" rows="3" placeholder={"uno por línea, por ejemplo:\ncompanero@gmail.com"}></textarea>
+                                <small id="guia-correos-extra" className="texto-guia">Hasta 9 correos, uno por línea o separados por comas. Todos reciben las mismas alertas.</small>
+                            </div>
+                        </div>
+
+                        <p id="error-notificaciones" className="mensaje-error-form" role="alert" hidden></p>
+
+                        <footer className="acciones-card" style={{ gap: "10px", flexWrap: "wrap" }}>
+                            <button type="button" id="btn-probar-correo" className="btn-modal btn-modal-cancelar">
+                                Enviar Correo de Prueba
+                            </button>
+                            <button type="submit" id="btn-guardar-notificaciones" className="btn-modal btn-modal-activar">
+                                Guardar Notificaciones
+                            </button>
+                        </footer>
+                    </form>
+                </article>
+
+
                 <article className="card card-config-ancha">
                     <header className="titulo-card">
                         <h3>Apariencia y Accesibilidad</h3>
@@ -177,11 +229,12 @@ export default function ConfiguracionGeneral() {
                                     <option value="Conductividad">Conductividad / TDS</option>
                                     <option value="Nivel">Nivel de Agua</option>
                                     <option value="Temperatura del Agua">Temperatura del Agua</option>
-                                    <option value="Microclima">Microclima Ambiental</option>
+                                    <option value="aire">Aire (temperatura y humedad)</option>
                                     <option value="Control de Equipos">Control de Equipos</option>
                                     <option value="Asistente Voz">Asistente Axion</option>
                                     <option value="Nodo ESP32-S3">Controlador Maestro</option>
                                     <option value="Cuenta Administrativa">Cuenta Administrativa</option>
+                                    <option value="Notificaciones">Notificaciones por Correo</option>
                                     <option value="Respaldos y Retención">Respaldos y Retención</option>
                                     <option value="Sistema y Tipografía">Sistema y Tipografía</option>
                                 </select>

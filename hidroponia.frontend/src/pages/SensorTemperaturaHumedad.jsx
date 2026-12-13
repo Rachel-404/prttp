@@ -19,14 +19,14 @@ export default function SensorTemperaturaHumedad() {
     <>
       <Layout plana>
         <header className="encabezado-modulo">
-          <h1>Configuración del Sensor de Temperatura y Humedad Ambiental</h1>
-          <p className="subtitulo-modulo">Control del microclima con sensor digital DHT22, ajuste de desviación y conexión GPIO.</p>
+          <h1>Temperatura y humedad del aire</h1>
+          <p className="subtitulo-modulo">Temperatura y humedad del aire, medidas con el sensor DHT22: alertas, ajuste de desviación y conexión GPIO.</p>
         </header>
 
         <div className="ordenar-div">
           <div className="card">
             <header className="titulo-card">
-              <h3>Alertas y Control del Microclima</h3>
+              <h3>Alertas de temperatura y humedad del aire</h3>
               <button type="button" id="btn-estado-dht22" className="txt-descr activo" aria-pressed="true" aria-live="polite">
                 <span id="estado-dht22">Activo</span>
               </button>
@@ -69,7 +69,7 @@ export default function SensorTemperaturaHumedad() {
 
           <div className="card">
             <header className="titulo-card">
-              <h3>Ajuste de Desviación Ambiental</h3>
+              <h3>Ajuste de desviación del sensor</h3>
             </header>
 
             <div className="cuerpo-card">

@@ -22,7 +22,7 @@ export default function Login() {
         <section className="card login-card" aria-labelledby="login-titulo">
             <header className="login-encabezado">
                 <div className="login-logo-contenedor">
-                    <img className="login-logo-img" src="/img/logo.png" alt="Logo AXIÓN IOT" />
+                    <img className="login-logo-img" src="/img/lechuga-natural-128.png" alt="Logo AXIÓN IOT" />
                 </div>
                 <h1 id="login-titulo" className="login-titulo">AXIÓN - IOT</h1>
                 <p className="login-subtitulo">Acceso al Sistema de Monitoreo y Control Hidropónico</p>

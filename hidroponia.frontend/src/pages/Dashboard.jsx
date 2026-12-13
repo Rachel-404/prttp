@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
+import Icono from "../components/Icono";
 import Layout from "../components/Layout";
 import usePageStyles from "../components/usePageStyles";
 import { TarjetasKpi, EstadoEquipos, useResumenDashboard } from "./dashboard/TarjetasKpi";
+import FranjaAlertas from "./dashboard/FranjaAlertas";
 import initCtrl2 from "../controllers/dashboard_charts.js";
 
 const PAGE_CSS = ["/css/dashboard.css"];
@@ -37,6 +39,17 @@ function BarraFechasGrafica({ id }) {
   );
 }
 
+// Reemplaza un lienzo en blanco: dice qué falta y dónde arreglarlo
+function EstadoVacioGrafica({ id, titulo, texto }) {
+  return (
+    <div id={id} className="grafica-vacia" hidden>
+      <Icono nombre="circle-alert" />
+      <b>{titulo}</b>
+      <span>{texto}</span>
+    </div>
+  );
+}
+
 const OPCIONES_TIEMPO_SERIE = [
   { value: "1h", label: "1 h" },
   { value: "6h", label: "6 h" },
@@ -50,7 +63,8 @@ export default function Dashboard() {
   usePageStyles(PAGE_CSS);
   const modelo = useResumenDashboard();
   const [pestanaActiva, setPestanaActiva] = useState("nutricion");
-  const [autoRotar, setAutoRotar] = useState(false);
+  // En la TV (APK) la Presentación arranca sola: nadie usa el control remoto para cambiar de vista
+  const [autoRotar, setAutoRotar] = useState(() => typeof document !== "undefined" && document.documentElement.classList.contains("axion-tv-mode"));
   const [rangoExplorador, setRangoExplorador] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("axion_dash_periodos_v1") || "{}");
@@ -107,6 +121,9 @@ export default function Dashboard() {
   return (
     <>
       <Layout>
+        {/* FRANJA DE ALERTAS: solo visible en modo TV */}
+        <FranjaAlertas />
+
         {/* FILA ÚNICA COMPACTA DE 6 TARJETAS KPI EN VIVO */}
         <TarjetasKpi modelo={modelo} />
 
@@ -120,8 +137,8 @@ export default function Dashboard() {
               className={`dash-tab-btn${pestanaActiva === "nutricion" ? " activo" : ""}`}
               onClick={() => seleccionarPestana("nutricion")}
             >
-              <span className="material-symbols-outlined dash-tab-icon" aria-hidden="true">monitoring</span>
-              <span>Nutrición y Clima</span>
+              <Icono nombre="activity" className="dash-tab-icon" />
+              <span>Nutrición y clima</span>
             </button>
 
             <button
@@ -131,8 +148,8 @@ export default function Dashboard() {
               className={`dash-tab-btn${pestanaActiva === "salud" ? " activo" : ""}`}
               onClick={() => seleccionarPestana("salud")}
             >
-              <span className="material-symbols-outlined dash-tab-icon" aria-hidden="true">health_metrics</span>
-              <span>Salud y Térmica</span>
+              <Icono nombre="heart-pulse" className="dash-tab-icon" />
+              <span>Salud y térmica</span>
             </button>
 
             <button
@@ -142,8 +159,8 @@ export default function Dashboard() {
               className={`dash-tab-btn${pestanaActiva === "operacion" ? " activo" : ""}`}
               onClick={() => seleccionarPestana("operacion")}
             >
-              <span className="material-symbols-outlined dash-tab-icon" aria-hidden="true">tune</span>
-              <span>Equipos y Tendencia</span>
+              <Icono nombre="sliders-horizontal" className="dash-tab-icon" />
+              <span>Equipos y tendencia</span>
             </button>
           </nav>
 
@@ -154,9 +171,7 @@ export default function Dashboard() {
             title="Alternar rotación automática cada 15 segundos para presentaciones"
             onClick={() => setAutoRotar((prev) => !prev)}
           >
-            <span className="material-symbols-outlined dash-tab-icon" aria-hidden="true">
-              {autoRotar ? "pause_circle" : "play_circle"}
-            </span>
+            <Icono nombre={autoRotar ? "circle-pause" : "circle-play"} className="dash-tab-icon" />
             <span className="dash-autorotate-label">
               {autoRotar ? "Rotando cada 15 s" : "Presentación"}
             </span>
@@ -169,41 +184,41 @@ export default function Dashboard() {
           className={`dash-tab-panel${pestanaActiva === "nutricion" ? " activo" : ""}`}
           hidden={pestanaActiva !== "nutricion"}
         >
-          <section className="analytics-grid analytics-grid-2" aria-label="Solución nutritiva y microclima">
-            <article className="card card-analitica card-analitica-mitad">
+          <section className="analytics-grid analytics-grid-2" aria-label="Solución nutritiva y aire">
+            <article className="card card-analitica card-analitica-mitad grafica-ligera">
               <header className="titulo-card encabezado-analitica">
-                <div>
-                  <h3>Solución Nutritiva: pH vs EC</h3>
-                  <p className="subtitulo-analitica">Correlación en doble eje con banda óptima de pH</p>
-                </div>
+                <h3>Solución nutritiva: pH y EC</h3>
                 <div className="controles-grafica-card">
+                  <span className="leyenda-serie"><i className="punto-serie serie-ph" />pH <b id="leyenda-valor-ph">—</b></span>
+                  <span className="leyenda-serie"><i className="punto-serie serie-ec" />EC <b id="leyenda-valor-ec">—</b></span>
                   <SelectorTiempoGrafica id="nutritiva" opciones={OPCIONES_TIEMPO_SERIE} />
-                  <span id="badge-nutritiva" className="pill-analitica">Sin lecturas</span>
+                  <span id="badge-nutritiva" className="pill-analitica" hidden>Sin lecturas</span>
                 </div>
               </header>
               <div className="cuerpo-analitica">
                 <BarraFechasGrafica id="nutritiva" />
                 <div className="canvas-analitica-wrap protagonista">
-                  <canvas id="grafica-nutritiva" role="img" aria-label="Correlación pH y Conductividad Eléctrica"></canvas>
+                  <canvas id="grafica-nutritiva" role="img" aria-label="pH y conductividad eléctrica en el periodo elegido"></canvas>
+                  <EstadoVacioGrafica id="vacio-nutritiva" titulo="Sin lecturas de pH ni EC" texto="No llegaron datos en este periodo. Revisa los sensores en Configuración." />
                 </div>
               </div>
             </article>
 
-            <article className="card card-analitica card-analitica-mitad">
+            <article className="card card-analitica card-analitica-mitad grafica-ligera">
               <header className="titulo-card encabezado-analitica">
-                <div>
-                  <h3>Microclima y VPD</h3>
-                  <p className="subtitulo-analitica">VPD vs Humedad Relativa</p>
-                </div>
+                <h3>Humedad y VPD del aire</h3>
                 <div className="controles-grafica-card">
+                  <span className="leyenda-serie"><i className="punto-serie serie-vpd" /><abbr title="Déficit de presión de vapor: qué tan seco está el aire para la planta">VPD</abbr> <b id="leyenda-valor-vpd">—</b></span>
+                  <span className="leyenda-serie"><i className="punto-serie serie-humedad" />Humedad <b id="leyenda-valor-hum">—</b></span>
                   <SelectorTiempoGrafica id="vpd" opciones={OPCIONES_TIEMPO_SERIE} />
-                  <span id="badge-vpd" className="pill-analitica">VPD -- kPa</span>
+                  <span id="badge-vpd" className="pill-analitica" hidden>VPD -- kPa</span>
                 </div>
               </header>
               <div className="cuerpo-analitica">
                 <BarraFechasGrafica id="vpd" />
                 <div className="canvas-analitica-wrap protagonista">
-                  <canvas id="grafica-vpd" role="img" aria-label="Gráfica de VPD y Humedad Relativa"></canvas>
+                  <canvas id="grafica-vpd" role="img" aria-label="Déficit de presión de vapor y humedad relativa"></canvas>
+                  <EstadoVacioGrafica id="vacio-vpd" titulo="Sin datos del sensor de aire" texto="El DHT22 no envía lecturas en este periodo. Revisa su conexión en la página del sensor." />
                 </div>
               </div>
             </article>

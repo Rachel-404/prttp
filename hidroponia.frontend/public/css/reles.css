@@ -102,7 +102,7 @@
 
 .estado-rele-badge.encendido .punto-estado-rele {
     background-color: var(--color-ok-brillante);
-    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+    box-shadow: 0 0 0 3px rgba(143, 209, 79, 0.2);
 }
 
 .estado-rele-badge.apagado {
@@ -525,7 +525,7 @@ body.tema-claro .estado-rele-badge.apagado {
 }
 
 .fila-detalle-rele td {
-    background: rgba(148, 163, 184, 0.06);
+    background: rgba(168, 188, 175, 0.06);
     padding: 14px 16px;
 }
 
