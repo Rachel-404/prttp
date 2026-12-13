@@ -109,7 +109,7 @@ export default function Navbar() {
         </button>
 
         <div className="contenedor-titulo">
-          <img className="img-logo" src="/img/lechuga-natural-l4.png" alt="Logo AXIÓN IOT" width="36" height="36" />
+          <img className="img-logo" src="/img/lechuga-natural-128.png" alt="Logo AXIÓN IOT" width="36" height="36" />
           <Link to="/">
             <span className="navbar-titulo">AXIÓN - IOT</span>
           </Link>

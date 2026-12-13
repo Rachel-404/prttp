@@ -54,11 +54,18 @@ body.tema-claro {
 /* Huella botánica F2: una sola composición, recortada al pie del menú.
    La máscara toma el verde del tema y nunca intercepta los controles. */
 #contenedor-sidebar {
-    position: relative;
     isolation: isolate;
     --hojas-posicion: left -90px bottom -56px;
     --hojas-tamano: 310px 291px;
     --hojas-opacidad: 0.065;
+}
+
+/* Solo en escritorio: en celulares (768 px o menos) el menú ya es position: fixed
+   (style.css), que también sirve de referencia para la huella, y no hay que pisarlo. */
+@media (min-width: 769px) {
+    #contenedor-sidebar {
+        position: relative;
+    }
 }
 
 body.tema-claro #contenedor-sidebar {
