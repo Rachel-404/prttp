@@ -104,7 +104,7 @@ public class NodoMaestroController {
 
         agregarFilaSensor(pinout, sensores.get("ph"), estadosHw.get("ph"), "gpioAdc", "4", "ADC1_CH3", "Sensor de pH Industrial");
         agregarFilaSensor(pinout, sensores.get("ec"), estadosHw.get("tds"), "gpioAdc", "5", "ADC1_CH4", "Sensor EC / TDS");
-        agregarFilaSensor(pinout, sensores.get("dht22"), estadosHw.get("dht22"), "pinGpio", "6", "Digital 1-Wire", "DHT22 Microclima Ambiental");
+        agregarFilaSensor(pinout, sensores.get("dht22"), estadosHw.get("dht22"), "pinGpio", "6", "Digital 1-Wire", "DHT22 · Temperatura y humedad del aire");
         agregarFilaSensor(pinout, sensores.get("nivel_agua"), estadosHw.get("nivel"), "pinAdc420", "7", "ADC1_CH6 · 4-20 mA", "Nivel Sumergible LMP633");
 
         SensorConfiguracion pt100 = sensores.get("temp_agua");

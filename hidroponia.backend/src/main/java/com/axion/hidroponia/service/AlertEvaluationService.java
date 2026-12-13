@@ -35,7 +35,7 @@ public class AlertEvaluationService {
         SENSORES_FISICOS.put("ph", new String[] {"Sensor de pH", "/sensores/ph"});
         SENSORES_FISICOS.put("tds", new String[] {"Sensor de conductividad (TDS/EC)", "/sensores/ec"});
         SENSORES_FISICOS.put("pt100", new String[] {"Sensor de temperatura del agua (PT100)", "/sensores/nivel-temperatura?tab=temperatura"});
-        SENSORES_FISICOS.put("dht22", new String[] {"Sensor de temperatura y humedad ambiental (DHT22)", "/sensores/temperatura-humedad"});
+        SENSORES_FISICOS.put("dht22", new String[] {"Sensor de temperatura y humedad del aire (DHT22)", "/sensores/temperatura-humedad"});
         SENSORES_FISICOS.put("nivel", new String[] {"Sensor de nivel del tanque", "/sensores/nivel-temperatura?tab=nivel"});
     }
 
@@ -190,7 +190,7 @@ public class AlertEvaluationService {
             if (dhtCfg != null && dhtCfg.isActivo() && lectura.getTempAmbC() != null
                     && dhtCfg.getMinNormal() != null && dhtCfg.getMaxNormal() != null) {
                 evaluarRango("dht22_temp", lectura.getTempAmbC(), dhtCfg.getMinNormal(), dhtCfg.getMaxNormal(),
-                        "Temperatura Ambiental", "°C", "/sensores/temperatura-humedad", loteNuevas);
+                        "Temperatura del aire", "°C", "/sensores/temperatura-humedad", loteNuevas);
             }
             evaluarHumedadDht22(dhtCfg, lectura.getHumAmbPct(), loteNuevas);
         }
@@ -258,7 +258,7 @@ public class AlertEvaluationService {
         if (humMin == null || humMax == null || humMin >= humMax) {
             return;
         }
-        evaluarRango("dht22_hum", hum, humMin, humMax, "Humedad Ambiental", "%", "/sensores/temperatura-humedad", loteNuevas);
+        evaluarRango("dht22_hum", hum, humMin, humMax, "Humedad del aire", "%", "/sensores/temperatura-humedad", loteNuevas);
     }
 
     private Double toDouble(Object obj) {

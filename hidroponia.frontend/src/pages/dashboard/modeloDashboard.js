@@ -97,8 +97,46 @@ function vistaSensor({ valor, min, max, unidad, decimales, enLinea, hw, prefijoR
     badge,
     mostrarValor,
     texto: mostrarValor ? `${formatearNumero(valor, decimales)} ${unidad}` : `-- ${unidad}`,
-    claseValor: mostrarValor ? CLASES_VALOR[nivelValor] : ""
+    claseValor: mostrarValor ? CLASES_VALOR[nivelValor] : "",
+    // Vista aligerada: número, unidad, estado en una palabra y una nota de una línea
+    numero: mostrarValor ? formatearNumero(valor, decimales) : "—",
+    unidad: mostrarValor ? unidad : "",
+    chip: chipDe(badge, valor, min, max),
+    nota: mostrarValor
+      ? `normal ${formatearNumero(min, decimales)}–${formatearNumero(max, decimales)} ${unidad}`
+      : NOTA_SIN_VALOR[badge.texto] || "sin lecturas recientes"
   };
+}
+
+const NOTA_SIN_VALOR = {
+  Pausado: "sensor pausado",
+  Desconectado: "sin lectura del sensor",
+  "Sin datos": "sin lecturas recientes"
+};
+
+// Estado en una palabra para el chip de la tarjeta (el color nunca va solo)
+function chipDe(badge, valor, min, max) {
+  if (badge.clase === "sin-senal") {
+    return { tipo: "apagado", texto: badge.texto === "Desconectado" ? "Sin señal" : badge.texto };
+  }
+  if (badge.clase === "critico") {
+    return { tipo: "critico", texto: Number.isFinite(valor) && valor < min ? "Baja" : Number.isFinite(valor) && valor > max ? "Alta" : "Crítico" };
+  }
+  if (badge.clase === "advertencia") return { tipo: "aviso", texto: "Atención" };
+  return { tipo: "ok", texto: "Normal" };
+}
+
+// "3 s", "12 min", "2 h": cabe en el dato grande de la tarjeta del controlador
+export function formatearHaceCorto(isoTs, ahora = Date.now()) {
+  if (!isoTs) return "—";
+  const seg = Math.max(0, Math.floor((ahora - new Date(isoTs).getTime()) / 1000));
+  if (!Number.isFinite(seg)) return "—";
+  if (seg < 60) return `${seg} s`;
+  const min = Math.floor(seg / 60);
+  if (min < 60) return `${min} min`;
+  const horas = Math.floor(min / 60);
+  if (horas < 48) return `${horas} h`;
+  return `${Math.floor(horas / 24)} d`;
 }
 
 function buscarSensor(sensores, modulo) {
@@ -223,6 +261,15 @@ export function construirModelo(res) {
     dht22.temp = { texto: `${tAmb.toFixed(1)} °C`, clase: CLASES_VALOR[nT] };
     dht22.hum = { texto: `${hAmb.toFixed(1)} %`, clase: CLASES_VALOR[nH] };
   }
+  dht22.numero = tAmb !== null && dht22.badge.clase !== "sin-senal" ? tAmb.toFixed(1) : "—";
+  dht22.unidad = dht22.numero === "—" ? "" : "°C";
+  dht22.claseValor = dht22.temp.clase;
+  dht22.chip = dht22.badge.clase === "sin-senal"
+    ? chipDe(dht22.badge)
+    : { tipo: { conectado: "ok", advertencia: "aviso", critico: "critico" }[dht22.badge.clase], texto: dht22.badge.texto === "Crítico" ? "Fuera de rango" : dht22.badge.texto === "Advertencia" ? "Atención" : "Normal" };
+  dht22.nota = dht22.numero === "—"
+    ? (NOTA_SIN_VALOR[dht22.badge.texto] || "sin lecturas recientes")
+    : `humedad ${Math.round(hAmb)} % · normal ${Math.round(tMin)}–${Math.round(tMax)} °C`;
 
   // ---- ESP32 ----
   const conectado = Boolean(disp?.conectado);

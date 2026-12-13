@@ -195,10 +195,10 @@ export default function initController() {
             btnEstado.addEventListener("click", () => {
                 const nuevoEstado = !estadoModuloDht22.activo;
                 abrirModalConfirmacion({
-                    titulo: nuevoEstado ? "¿Reactivar sensor ambiental DHT22?" : "¿Pausar sensor ambiental DHT22?",
+                    titulo: nuevoEstado ? "¿Reactivar el sensor del aire (DHT22)?" : "¿Pausar el sensor del aire (DHT22)?",
                     mensaje: nuevoEstado
-                        ? "El sistema reanudará la lectura de temperatura y humedad ambiental."
-                        : "Se suspenderán las alertas del microclima temporalmente.",
+                        ? "El sistema reanudará la lectura de temperatura y humedad del aire."
+                        : "Se suspenderán temporalmente las alertas de temperatura y humedad del aire.",
                     claseBoton: nuevoEstado ? "btn-modal-activar" : "btn-modal-pausar",
                     onAceptar: async () => {
                         const prev = estadoModuloDht22.activo;
@@ -240,7 +240,7 @@ export default function initController() {
 
                 try {
                     await guardarControlEnBackend();
-                    mostrarToast("Configuración del microclima guardada.");
+                    mostrarToast("Configuración del aire guardada.");
                 } catch (err) {
                     mostrarError(errorControl, err.message || "Error al guardar en el servidor.");
                 }
@@ -262,7 +262,7 @@ export default function initController() {
                     }
 
                     abrirModalConfirmacion({
-                        titulo: "¿Aplicar ajuste de desviación ambiental?",
+                        titulo: "¿Aplicar el ajuste de desviación del sensor del aire?",
                         mensaje: `Se guardará un offset de ${offsetTemp.toFixed(1)} °C y ${offsetHum.toFixed(1)} % HR.`,
                         claseBoton: "btn-modal-activar",
                         onAceptar: async () => {
@@ -270,9 +270,9 @@ export default function initController() {
                             estadoModuloDht22.offsetHumedad = Number(offsetHum.toFixed(1));
                             try {
                                 await guardarTecnicoEnBackend();
-                                mostrarToast("Ajuste de desviación ambiental guardado.");
+                                mostrarToast("Ajuste de desviación del aire guardado.");
                             } catch (err) {
-                                mostrarToast(err.message || "Error al guardar el ajuste ambiental.");
+                                mostrarToast(err.message || "Error al guardar el ajuste de desviación del aire.");
                             }
                         }
                     });

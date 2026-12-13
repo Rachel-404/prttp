@@ -247,7 +247,15 @@ public class ConfiguracionController {
         return (root, query, cb) -> {
             List<Predicate> preds = new ArrayList<>();
             if (modulo != null && !modulo.isBlank() && !"todos".equalsIgnoreCase(modulo.trim())) {
-                preds.add(cb.like(cb.lower(root.get("modulo")), "%" + modulo.trim().toLowerCase() + "%"));
+                String m = modulo.trim().toLowerCase();
+                if ("aire".equals(m) || "microclima".equals(m)) {
+                    // El DHT22 se llamó «Microclima Ambiental» hasta 2026-12; el historial guarda ambos nombres
+                    preds.add(cb.or(
+                            cb.like(cb.lower(root.get("modulo")), "%microclima%"),
+                            cb.like(cb.lower(root.get("modulo")), "%del aire%")));
+                } else {
+                    preds.add(cb.like(cb.lower(root.get("modulo")), "%" + m + "%"));
+                }
             }
             if (q != null && !q.isBlank()) {
                 String patron = "%" + q.trim().toLowerCase() + "%";

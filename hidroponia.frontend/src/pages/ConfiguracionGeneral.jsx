@@ -229,7 +229,7 @@ export default function ConfiguracionGeneral() {
                                     <option value="Conductividad">Conductividad / TDS</option>
                                     <option value="Nivel">Nivel de Agua</option>
                                     <option value="Temperatura del Agua">Temperatura del Agua</option>
-                                    <option value="Microclima">Microclima Ambiental</option>
+                                    <option value="aire">Aire (temperatura y humedad)</option>
                                     <option value="Control de Equipos">Control de Equipos</option>
                                     <option value="Asistente Voz">Asistente Axion</option>
                                     <option value="Nodo ESP32-S3">Controlador Maestro</option>

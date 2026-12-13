@@ -1,12 +1,29 @@
 :root {
-    --bg-navbar: #111827;
-    --bg-sidebar: #0f172a;
-    --bg-main: #0b1120;
-    --bg-card: #162032;
-    --text-main: #f8fafc;
-    --text-muted: #94a3b8;
-    --hover-bg: rgba(148, 163, 184, 0.12);
-    --border-color: rgba(148, 163, 184, 0.18);
+    /* Estética A «Hoja» (tema oscuro): verde lechuga como único acento */
+    --bg-navbar: #0A100D;
+    --bg-sidebar: #0A100D;
+    --bg-main: #0D1411;
+    --bg-card: #151F1A;
+    --text-main: #EEF5EF;
+    --text-muted: #A8BCAF;
+    --hover-bg: rgba(143, 209, 79, 0.08);
+    --border-color: #23332B;
+    --acento: #8FD14F;
+    --acento-texto: #0D1411;
+    --acento-suave: rgba(143, 209, 79, 0.14);
+    --acento-fondo-activo: #1A2A1F;
+    /* Chips de estado y tarjeta apagada (sistema de diseño A Hoja) */
+    --chip-ok-fondo: #1F3318;
+    --chip-ok-texto: #A8E070;
+    --chip-aviso-fondo: #3A2E14;
+    --chip-aviso-texto: #F2C46B;
+    --chip-critico-fondo: #3A1F1C;
+    --chip-critico-texto: #FF9A8D;
+    --chip-apagado-fondo: #1E2A24;
+    --chip-apagado-texto: #C9D6CD;
+    --superficie-apagada: #111915;
+    --estado-apagado: #6F8577;
+    --borde-control: #5B7065;
     --font-size-title: 24px;
     --font-size-subtitle: 18px;
     --font-size-base: 14px;
@@ -16,15 +33,15 @@
     /* Semáforo: Verde = Normal/Óptimo */
     --color-ok: #16a34a;
     --color-ok-hover: #15803d;
-    --color-ok-brillante: #22c55e;
+    --color-ok-brillante: #8FD14F;
     --color-ok-suave: #dcfce7;
     /* Semáforo: Naranja = Advertencia */
-    --color-advertencia: #f59e0b;
+    --color-advertencia: #F2B33D;
     --color-advertencia-oscuro: #d97706;
     /* Semáforo: Rojo = Crítico/Pausado */
     --color-critico: #dc2626;
     --color-critico-hover: #b91c1c;
-    --color-critico-brillante: #ef4444;
+    --color-critico-brillante: #FF6B5B;
     --color-critico-borde: #991b1b;
     --color-critico-fondo: #7f1d1d;
     --color-critico-suave: #fee2e2;
@@ -33,15 +50,15 @@
     --color-blanco: #ffffff;
     --color-neutro: #64748b;
     --color-neutro-oscuro: #475569;
-    --color-neutro-claro: #94a3b8;
+    --color-neutro-claro: #A8BCAF;
     /* Radios */
     --radio-sm: 8px;
     --radio-md: 12px;
     --radio-lg: 14px;
     --radio-pill: 999px;
     /* Sombras */
-    --sombra-card: 0 4px 16px rgba(2, 6, 23, 0.28);
-    --sombra-card-hover: 0 10px 26px rgba(2, 6, 23, 0.42);
+    --sombra-card: 0 4px 16px rgba(0, 0, 0, 0.28);
+    --sombra-card-hover: 0 10px 26px rgba(0, 0, 0, 0.42);
     --sombra-popover: 0 12px 24px rgba(0, 0, 0, 0.35);
     --sombra-modal: 0 18px 40px rgba(0, 0, 0, 0.45);
     --sombra-toast: 0 8px 20px rgba(0, 0, 0, 0.3);
@@ -56,6 +73,26 @@ body.tema-claro {
     --text-muted: #475569;
     --hover-bg: #e2e8f0;
     --border-color: #cbd5e1;
+    /* El tema claro conserva sus colores hasta decidir claro u oscuro */
+    --acento: #15803d;
+    --acento-texto: #ffffff;
+    --acento-suave: #dcfce7;
+    --acento-fondo-activo: #dcfce7;
+    --chip-ok-fondo: #dcfce7;
+    --chip-ok-texto: #166534;
+    --chip-aviso-fondo: #fef3c7;
+    --chip-aviso-texto: #92400e;
+    --chip-critico-fondo: #fee2e2;
+    --chip-critico-texto: #b91c1c;
+    --chip-apagado-fondo: #f1f5f9;
+    --chip-apagado-texto: #475569;
+    --superficie-apagada: #f8fafc;
+    --estado-apagado: #64748b;
+    --borde-control: #7b8798;
+    --color-ok-brillante: #22c55e;
+    --color-advertencia: #f59e0b;
+    --color-critico-brillante: #ef4444;
+    --color-neutro-claro: #94a3b8;
     --sombra-card: 0 2px 10px rgba(15, 23, 42, 0.06);
     --sombra-card-hover: 0 8px 22px rgba(15, 23, 42, 0.12);
 }
@@ -111,7 +148,7 @@ a {
 
 .layout-container {
     display: grid;
-    grid-template-columns: 244px minmax(0, 1fr);
+    grid-template-columns: 232px minmax(0, 1fr);
     grid-template-rows: var(--navbar-height) minmax(0, 1fr);
     grid-template-areas:
         "navbar navbar"
@@ -176,15 +213,23 @@ body.tema-claro .opcionII:hover {
     color: #0f172a;
 }
 
-.material-symbols-outlined {
+.icono {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 1em;
     height: 1em;
+    font-size: 24px;
+    line-height: 1;
     overflow: hidden;
     white-space: nowrap;
     flex-shrink: 0;
+}
+
+.icono svg {
+    display: block;
+    width: 1em;
+    height: 1em;
 }
 
 /*CARD GENERAL*/
@@ -495,7 +540,7 @@ body.tema-claro .opcionII:hover {
     color: var(--text-main);
 }
 
-.btn-ayuda-campo .material-symbols-outlined {
+.btn-ayuda-campo .icono {
     font-size: var(--font-size-subtitle);
 }
 
@@ -927,7 +972,7 @@ body.tema-claro .opcionII:hover {
 }
 
 .card-sensor:hover {
-    border-color: rgba(34, 197, 94, 0.45);
+    border-color: rgba(143, 209, 79, 0.45);
     box-shadow: var(--sombra-card-hover);
     transform: translateY(-2px);
 }
@@ -935,7 +980,7 @@ body.tema-claro .opcionII:hover {
 .campo-control:focus {
     outline: none;
     border-color: var(--color-ok-brillante);
-    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
+    box-shadow: 0 0 0 3px rgba(143, 209, 79, 0.18);
 }
 
 .valor-principal {
@@ -962,19 +1007,19 @@ body.tema-claro .opcionII:hover {
 }
 
 .badge-conexion.conectado {
-    background-color: rgba(34, 197, 94, 0.12);
-    border-color: rgba(34, 197, 94, 0.35);
+    background-color: rgba(143, 209, 79, 0.12);
+    border-color: rgba(143, 209, 79, 0.35);
 }
 
 .badge-conexion.advertencia {
-    background-color: rgba(245, 158, 11, 0.12);
-    border-color: rgba(245, 158, 11, 0.35);
+    background-color: rgba(242, 179, 61, 0.12);
+    border-color: rgba(242, 179, 61, 0.35);
 }
 
 .badge-conexion.critico,
 .badge-conexion.sin-senal {
-    background-color: rgba(239, 68, 68, 0.12);
-    border-color: rgba(239, 68, 68, 0.35);
+    background-color: rgba(255, 107, 91, 0.12);
+    border-color: rgba(255, 107, 91, 0.35);
 }
 
 ::-webkit-scrollbar {
@@ -987,10 +1032,10 @@ body.tema-claro .opcionII:hover {
 }
 
 ::-webkit-scrollbar-thumb {
-    background: rgba(148, 163, 184, 0.28);
+    background: rgba(168, 188, 175, 0.28);
     border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: rgba(148, 163, 184, 0.48);
+    background: rgba(168, 188, 175, 0.48);
 }
