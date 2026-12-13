@@ -1356,7 +1356,7 @@ body.tema-claro .serie-humedad { background: #0284c7; }
 /* Las dos gráficas ocupan el alto que queda en pantalla (escritorio) */
 @media (min-width: 1101px) and (min-height: 760px) {
     .grafica-ligera .canvas-analitica-wrap.protagonista {
-        height: max(320px, calc(100dvh - 430px));
+        height: max(320px, calc(100dvh - 434px));
     }
 }
 

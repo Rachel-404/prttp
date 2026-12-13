@@ -22,7 +22,7 @@ const SUBMENU_CONFIG = [
   {
     ruta: "/sensores/temperatura-humedad",
     icono: "humedad",
-    texto: "Temperatura y humedad"
+    texto: "Sensor del aire"
   },
   {
     ruta: "/reles",
@@ -121,7 +121,7 @@ export default function Sidebar() {
             >
               <Icono nombre="chart-column" />
               <span id="sidebar-label-reportes">
-                {esAdministrador ? "Reportes y respaldos" : "Reportes e investigación"}
+                {esAdministrador ? "Reportes y respaldos" : "Reportes y datos"}
               </span>
             </Link>
           </li>
