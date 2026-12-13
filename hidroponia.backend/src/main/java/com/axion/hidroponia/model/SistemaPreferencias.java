@@ -1,5 +1,6 @@
 package com.axion.hidroponia.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -44,6 +45,20 @@ public class SistemaPreferencias {
 
     @Column(name = "actualizado_en", nullable = false)
     private OffsetDateTime actualizadoEn = OffsetDateTime.now();
+
+    // GET /configuracion/apariencia es público: estos campos no se serializan.
+    @JsonIgnore
+    @Column(name = "correos_alertas_extra", nullable = false, length = 1000)
+    private String correosAlertasExtra = "";
+
+    @JsonIgnore
+    @Column(name = "intervalo_correo_min", nullable = false)
+    private Integer intervaloCorreoMin = 120;
+
+    public String getCorreosAlertasExtra() { return correosAlertasExtra; }
+    public void setCorreosAlertasExtra(String correosAlertasExtra) { this.correosAlertasExtra = correosAlertasExtra; }
+    public Integer getIntervaloCorreoMin() { return intervaloCorreoMin; }
+    public void setIntervaloCorreoMin(Integer intervaloCorreoMin) { this.intervaloCorreoMin = intervaloCorreoMin; }
 
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }

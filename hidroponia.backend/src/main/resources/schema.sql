@@ -139,6 +139,11 @@ CREATE TABLE IF NOT EXISTS sistema_preferencias (
     actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Notificaciones por correo: destinatarios adicionales (separados por coma) y
+-- cada cuántos minutos se repite el aviso de una alerta que sigue activa.
+ALTER TABLE sistema_preferencias ADD COLUMN IF NOT EXISTS correos_alertas_extra VARCHAR(1000) NOT NULL DEFAULT '';
+ALTER TABLE sistema_preferencias ADD COLUMN IF NOT EXISTS intervalo_correo_min INTEGER NOT NULL DEFAULT 120;
+
 -- 9. Cola de Comandos HTTP (Backend -> ESP32-S3)
 CREATE TABLE IF NOT EXISTS comandos_pendientes (
     id BIGSERIAL PRIMARY KEY,
