@@ -113,6 +113,7 @@ public class TelemetryService {
             se.setActualizadoEn(ahora);
             sensorEstadoRepo.save(se);
         }
+        alertEvaluationService.evaluarEstadosSensores(estados);
     }
 
     @Transactional

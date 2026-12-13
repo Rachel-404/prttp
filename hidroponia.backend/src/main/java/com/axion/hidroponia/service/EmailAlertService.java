@@ -3,6 +3,7 @@ package com.axion.hidroponia.service;
 import com.axion.hidroponia.model.AdminCuenta;
 import com.axion.hidroponia.model.Alerta;
 import com.axion.hidroponia.repository.AdminCuentaRepository;
+import com.axion.hidroponia.repository.SistemaPreferenciasRepository;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,18 +36,24 @@ public class EmailAlertService {
         return t;
     });
 
+    private static final java.util.regex.Pattern PATRON_CORREO =
+            java.util.regex.Pattern.compile("^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$");
+
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final AdminCuentaRepository adminRepo;
+    private final SistemaPreferenciasRepository prefsRepo;
     private final String smtpUser;
     private final String smtpPass;
 
     public EmailAlertService(
             ObjectProvider<JavaMailSender> mailSenderProvider,
             AdminCuentaRepository adminRepo,
+            SistemaPreferenciasRepository prefsRepo,
             @Value("${spring.mail.username:}") String smtpUser,
             @Value("${spring.mail.password:}") String smtpPass) {
         this.mailSenderProvider = mailSenderProvider;
         this.adminRepo = adminRepo;
+        this.prefsRepo = prefsRepo;
         this.smtpUser = smtpUser != null ? smtpUser.trim() : "";
         this.smtpPass = smtpPass != null ? smtpPass.trim() : "";
     }
@@ -65,10 +72,11 @@ public class EmailAlertService {
             return;
         }
 
-        String destino = obtenerCorreoDestino();
-        if (destino.isBlank()) {
+        java.util.List<String> destinos = obtenerDestinatarios();
+        if (destinos.isEmpty()) {
             return;
         }
+        String destino = String.join(", ", destinos);
 
         java.util.List<Alerta> copia = java.util.List.copyOf(alertas);
 
@@ -122,7 +130,7 @@ public class EmailAlertService {
                         filas.toString()
                 );
 
-                enviarHtml(destino, asunto, html);
+                enviarHtml(destinos, asunto, html);
                 log.info("Correo consolidado enviado a {} ({} alertas) -> {}", destino, copia.size(), asunto);
             } catch (Exception e) {
                 log.warn("No se pudo enviar correo consolidado a {}: {}", destino, e.getMessage());
@@ -135,11 +143,12 @@ public class EmailAlertService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Falta configurar SMTP_USER y SMTP_PASS en el archivo .env del backend.");
         }
-        String destino = obtenerCorreoDestino();
-        if (destino.isBlank()) {
+        java.util.List<String> destinos = obtenerDestinatarios();
+        if (destinos.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "No hay un correo de alertas configurado en la cuenta administrativa.");
         }
+        String destino = String.join(", ", destinos);
         String html = """
                 <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;background:#0f172a;color:#f8fafc;border-radius:12px;overflow:hidden;border:1px solid #334155">
                   <div style="padding:16px 20px;background:#111827;border-bottom:1px solid #1e293b">
@@ -152,7 +161,8 @@ public class EmailAlertService {
                 </div>
                 """;
         try {
-            enviarHtml(destino, "AXIÓN-IOT · Prueba de alertas por correo", html);
+            enviarHtml(destinos, "AXIÓN-IOT · Prueba de alertas por correo", html);
+            log.info("Correo de prueba enviado a {}", destino);
             return destino;
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
@@ -160,15 +170,56 @@ public class EmailAlertService {
         }
     }
 
-    private String obtenerCorreoDestino() {
+    /** Correo de la cuenta administrativa (también es el usuario de inicio de sesión). */
+    public String obtenerCorreoPrincipal() {
         AdminCuenta admin = adminRepo.findById(1).orElse(null);
         if (admin == null || admin.getCorreo() == null) {
             return "";
         }
-        return admin.getCorreo().trim();
+        return admin.getCorreo().trim().toLowerCase();
     }
 
-    private void enviarHtml(String destino, String asunto, String html) throws Exception {
+    /** Correos adicionales guardados en las preferencias del sistema. */
+    public java.util.List<String> obtenerCorreosExtra() {
+        return prefsRepo.findById(1)
+                .map(p -> parsearCorreos(p.getCorreosAlertasExtra()))
+                .orElse(java.util.List.of());
+    }
+
+    /** Principal primero, luego los adicionales, sin repetidos. */
+    public java.util.List<String> obtenerDestinatarios() {
+        java.util.LinkedHashSet<String> todos = new java.util.LinkedHashSet<>();
+        String principal = obtenerCorreoPrincipal();
+        if (!principal.isBlank()) {
+            todos.add(principal);
+        }
+        todos.addAll(obtenerCorreosExtra());
+        return java.util.List.copyOf(todos);
+    }
+
+    /**
+     * Separa por coma, punto y coma, espacios o saltos de línea; pasa a minúsculas,
+     * quita repetidos y descarta lo que no tenga forma de correo.
+     */
+    public static java.util.List<String> parsearCorreos(String texto) {
+        if (texto == null || texto.isBlank()) {
+            return java.util.List.of();
+        }
+        java.util.LinkedHashSet<String> salida = new java.util.LinkedHashSet<>();
+        for (String parte : texto.split("[,;\\s]+")) {
+            String c = parte.trim().toLowerCase();
+            if (!c.isEmpty() && esCorreoValido(c)) {
+                salida.add(c);
+            }
+        }
+        return java.util.List.copyOf(salida);
+    }
+
+    public static boolean esCorreoValido(String correo) {
+        return correo != null && correo.length() <= 254 && PATRON_CORREO.matcher(correo).matches();
+    }
+
+    private void enviarHtml(java.util.List<String> destinos, String asunto, String html) throws Exception {
         JavaMailSender sender = mailSenderProvider.getIfAvailable();
         if (sender == null) {
             throw new IllegalStateException("JavaMailSender no disponible");
@@ -176,7 +227,7 @@ public class EmailAlertService {
         MimeMessage mime = sender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(mime, "UTF-8");
         helper.setFrom(smtpUser, "AXIÓN-IOT");
-        helper.setTo(destino);
+        helper.setTo(destinos.toArray(String[]::new));
         helper.setSubject(asunto);
         helper.setText(html, true);
         sender.send(mime);
