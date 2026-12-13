@@ -174,7 +174,7 @@ VALUES (
     '[
       {"gpio":"GPIO 4","interfaz":"ADC1_CH3","modulo":"Sensor de pH Industrial","estado":"Normal"},
       {"gpio":"GPIO 5","interfaz":"ADC1_CH4","modulo":"Sensor EC / TDS","estado":"Normal"},
-      {"gpio":"GPIO 6","interfaz":"Digital 1-Wire","modulo":"DHT22 Microclima Ambiental","estado":"Normal"},
+      {"gpio":"GPIO 6","interfaz":"Digital 1-Wire","modulo":"DHT22 · Temperatura y humedad del aire","estado":"Normal"},
       {"gpio":"GPIO 7","interfaz":"ADC1_CH6","modulo":"Nivel Sumergible LMP633","estado":"Normal"},
       {"gpio":"GPIO 10, 11, 12, 13","interfaz":"Bus SPI","modulo":"Sonda PT100 + MAX31865","estado":"Normal"},
       {"gpio":"GPIO 16, 17, 18, 8","interfaz":"Salida Digital","modulo":"Módulo 4 Relés #1 HW-316","estado":"Normal"},
@@ -187,7 +187,7 @@ INSERT INTO sensor_configuracion (modulo, nombre, activo, min_normal, max_normal
 ('ph', 'Sensor de pH Industrial', TRUE, 5.5, 6.5, '{"gpioAdc":"4","atenuacionAdc":"11db","voltajeNeutroMv":1500.0,"voltajeAcidoMv":2032.44,"calPh400":4.00,"calPh686":7.00,"calPh918":9.18,"estandar":"NIST"}'::jsonb),
 ('nivel_agua', 'Nivel de Agua', TRUE, 20, 90, '{"unidadPrincipal":"pct","nivelMinCm":15,"nivelMaxCm":90,"resistenciaShunt":150,"offsetCm":0.0,"rangoCapsula":"C203G","pinAdc420":"7","litros":350}'::jsonb),
 ('temp_agua', 'Temperatura del Agua', TRUE, 18.0, 24.0, '{"compensarOtros":true,"tipoConexion":"3_hilos","pinCs":"10","rrefOhmios":430.0,"filtroRed":"60Hz","offsetCelsius":0.0}'::jsonb),
-('dht22', 'Microclima Ambiental', TRUE, 18.0, 28.0, '{"pinGpio":"6","tempMin":18.0,"tempMax":28.0,"humMin":50.0,"humMax":80.0,"offsetTemperatura":0.0,"offsetHumedad":0.0}'::jsonb)
+('dht22', 'Temperatura y humedad del aire', TRUE, 18.0, 28.0, '{"pinGpio":"6","tempMin":18.0,"tempMax":28.0,"humMin":50.0,"humMax":80.0,"offsetTemperatura":0.0,"offsetHumedad":0.0}'::jsonb)
 ON CONFLICT (modulo) DO NOTHING;
 
 UPDATE sensor_configuracion
@@ -249,3 +249,25 @@ INSERT INTO sensor_estados (sensor, dispositivo_id, estado) VALUES
 ('dht22', 'ESP32_HIDRO_01', 'desconectado'),
 ('nivel', 'ESP32_HIDRO_01', 'desconectado')
 ON CONFLICT (sensor) DO NOTHING;
+
+-- Pantallas TV (APK en Android TV): cada una envía un latido cada minuto.
+-- Si una calla más de axion.tv.silencio-min minutos, se crea una alerta y se envía correo.
+CREATE TABLE IF NOT EXISTS pantallas_tv (
+    id VARCHAR(40) PRIMARY KEY,
+    nombre VARCHAR(60) NOT NULL DEFAULT 'TV',
+    version_app VARCHAR(40),
+    modelo VARCHAR(120),
+    ultimo_dato TIMESTAMPTZ,
+    ultimo_latido TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    en_linea BOOLEAN NOT NULL DEFAULT TRUE,
+    creada_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Nombre estándar del DHT22 (antes «Microclima Ambiental»): igual al que muestra la web.
+-- Solo cambia filas con el nombre viejo; el historial de auditoría no se reescribe.
+UPDATE sensor_configuracion SET nombre = 'Temperatura y humedad del aire'
+WHERE modulo = 'dht22' AND nombre = 'Microclima Ambiental';
+
+UPDATE dispositivos
+SET pinout = replace(pinout::text, 'DHT22 Microclima Ambiental', 'DHT22 · Temperatura y humedad del aire')::jsonb
+WHERE pinout::text LIKE '%DHT22 Microclima Ambiental%';

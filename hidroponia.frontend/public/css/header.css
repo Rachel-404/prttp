@@ -125,7 +125,7 @@
     line-height: 1;
 }
 
-.icono-tema .material-symbols-outlined {
+.icono-tema .icono {
     font-size: 18px;
     line-height: 1;
     user-select: none;
@@ -488,4 +488,18 @@ body.tema-claro .enlace-alertas-leidas {
     gap: 8px;
     font-size: calc(var(--font-size-base) - 2px);
     color: var(--text-muted);
+}
+/* Barra superior en la escala de 4 tamaños: marca 18, cuenta 14, insignia 12 */
+.navbar-titulo {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+}
+
+.texto-perfil-header {
+    font-size: 14px;
+}
+
+.badge-alertas-contador {
+    font-size: 12px;
 }

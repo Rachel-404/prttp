@@ -827,7 +827,7 @@
       li.className = "sidebar-item";
       li.innerHTML =
         '<button type="button" class="contenedor-opcion" style="width:100%;background:none;border:none;cursor:pointer;text-align:left">' +
-        '  <span class="material-symbols-outlined icono-sidebar" aria-hidden="true">system_update</span>' +
+        '  <span class="icono icono-sidebar" aria-hidden="true"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg></span>' + /* ícono Lucide «download», ISC */
         '  <span class="texto-opcion">Actualización</span>' +
         '</button>';
       li.querySelector("button").addEventListener("click", abrirModalActualizacion);
@@ -842,12 +842,67 @@
     obs.observe(document.body, { childList: true, subtree: true });
   }
 
+  // 6b. Latido de la TV: cada minuto avisa al servidor que sigue viva y mostrando el dashboard.
+  //     Si calla 10 min, el servidor crea una alerta y envía correo (ver PantallaTvService).
+  var LATIDO_MS = 60000;
+
+  function obtenerIdPantalla() {
+    var clave = "axion_tv_id";
+    try {
+      var id = localStorage.getItem(clave);
+      if (id && /^[A-Za-z0-9-]{8,40}$/.test(id)) return id;
+      id = window.crypto && typeof window.crypto.randomUUID === "function"
+        ? window.crypto.randomUUID()
+        : "tv-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem(clave, id);
+      return id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function modeloPantalla() {
+    var m = /;\s*([^;()]+?)\s+Build\//.exec(navigator.userAgent || "");
+    return m ? m[1].slice(0, 120) : "";
+  }
+
+  function versionApp() {
+    var ts = Number(window.__AXION_APK_BUILD_TS || 0);
+    return ts ? "apk " + new Date(ts).toISOString().slice(0, 16).replace("T", " ") : "web";
+  }
+
+  function enviarLatidoTv() {
+    var id = obtenerIdPantalla();
+    if (!id) return;
+    var resumen = window.__axionUltimoResumen || null;
+    var ultimoDato = (resumen && resumen.ultimaLectura && resumen.ultimaLectura.ts) ||
+      (resumen && resumen.dispositivo && resumen.dispositivo.ultimoHeartbeat) || null;
+    origFetch(obtenerBaseApiActiva() + "/pantallas/latido", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "1" },
+      body: JSON.stringify({ id: id, version: versionApp(), modelo: modeloPantalla(), ultimoDato: ultimoDato })
+    }).catch(function () {
+      // Sin red: el servidor lo notará por el silencio
+    });
+  }
+
+  function iniciarLatidoTv() {
+    if (!ES_TV || window.__axionLatidoTv) return;
+    window.__axionLatidoTv = true;
+    setTimeout(enviarLatidoTv, 5000);
+    setInterval(enviarLatidoTv, LATIDO_MS);
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") enviarLatidoTv();
+    });
+  }
+
   // 7. En modo TV Corporativo, iniciar con el menú lateral retraído para aprovechar todo el ancho 16:9
   function optimizarVistaInicialTv() {
     if (!ES_TV) return;
     document.body.classList.add("axion-tv-mode");
     forzarSoloDashboardTv();
     montarModuloActualizacionTv();
+    iniciarLatidoTv();
     setTimeout(function () {
       var layout = document.querySelector(".layout-container");
       var btnMenu = document.getElementById("sidebar");

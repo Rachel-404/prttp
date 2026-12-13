@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import Icono from "../components/Icono";
 import Layout from "../components/Layout";
 import usePageStyles from "../components/usePageStyles";
 import initCtrl1 from "../controllers/nivel-agua.js";
@@ -33,12 +34,12 @@ export default function SensorNivelTemperatura() {
 
             <nav className="barra-pestanas" role="tablist" aria-label="Sensores Físicos del Agua">
               <button type="button" id="tab-nivel-agua" className="btn-pestana activa" role="tab" aria-selected="true" aria-controls="panel-nivel-agua" data-tab="nivel">
-                <span className="material-symbols-outlined" aria-hidden="true">water</span>
+                <Icono nombre="nivel" />
                 <span>Nivel de Agua</span>
               </button>
 
               <button type="button" id="tab-temperatura" className="btn-pestana" role="tab" aria-selected="false" aria-controls="panel-temperatura" data-tab="temperatura">
-                <span className="material-symbols-outlined" aria-hidden="true">device_thermostat</span>
+                <Icono nombre="temp" />
                 <span>Temperatura del Agua</span>
               </button>
             </nav>

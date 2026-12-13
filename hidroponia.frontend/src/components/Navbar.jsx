@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import Icono from "./Icono";
 import { Link, useNavigate } from "react-router-dom";
 import { normalizarRutaSpa, useAxion } from "../context/AxionContext";
 import { apiGet } from "../services/apiClient";
@@ -108,7 +109,7 @@ export default function Navbar() {
         </button>
 
         <div className="contenedor-titulo">
-          <img className="img-logo" src="/img/logo.png" alt="Logo AXIÓN IOT" />
+          <img className="img-logo" src="/img/lechuga-natural-l4.png" alt="Logo AXIÓN IOT" width="36" height="36" />
           <Link to="/">
             <span className="navbar-titulo">AXIÓN - IOT</span>
           </Link>
@@ -125,9 +126,7 @@ export default function Navbar() {
               onClick={alternarTema}
             >
               <span className="icono-tema">
-                <span className="material-symbols-outlined" aria-hidden="true">
-                  {esClaro ? "light_mode" : "dark_mode"}
-                </span>
+                <Icono nombre={esClaro ? "sun" : "moon"} />
               </span>
             </button>
           </div>

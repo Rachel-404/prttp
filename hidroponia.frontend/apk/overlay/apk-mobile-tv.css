@@ -13,9 +13,9 @@ a:focus-visible,
 select:focus-visible,
 input:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2.5px solid #38bdf8 !important;
+  outline: 2.5px solid var(--acento, #8FD14F) !important;
   outline-offset: 2px !important;
-  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.24) !important;
+  box-shadow: 0 0 0 4px rgba(143, 209, 79, 0.24) !important;
 }
 
 /* Indicador verde cuando un input está desbloqueado para edición con OK/Enter en TV */
@@ -54,93 +54,171 @@ body.axion-tv-mode #contenedor-base {
   scroll-behavior: smooth;
 }
 
-/* Las 6 tarjetas KPI fijas en UNA SOLA FILA (6x1) legibles a 3 metros */
+/* ============================================================================
+   DASHBOARD EN TV A 960x540: franja de alertas, 6 tarjetas, una vista que rota.
+   Escala de la TV: 32 (dato) · 14 (nombre, título, franja) · 12 (chip, ejes).
+   Todo entra en 540 px de alto, sin barras de desplazamiento.
+   ============================================================================ */
+body.axion-tv-mode #contenedor-base {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  overflow: hidden !important;
+}
+
+body.axion-tv-mode #contenedor-base > * {
+  margin-top: 0 !important;
+  flex: none;
+}
+
+/* Franja de alertas: una a la vez, rota sola */
+body.axion-tv-mode .franja-alertas {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 20px;
+  overflow: hidden;
+}
+
+body.axion-tv-mode .franja-alertas .icono {
+  font-size: 18px;
+  flex: none;
+}
+
+body.axion-tv-mode .franja-texto {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: franja-entra 0.3s ease-out;
+}
+
+body.axion-tv-mode .franja-texto b {
+  font-weight: 700;
+}
+
+body.axion-tv-mode .franja-texto span {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.axion-tv-mode .franja-contador {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+body.axion-tv-mode .franja-critica { background: var(--chip-critico-fondo); color: var(--chip-critico-texto); }
+body.axion-tv-mode .franja-aviso { background: var(--chip-aviso-fondo); color: var(--chip-aviso-texto); }
+body.axion-tv-mode .franja-ok { background: var(--chip-ok-fondo); color: var(--chip-ok-texto); }
+
+@keyframes franja-entra {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 6 tarjetas en una fila: nombre, estado, dato. Sin minigráfica ni nota (no se leen a 3 m) */
 body.axion-tv-mode .dashboard-grid {
   grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
   gap: 8px !important;
 }
 
-body.axion-tv-mode .card-sensor {
-  min-height: 86px !important;
-  border-radius: 9px !important;
-  border-top: 2px solid rgba(56, 189, 248, 0.34) !important;
+body.axion-tv-mode .dashboard-grid .card-sensor.kpi {
+  height: 112px !important;
+  padding: 10px 12px !important;
+  gap: 6px !important;
+  border-radius: 12px !important;
+  justify-content: flex-start !important;
 }
 
-body.axion-tv-mode .card-sensor .titulo-card {
-  padding: 6px 10px 3px 10px !important;
+body.axion-tv-mode .kpi-cabecera {
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 6px !important;
 }
 
-body.axion-tv-mode .card-sensor .titulo-card h3 {
-  font-size: 12.5px !important;
+body.axion-tv-mode .dashboard-grid .kpi-nombre {
+  font-size: 14px !important;
+  max-width: 100%;
 }
 
-body.axion-tv-mode .dashboard-grid .badge-conexion .punto-estado {
-  width: 9px !important;
-  height: 9px !important;
+body.axion-tv-mode .dashboard-grid .kpi-nombre .icono {
+  font-size: 18px !important;
 }
 
-body.axion-tv-mode .cuerpo-sensor {
-  padding: 2px 10px 6px 10px !important;
-  gap: 2px !important;
+body.axion-tv-mode .chip-estado {
+  height: 20px !important;
+  padding: 0 8px !important;
 }
 
-body.axion-tv-mode .valor-principal {
-  font-size: 21px !important;
-  line-height: 1.08 !important;
+body.axion-tv-mode .kpi-dato {
+  font-size: 32px !important;
+  line-height: 32px !important;
 }
 
-body.axion-tv-mode .rango-referencia {
-  font-size: 10.5px !important;
+body.axion-tv-mode .kpi-unidad {
+  font-size: 14px !important;
+  line-height: 20px !important;
 }
 
-body.axion-tv-mode .sparkline-wrap {
-  margin-top: 2px !important;
-  height: 16px !important;
-}
-
-body.axion-tv-mode .sparkline-canvas {
-  height: 16px !important;
-}
-
-body.axion-tv-mode .card-sensor .pie-sensor {
+body.axion-tv-mode .kpi-chispa,
+body.axion-tv-mode .kpi-medio-wifi,
+body.axion-tv-mode .kpi-nota {
   display: none !important;
 }
 
-body.axion-tv-mode .lista-estado-sistema {
-  padding: 3px 10px 6px 10px !important;
-  gap: 3px !important;
-}
-
-body.axion-tv-mode .item-estado-sistema {
-  font-size: 10.5px !important;
-  padding-bottom: 2px !important;
-}
-
-/* Barra de 3 vistas ejecutivas + Auto-Rotación en TV */
+/* Pestañas: muestran qué vista está en pantalla mientras rota */
 body.axion-tv-mode .dash-tabs-header {
-  margin-top: 7px !important;
+  height: 32px;
 }
 
 body.axion-tv-mode .dash-tabs-bar {
-  padding: 3px !important;
+  padding: 0 !important;
 }
 
-body.axion-tv-mode .dash-tab-btn {
-  padding: 5px 12px !important;
-  font-size: 12px !important;
-}
-
+body.axion-tv-mode .dash-tab-btn,
 body.axion-tv-mode .dash-autorotate-btn {
-  padding: 5px 11px !important;
-  font-size: 12px !important;
+  height: 32px !important;
+  padding: 0 12px !important;
+  font-size: 14px !important;
 }
 
-/* Vistas 1 (2 col) y 2 (3 col): CERO SCROLL VERTICAL en 960x540 TV */
+body.axion-tv-mode .dash-tab-btn span,
+body.axion-tv-mode .dash-autorotate-label {
+  font-size: 14px !important;
+}
+
+/* La vista activa ocupa todo el alto que queda */
+body.axion-tv-mode .dash-tab-panel.activo {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
 body.axion-tv-mode .analytics-grid {
+  flex: 1 1 auto;
+  min-height: 0;
   grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
-  gap: 10px !important;
-  margin-top: 7px !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+  gap: 8px !important;
+  margin-top: 0 !important;
   padding-bottom: 0 !important;
+}
+
+body.axion-tv-mode .card-analitica {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
 }
 
 body.axion-tv-mode .card-analitica-mitad {
@@ -152,30 +230,58 @@ body.axion-tv-mode .card-analitica-tercio {
 }
 
 body.axion-tv-mode .card-analitica .encabezado-analitica {
-  padding: 7px 12px !important;
+  padding: 8px 12px 4px !important;
+  gap: 8px !important;
+  flex-wrap: nowrap !important;
 }
 
 body.axion-tv-mode .card-analitica .encabezado-analitica h3 {
-  font-size: 13px !important;
+  font-size: 14px !important;
+  line-height: 20px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-body.axion-tv-mode .subtitulo-analitica {
-  font-size: 10.5px !important;
+body.axion-tv-mode .subtitulo-analitica,
+body.axion-tv-mode .grafica-select-tiempo,
+body.axion-tv-mode .grafica-fechas-bar {
+  display: none !important;
+}
+
+body.axion-tv-mode .grafica-ligera .controles-grafica-card {
+  gap: 10px !important;
+  flex-wrap: nowrap !important;
+}
+
+body.axion-tv-mode .leyenda-serie {
+  font-size: 12px !important;
 }
 
 body.axion-tv-mode .pill-analitica {
-  padding: 2px 9px !important;
-  font-size: 11px !important;
+  padding: 2px 8px !important;
+  font-size: 12px !important;
 }
 
 body.axion-tv-mode .cuerpo-analitica {
-  padding: 6px 12px 10px 12px !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 4px 12px 8px !important;
 }
 
 body.axion-tv-mode .canvas-analitica-wrap,
 body.axion-tv-mode .canvas-analitica-wrap.protagonista,
 body.axion-tv-mode .canvas-analitica-wrap.compacto {
-  height: 266px !important;
+  flex: 1 1 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+body.axion-tv-mode .grafica-vacia {
+  inset: 4px 36px 20px !important;
+  padding: 12px !important;
 }
 
 /* Vista 3 en TV: Explorador de tendencias horizontal + 8 relés en 4x2 */
@@ -492,4 +598,94 @@ body.tema-claro .axion-apk-input {
 body.tema-claro .axion-apk-btn.sec {
   border-color: #cbd5e1;
   color: #334155;
+}
+
+/* ============================================================================
+   VISTA «EQUIPOS Y TENDENCIA» EN TV: gráfica que llena el alto + relés en 4 columnas.
+   Sin filtros de fecha ni selector: en la TV nadie los usa.
+   ============================================================================ */
+body.axion-tv-mode .dash-tab-panel.activo > .card-tendencias {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  margin-top: 0 !important;
+}
+
+body.axion-tv-mode .card-tendencias .titulo-card {
+  padding: 8px 12px 4px !important;
+}
+
+body.axion-tv-mode .card-tendencias .titulo-card h3 {
+  font-size: 14px !important;
+  line-height: 20px !important;
+}
+
+body.axion-tv-mode .tendencias-filtros-panel,
+body.axion-tv-mode .tendencia-rangos-bar,
+body.axion-tv-mode .selector-tendencia,
+body.axion-tv-mode .leyenda-tendencias {
+  display: none !important;
+}
+
+body.axion-tv-mode .cuerpo-tendencias {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  padding: 4px 12px 8px !important;
+}
+
+body.axion-tv-mode .tendencias-layout,
+body.axion-tv-mode .tendencias-grafica-col {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+body.axion-tv-mode .contenedor-canvas-tendencias {
+  flex: 1 1 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+body.axion-tv-mode .card-equipos {
+  flex: none !important;
+  margin-top: 8px !important;
+}
+
+body.axion-tv-mode .card-equipos .titulo-card {
+  padding: 8px 12px 4px !important;
+}
+
+body.axion-tv-mode .card-equipos .titulo-card h3 {
+  font-size: 14px !important;
+}
+
+body.axion-tv-mode .enlace-gestionar-equipos {
+  display: none !important;
+}
+
+body.axion-tv-mode .grid-equipos-dashboard {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  padding: 4px 12px 8px !important;
+}
+
+body.axion-tv-mode .item-equipo {
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  min-width: 0;
+}
+
+body.axion-tv-mode .nombre-equipo {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* El pin GPIO es un dato técnico: en la TV se lee solo el nombre del equipo */
+body.axion-tv-mode .detalle-equipo {
+  display: none;
 }

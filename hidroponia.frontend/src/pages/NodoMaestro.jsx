@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
+import Icono from "../components/Icono";
 import Layout from "../components/Layout";
+import PantallasTv from "./nodo/PantallasTv";
 import usePageStyles from "../components/usePageStyles";
 import initCtrl1 from "../controllers/nodo_maestro.js";
 
@@ -107,9 +109,7 @@ export default function NodoMaestro() {
                                             aria-pressed={verWifiPass}
                                             onClick={() => setVerWifiPass((v) => !v)}
                                         >
-                                            <span className="material-symbols-outlined" aria-hidden="true">
-                                                {verWifiPass ? "visibility_off" : "visibility"}
-                                            </span>
+                                            <Icono nombre={verWifiPass ? "eye-off" : "eye"} />
                                         </button>
                                     </div>
                                 </div>
@@ -228,6 +228,9 @@ export default function NodoMaestro() {
                 </div>
 
             </div>
+
+            {/* Va al final y a todo el ancho para no cambiar el orden de las tarjetas de arriba */}
+            <PantallasTv />
         
       </Layout>
 
