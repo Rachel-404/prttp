@@ -783,8 +783,10 @@ body.tema-claro .opcionII:hover {
 }
 
 /* ==========================================================================
-   DISEÑO PLANO POR SECCIONES (CARDLESS / GITHUB SETTINGS STYLE)
-   Aplica únicamente a vistas de configuración con .vista-config-plana
+   VISTAS DE CONFIGURACIÓN (.vista-config-plana)
+   Una sola columna y el mismo orden que antes, pero cada sección es una
+   tarjeta con fondo, borde y redondeo, igual que en Reportes y el dashboard:
+   sobre el fondo con ondas, los campos sueltos no se distinguían.
    ========================================================================== */
 .vista-config-plana .encabezado-modulo,
 .vista-config-plana .encabezado-config,
@@ -800,29 +802,15 @@ body.tema-claro .opcionII:hover {
 .vista-config-plana .ordenar-div,
 .vista-config-plana .config-dos-columnas {
     grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
+    gap: 24px;
 }
 
 .vista-config-plana .card {
-    background-color: transparent;
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
     min-height: unset;
-    padding: 0 0 28px 0;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.vista-config-plana .ordenar-div > .card:last-child,
-.vista-config-plana .config-dos-columnas > .card:last-child {
-    border-bottom: none;
-    padding-bottom: 8px;
 }
 
 .vista-config-plana .titulo-card {
-    padding: 0 0 12px 0;
-    margin-bottom: 18px;
-    border-bottom: 1px solid var(--border-color);
+    padding: 16px 20px 12px 20px;
 }
 
 .vista-config-plana .titulo-card h3 {
@@ -833,29 +821,8 @@ body.tema-claro .opcionII:hover {
 }
 
 .vista-config-plana .cuerpo-card {
-    padding: 0;
+    padding: 20px;
     gap: 18px;
-}
-
-.vista-config-plana .subseccion-tecnica {
-    background-color: transparent;
-    border: none;
-    border-top: 1px solid var(--border-color);
-    border-radius: 0;
-    padding: 18px 0 0 0;
-    margin-top: 6px;
-}
-
-.vista-config-plana .subtitulo-tecnico {
-    padding: 0 8px 0 0;
-}
-
-.vista-config-plana .paso-calibracion {
-    background-color: transparent;
-    border: none;
-    border-left: 2px solid var(--border-color);
-    border-radius: 0;
-    padding: 6px 0 6px 16px;
 }
 
 .vista-config-plana .acciones-card {
