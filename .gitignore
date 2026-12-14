@@ -6,3 +6,6 @@ esp32_hidroponia_http/secrets.h
 servidor-axion/node_modules/
 *.pem
 esp32_hidroponia_http/build/
+
+# Salidas de trabajo local (capturas, revisiones, propuestas)
+output/
