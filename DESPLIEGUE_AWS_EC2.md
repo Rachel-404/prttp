@@ -165,7 +165,10 @@ scp -i ~/.ssh/axion_ec2 -o IdentitiesOnly=yes ubuntu@3.17.35.63:/tmp/backup_axio
 
 ### Actualizar frontend
 ```bash
-VITE_API_BASE_URL=/api/v1 npm --prefix hidroponia.frontend run build
+# La base de la API vive en hidroponia.frontend/.env.production, no en esta línea.
+# Pasarla como variable desde Git Bash la convierte en C:/Program Files/Git/api/v1
+# y el panel web se queda sin datos.
+npm --prefix hidroponia.frontend run build
 tar -czf /tmp/axion-dist.tar.gz -C hidroponia.frontend/dist .
 scp -i ~/.ssh/axion_ec2 -o IdentitiesOnly=yes /tmp/axion-dist.tar.gz ubuntu@3.17.35.63:/tmp/
 ssh -i ~/.ssh/axion_ec2 -o IdentitiesOnly=yes ubuntu@3.17.35.63 'rm -rf /var/www/axion/* && tar -xzf /tmp/axion-dist.tar.gz -C /var/www/axion && rm -f /tmp/axion-dist.tar.gz'
