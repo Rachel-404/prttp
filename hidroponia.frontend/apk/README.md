@@ -60,10 +60,12 @@ La TV toma su IP por DHCP y el puerto de **Depuración inalámbrica** cambia en 
 reinicio, así que una dirección fija deja de servir sin aviso. `scripts/tv-conexion.mjs`
 resuelve la dirección para los tres comandos, en este orden:
 
-1. La dirección de `.tv.local.json`, y la misma IP en el puerto `5555`.
-2. Un televisor ya presente en `adb devices`, por ejemplo conectado por USB.
-3. La IP que corresponda a `mac` en la tabla ARP del sistema.
-4. Un barrido del puerto `5555` en las redes privadas de esta computadora.
+1. Si existe `tailscaleDevice`, esa dirección y después `device` como respaldo LAN.
+   Si ambas fallan se detiene, para evitar elegir otra TV al trabajar desde otra red.
+2. Sin `tailscaleDevice`, la dirección `device` y la misma IP en el puerto `5555`.
+3. Un televisor ya presente en `adb devices`, por ejemplo conectado por USB.
+4. La IP que corresponda a `mac` en la tabla ARP del sistema.
+5. Un barrido del puerto `5555` en las redes privadas de esta computadora.
 
 Antes de cada `adb connect` sondea el puerto, porque `adb` tarda unos veinte segundos
 en rendirse ante una dirección muerta. Al entrar por el puerto variable de depuración
@@ -100,43 +102,56 @@ edición en el futuro; no subas claves al repositorio.
 
 ### Acceso a la TV desde otra red
 
-**Comprobado el 14 de diciembre de 2026: Tailscale instalado en la TV no basta
-para usar ADB ni scrcpy desde otra red.** La TV (`sala-de-estar`, `100.112.187.47`)
-aparece en línea en el tailnet y responde a `tailscale ping` y `tailscale ping --tsmp`,
-pero ningún puerto TCP de la TV es alcanzable por su dirección `100.x`.
+**Funcionando y comprobado el 14 de diciembre de 2026 desde otra red.** La causa
+del fallo anterior era la política del tailnet, que deniega por defecto y no tenía
+ninguna regla hacia la TV. Un `tailscale ping` correcto no demuestra que TCP esté
+permitido: ese fue el error de diagnóstico que llevó a culpar al enrutamiento de
+Android y a descartar Tailscale.
 
-Pruebas realizadas, con la TV y la computadora en la misma red:
+El permiso ya está aplicado. Queda documentado por si hay que rehacerlo: en
+[Access controls](https://login.tailscale.com/admin/acls), conservando la política
+existente, el arreglo `grants` incluye este objeto:
 
-| Prueba | Por LAN (`192.168.161.40`) | Por Tailscale (`100.112.187.47`) |
-|---|---|---|
-| ADB 5555 | conecta | agota el tiempo de espera |
-| Depuración inalámbrica 41203 | conecta | agota el tiempo de espera |
-| Chromecast 8008 | conecta | agota el tiempo de espera |
-| Puerto de prueba 9999 (`toybox nc -L`) | conecta | agota el tiempo de espera |
-| Salida de la TV a un puerto abierto de la laptop | conecta | agota el tiempo de espera |
+```json
+{
+  "src": ["100.79.220.57"],
+  "dst": ["100.112.187.47"],
+  "ip": ["tcp:5555"]
+}
+```
 
-Descartados como causa: ACL del tailnet (`--tsmp` responde), filtrado de ruta inversa
-(`rp_filter` = 0 en `all`, `wlan0` y `tun1`), puerto ADB cerrado y firewall de Windows.
-Tampoco lo resuelve reiniciar el cliente de la TV. Solo responden los servicios del
-propio `tailscaled` (MagicDNS `100.100.100.100:53` sí contesta desde la TV).
+Solo permite ADB desde esta laptop a esta TV. No requiere abrir puertos del router.
+La sintaxis está documentada en [Tailscale Grants](https://tailscale.com/docs/reference/syntax/grants).
 
-La causa está en el enrutamiento de la VPN de este Android 14 de TCL: el túnel se
-levanta (`tun1`, `100.112.187.47/32`, UIDs `0-99999`), pero el tráfico de aplicaciones
-hacia y desde otros nodos no cruza el túnel. Corregirlo exige root, que esta TV no tiene
-(`su` no existe; `adbd` corre como `shell`).
+En `.tv.local.json`, mantener `device` como respaldo LAN y añadir la dirección VPN:
 
-Opciones que sí funcionan para trabajar fuera de la red de la TV:
+```json
+{
+  "device": "192.168.161.40:5555",
+  "tailscaleDevice": "100.112.187.47:5555"
+}
+```
 
-1. **Enrutador de subred de Tailscale en la red de la TV.** Un equipo encendido de
-   forma permanente en `192.168.160.0/21` con
-   `tailscale up --advertise-routes=192.168.160.0/21`, aprobado en la consola de
-   Tailscale. Desde cualquier red, `adb connect 192.168.161.40:5555` y scrcpy
-   funcionan sin tocar la TV. Es la vía estándar y la única que da depuración real
-   remota. Android no puede cumplir este papel: el cliente de Android no anuncia rutas.
-2. **Despliegue remoto sin ADB.** Publicar el APK en el servidor y dejar que la TV se
-   actualice sola, apoyándose en los latidos para confirmar el estado. No permite
-   depurar ni ver la pantalla, pero ya funciona: el actualizador de la aplicación se
-   corrigió y se comprobó en la TV el 14 de diciembre de 2026.
+Los tres comandos (`tv:view`, `tv:deploy`, `tv:verify`) priorizan Tailscale y no
+reemplazan la dirección LAN al conectarse por VPN. Para comprobar exclusivamente
+esa ruta, sin respaldo LAN:
+
+```bash
+node hidroponia.frontend/apk/scripts/deploy-tv.mjs --device 100.112.187.47:5555 --check
+npm --prefix hidroponia.frontend/apk run tv:view -- --device 100.112.187.47:5555
+```
+
+La prueba final se hizo con la laptop fuera del Wi-Fi del campus, conectada por el
+cable del celular, y la TV en su red habitual. Resultado: `tv:deploy --check`
+resuelve solo por Tailscale, `tv:verify` pasa sus nueve comprobaciones y scrcpy
+muestra y controla la pantalla a 1280x720. También se abrió la aplicación en la TV
+por ADB remoto. Nótese que `tailscale ping` sigue sin responder, porque el permiso
+cubre solo `tcp:5555`; eso es normal y no indica fallo.
+
+En la TV se configuraron Tailscale como VPN siempre activa y la excepción de
+ahorro de batería. Falta comprobar la recuperación después de reiniciar: el puerto
+abierto mediante `adb tcpip 5555` puede cerrarse y requerir una intervención local.
+Por ello todavía no se garantiza acceso desatendido después de un reinicio.
 
 ### Actualizador dentro de la aplicación
 
@@ -152,10 +167,6 @@ El JSON publicado incluye `"disponible": true`, que exigen los APK anteriores al
 `deploy-ec2/apply-release.sh`, que además toma la versión de `APK_VERSION` y, si no se
 indica, conserva la ya publicada. Las versiones nuevas del puente ya no dependen de ese
 campo. La descarga del APK la hace el código nativo, así que no le afecta CORS.
-
-Mientras no exista una de las dos, `tv:deploy` y scrcpy requieren estar en la misma red
-que la TV. Para eso, `device` usa la dirección LAN; la dirección `100.x` de Tailscale no
-sirve.
 
 ### Flujo original para generar el APK oficial
 
