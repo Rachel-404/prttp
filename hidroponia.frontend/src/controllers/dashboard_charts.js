@@ -746,9 +746,28 @@ export default function initController() {
                 contenedorLeyenda.appendChild(item);
             }
 
+            // La leyenda, que ya avisaba de la falta de lecturas, está oculta en la TV.
+            // Sin este aviso el explorador se veía como un recuadro vacío sin explicación.
+            function mostrarVacioTendencias(cfg, totalPuntos) {
+                const el = document.getElementById("vacio-tendencias");
+                if (!el) return;
+                el.hidden = totalPuntos !== 0;
+                if (totalPuntos !== 0) return;
+                const titulo = el.querySelector("b");
+                const detalle = el.querySelector("b + span");
+                if (errorActual) {
+                    if (titulo) titulo.textContent = errorActual;
+                    if (detalle) detalle.textContent = "No se pudo leer la serie. Se reintenta solo.";
+                } else {
+                    if (titulo) titulo.textContent = `Sin lecturas de ${cfg.label}`;
+                    if (detalle) detalle.textContent = "El sensor no envió datos en el periodo elegido.";
+                }
+            }
+
             function renderizarPrincipal(claveSerie) {
                 const cfg = CONFIG_SERIES[claveSerie] || CONFIG_SERIES.ph;
                 const puntosBrutos = obtenerSerieDeGrafica("principal", claveSerie);
+                mostrarVacioTendencias(cfg, puntosBrutos.length);
                 const puntos = agregarSerieUnicaPorBloques(puntosBrutos, 280);
                 const multiDia = esPeriodoMultiDia("principal");
                 const etiquetas = puntos.map((p) => formatearHora(p.ts, multiDia));
@@ -1652,6 +1671,18 @@ export default function initController() {
                     }
 
                     cacheSeries = nuevasSeries;
+
+                    // En la TV el selector de variable está oculto, así que el explorador
+                    // se quedaba fijo en pH aunque ese sensor llevara días sin reportar.
+                    // Se pasa a la primera variable que sí tenga lecturas y se mantiene
+                    // ahí mientras siga teniéndolas, para que no cambie sola a cada rato.
+                    if (selector && document.body.classList.contains("axion-tv-mode")) {
+                        const actual = selector.value || "ph";
+                        if (!(cacheSeries[actual] || []).length) {
+                            const conLecturas = VARIABLES.find((v) => (cacheSeries[v] || []).length);
+                            if (conLecturas) selector.value = conLecturas;
+                        }
+                    }
                 } catch {
                     if (seq !== cargaSeq) return;
                     errorActual = "No se pudo conectar con el servidor";
