@@ -12,7 +12,9 @@
     "build:apk": "npm run sync && bash ./scripts/compile-apk.sh",
     "tv:deploy": "node ./scripts/deploy-tv.mjs",
     "tv:verify": "node ./scripts/deploy-tv.mjs --solo-verificar",
-    "tv:view": "node ./scripts/tv-scrcpy.mjs"
+    "tv:view": "node ./scripts/tv-scrcpy.mjs",
+    "tv:wake": "node ./scripts/tv-energia.mjs --encender",
+    "tv:sleep": "node ./scripts/tv-energia.mjs --apagar"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^6.0.0",
