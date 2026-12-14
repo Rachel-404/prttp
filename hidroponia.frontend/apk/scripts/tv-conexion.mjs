@@ -95,8 +95,8 @@ async function enLotes(valores, tamano, tarea) {
   return salida;
 }
 
-// Solo rangos privados: la TV vive en la red local. El rango 100.64.0.0/10 de
-// Tailscale queda fuera a propósito, porque ADB no funciona por ese camino.
+// Solo se buscan equipos en redes LAN privadas. La dirección de Tailscale se
+// prueba directamente; nunca se barre el rango de otros equipos del tailnet.
 function esPrivada(ip) {
   const [a, b] = ip.split('.').map(Number);
   return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
@@ -164,18 +164,28 @@ async function asegurarPuertoEstable(ctx, serial) {
 
 /**
  * Deja una Android TV conectada y devuelve su dirección ADB.
- * Prueba, en orden: la dirección explícita, la guardada, el puerto estable de esa
- * misma IP, los televisores ya conectados y una búsqueda por la red local.
+ * Una dirección explícita manda. Con tailscaleDevice se intenta primero esa TV
+ * y después su dirección LAN guardada, sin descubrir ni elegir otra televisión.
+ * Sin Tailscale conserva el descubrimiento local.
  */
 export async function resolverTv(ctx, { apkRoot, config = {}, direccion, guardar = true, silencioso = false } = {}) {
   const avisar = texto => { if (!silencioso) console.log(texto); };
   const intentos = [];
   const agregar = valor => { if (valor && !intentos.includes(valor)) intentos.push(valor); };
+  const remota = config.tailscaleDevice && validarDireccion(config.tailscaleDevice);
+  const recordar = serial => {
+    if (!guardar || !apkRoot) return;
+    const esRemota = remota && (serial === remota ||
+      (partes(serial) && partes(remota) && partes(serial).ip === partes(remota).ip));
+    const campo = esRemota ? 'tailscaleDevice' : 'device';
+    if (serial !== config[campo]) guardarConfig(apkRoot, { [campo]: serial });
+  };
 
   // Una dirección explícita manda: si no responde, se avisa en vez de usar otra TV.
   if (direccion) {
     agregar(validarDireccion(direccion));
   } else {
+    agregar(remota);
     agregar(config.device && validarDireccion(config.device));
     const previa = partes(config.device);
     if (previa && previa.puerto !== PUERTO_ESTABLE) agregar(`${previa.ip}:${PUERTO_ESTABLE}`);
@@ -185,13 +195,22 @@ export async function resolverTv(ctx, { apkRoot, config = {}, direccion, guardar
   for (const candidata of intentos) {
     if (await conectar(ctx, candidata)) {
       const final = await asegurarPuertoEstable(ctx, candidata);
-      if (guardar && apkRoot && final !== config.device) guardarConfig(apkRoot, { device: final });
+      recordar(final);
+      if (remota && !direccion) avisar(candidata === remota
+        ? `TV conectada por Tailscale en ${final}.`
+        : `Tailscale no responde; usando la dirección LAN conocida ${final}.`);
       if (final !== candidata) avisar(`TV reconectada en el puerto estable ${final}.`);
       return final;
     }
   }
 
   if (direccion) throw new Error(`No se pudo conectar con la TV en ${direccion}. No se eligió otra en su lugar.`);
+  if (remota) throw new Error(
+    `No se pudo conectar con la TV por Tailscale (${remota}) ni por su dirección LAN guardada.\n` +
+    'Comprueba que Tailscale esté conectado en ambos equipos y que la política permita TCP al puerto ADB.\n' +
+    'Si la TV se reinició, puede ser necesario reabrir ADB 5555 desde la red de la TV.\n' +
+    'No se buscó otra televisión. Para indicar una dirección nueva usa --device IP:PUERTO.'
+  );
 
   // Televisores ya presentes en «adb devices», por ejemplo tras conectar por USB.
   const conectados = ctx.run(ctx.adb, ['devices'], { capture: true })
@@ -218,8 +237,8 @@ export async function resolverTv(ctx, { apkRoot, config = {}, direccion, guardar
 
   avisar('La dirección guardada no responde. Buscando la TV en la red local…');
   const bases = [...new Set([
-    ...(guardada ? [guardada.ip.split('.').slice(0, 3).join('.')] : []),
-    ...(config.red ? [String(config.red).split('.').slice(0, 3).join('.')] : []),
+    ...(guardada && esPrivada(guardada.ip) ? [guardada.ip.split('.').slice(0, 3).join('.')] : []),
+    ...(config.red && esPrivada(String(config.red)) ? [String(config.red).split('.').slice(0, 3).join('.')] : []),
     ...redesLocales()
   ])];
   const encontradas = await buscarPorPuerto(ctx, bases, PUERTO_ESTABLE);
