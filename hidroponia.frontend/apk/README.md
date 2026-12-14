@@ -54,6 +54,27 @@ Con `--device` manda esa dirección: si no responde, el comando se detiene en ve
 instalar en otra TV. Si no se indica ninguna, solo acepta equipos con la función
 Android Leanback y nunca elige un celular conectado por USB.
 
+### Encender y apagar la pantalla
+
+```bash
+npm --prefix hidroponia.frontend/apk run tv:wake    # sacarla del salvapantallas
+node hidroponia.frontend/apk/scripts/tv-energia.mjs --estado
+```
+
+`tv:wake` sirve para el caso habitual: la TV entra en salvapantallas («Dreaming»),
+sigue respondiendo a ADB y este comando la devuelve al panel. Eso también reanuda
+los latidos, que el salvapantallas detiene al pausar el WebView.
+
+**`tv:sleep` es un viaje de ida y por eso exige `--confirmar`.** Comprobado el 14 de
+diciembre de 2026: una vez dormida, esta TCL deja de aceptar conexiones ADB nuevas,
+tanto por Tailscale como por LAN. Solo sobrevive la sesión que ya estuviera abierta,
+así que después hay que encenderla en persona o con el control por infrarrojos.
+
+Por lo mismo **no conviene programar un apagado nocturno** sin alguien que pueda
+encenderla por la mañana: la tarea dormiría la pantalla y ningún comando podría
+devolverla. Para un horario desatendido haría falta algo que despierte la TV desde
+su propia red, como Wake-on-LAN si el televisor lo admite, y eso está sin comprobar.
+
 ### Cómo se encuentra la TV
 
 La TV toma su IP por DHCP y el puerto de **Depuración inalámbrica** cambia en cada
