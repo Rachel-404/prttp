@@ -10,7 +10,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
@@ -40,6 +45,8 @@ public class PantallaTvService {
     private final PantallaTvRepository pantallaRepo;
     private final AlertaRepository alertaRepo;
     private final EmailAlertService emailAlertService;
+    /** Transacción propia para el aviso de regreso, separada de la del latido. */
+    private final TransactionTemplate txAviso;
     private final int silencioMin;
     private final int vigilarDesde;
     private final int vigilarHasta;
@@ -48,12 +55,15 @@ public class PantallaTvService {
             PantallaTvRepository pantallaRepo,
             AlertaRepository alertaRepo,
             EmailAlertService emailAlertService,
+            PlatformTransactionManager txManager,
             @Value("${axion.tv.silencio-min:10}") int silencioMin,
             @Value("${axion.tv.vigilar-desde:0}") int vigilarDesde,
             @Value("${axion.tv.vigilar-hasta:24}") int vigilarHasta) {
         this.pantallaRepo = pantallaRepo;
         this.alertaRepo = alertaRepo;
         this.emailAlertService = emailAlertService;
+        this.txAviso = new TransactionTemplate(txManager);
+        this.txAviso.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.silencioMin = Math.max(2, silencioMin);
         this.vigilarDesde = Math.max(0, Math.min(23, vigilarDesde));
         this.vigilarHasta = Math.max(1, Math.min(24, vigilarHasta));
@@ -93,12 +103,42 @@ public class PantallaTvService {
         pantallaRepo.save(tv);
 
         if (volvio) {
-            Alerta alerta = guardarAlerta(tv, "normal",
-                    tv.getNombre() + " en línea de nuevo",
-                    "La pantalla volvió a enviar su latido y muestra el dashboard.");
-            emailAlertService.enviarLoteAlertasAsync(List.of(alerta));
+            programarAvisoRegreso(tv);
         }
         return Map.of("ok", true, "intervaloSeg", 60);
+    }
+
+    /**
+     * El aviso de que la TV volvió comparte la fila de alerta del módulo con la
+     * tarea que vigila los silencios. Hacerlo dentro de la transacción del latido
+     * tumbaba la petición entera con HTTP 500 cuando ambas coincidían
+     * (ObjectOptimisticLockingFailureException), y era justo el latido que
+     * registra el regreso de la pantalla. Ahora se ejecuta después de confirmar
+     * el latido, sin bloqueos tomados y en su propia transacción.
+     */
+    private void programarAvisoRegreso(PantallaTv tv) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            avisarRegreso(tv);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                avisarRegreso(tv);
+            }
+        });
+    }
+
+    /** Nunca propaga: si el aviso falla, el latido ya quedó registrado. */
+    private void avisarRegreso(PantallaTv tv) {
+        try {
+            Alerta alerta = txAviso.execute(estado -> guardarAlerta(tv, "normal",
+                    tv.getNombre() + " en línea de nuevo",
+                    "La pantalla volvió a enviar su latido y muestra el dashboard."));
+            if (alerta != null) emailAlertService.enviarLoteAlertasAsync(List.of(alerta));
+        } catch (RuntimeException e) {
+            log.warn("[TV] No se pudo registrar el aviso de regreso de {}: {}", tv.getId(), e.toString());
+        }
     }
 
     /** Revisa cada minuto qué TV dejaron de enviar su latido. */
