@@ -1,0 +1,9 @@
+{
+  "device": "192.168.1.100:5555",
+  "mac": "00:00:00:00:00:00",
+  "red": "192.168.1.0",
+  "sdkRoot": "C:/Users/USUARIO/AppData/Local/Android/Sdk",
+  "javaHome": "C:/Program Files/Java/jdk-17",
+  "adb": "C:/Users/USUARIO/AppData/Local/Android/Sdk/platform-tools/adb.exe",
+  "scrcpy": "C:/Users/USUARIO/scrcpy/scrcpy.exe"
+}

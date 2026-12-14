@@ -1,6 +1,6 @@
 {
   "name": "axion-hidroponia-apk",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Empaquetador APK aislado (Android Móvil + Android TV) para AXIÓN-IOT",
@@ -9,7 +9,10 @@
     "generate:assets": "bash ./scripts/generate-assets.sh",
     "configure:android": "node ./scripts/configure-android.mjs",
     "sync": "npm run prepare:www && CI=true XDG_CONFIG_HOME=/tmp npx cap sync android && npm run configure:android && npm run generate:assets",
-    "build:apk": "npm run sync && bash ./scripts/compile-apk.sh"
+    "build:apk": "npm run sync && bash ./scripts/compile-apk.sh",
+    "tv:deploy": "node ./scripts/deploy-tv.mjs",
+    "tv:verify": "node ./scripts/deploy-tv.mjs --solo-verificar",
+    "tv:view": "node ./scripts/tv-scrcpy.mjs"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^6.0.0",

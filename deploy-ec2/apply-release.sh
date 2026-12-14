@@ -28,11 +28,20 @@ tar -xzf /tmp/axion-dist.tar.gz -C /var/www/axion
 rm -f /tmp/axion-dist.tar.gz
 
 if [ -f /tmp/axion-iot-debug.apk ]; then
+    # La version se toma de APK_VERSION; si no se indica, conserva la ya publicada
+    # para que volver a desplegar nunca la haga retroceder.
+    APP_VERSION="${APK_VERSION:-}"
+    if [ -z "$APP_VERSION" ] && [ -f /var/www/axion-apk/app-version.json ]; then
+        APP_VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' /var/www/axion-apk/app-version.json)
+    fi
+    APP_VERSION="${APP_VERSION:-1.2.0}"
     mv /tmp/axion-iot-debug.apk /var/www/axion-apk/axion-iot-debug.apk
     APK_SIZE=$(stat -c%s /var/www/axion-apk/axion-iot-debug.apk)
     APK_TS=$(stat -c%Y /var/www/axion-apk/axion-iot-debug.apk)
+    # "disponible" lo exigen las versiones del APK anteriores al 14/12/2026 para
+    # habilitar el boton de instalar; sin ese campo el actualizador falla.
     cat > /var/www/axion-apk/app-version.json <<EOF
-{"version":"1.1.0","buildTimestamp":${APK_TS}000,"apkUrl":"/axion-iot-debug.apk","sizeBytes":${APK_SIZE}}
+{"disponible":true,"version":"${APP_VERSION}","buildTimestamp":${APK_TS}000,"apkUrl":"/axion-iot-debug.apk","sizeBytes":${APK_SIZE}}
 EOF
 fi
 

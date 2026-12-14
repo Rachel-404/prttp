@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:label="AXIÓN-IOT Desarrollo" tools:replace="android:label">
+        <activity android:name="com.axion.hidroponia.MainActivity"
+            android:label="AXIÓN-IOT Desarrollo" tools:replace="android:label" />
+    </application>
+</manifest>

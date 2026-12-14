@@ -327,6 +327,11 @@ export default function Dashboard() {
                 <div className="tendencias-grafica-col">
                   <div className="contenedor-canvas-tendencias">
                     <canvas id="grafica-tendencias" role="img" aria-label="Gráfica de tendencia de las últimas 24 horas"></canvas>
+                    <EstadoVacioGrafica
+                      id="vacio-tendencias"
+                      titulo="Sin lecturas de esta variable"
+                      texto="El sensor no envió datos en el periodo elegido."
+                    />
                   </div>
 
                   <div id="leyenda-tendencias" className="leyenda-tendencias" aria-label="Leyenda de la gráfica"></div>

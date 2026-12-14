@@ -763,17 +763,36 @@
           return r.json();
         })
         .then(function (info) {
-          if (!info || !info.disponible) {
+          if (!info || typeof info !== "object") {
+            throw new Error("El servidor no devolvió información de versión.");
+          }
+          // El servidor publica {version, buildTimestamp, apkUrl, sizeBytes} y no
+          // incluye "disponible". Solo se descarta cuando lo niega explícitamente.
+          var rutaApk = info.apkUrl || "/axion-iot-debug.apk";
+          if (info.disponible === false || info.disponible === "false") {
+            throw new Error("No hay APK disponible en el servidor.");
+          }
+          if (!info.buildTimestamp && !info.apkUrl && !info.version) {
             throw new Error("No hay APK disponible en el servidor.");
           }
           var tsRemoto = Number(info.buildTimestamp || 0);
           var mb = info.sizeBytes ? (Number(info.sizeBytes) / (1024 * 1024)).toFixed(1) + " MB" : "--";
-          apkUrlRemota = origen + (info.apkUrl || "/axion-iot-debug.apk");
-          if (elRemota) elRemota.textContent = fmtFecha(tsRemoto);
+          apkUrlRemota = /^https?:\/\//i.test(rutaApk)
+            ? rutaApk
+            : origen.replace(/\/+$/, "") + (rutaApk.charAt(0) === "/" ? "" : "/") + rutaApk;
+          if (elRemota) {
+            elRemota.textContent = tsRemoto
+              ? fmtFecha(tsRemoto)
+              : info.version
+                ? "Versión " + info.version
+                : "Desconocida";
+          }
           if (elSize) elSize.textContent = mb;
           if (btnInstall) btnInstall.disabled = false;
 
-          if (tsRemoto > tsLocal + 60000) {
+          if (!tsRemoto) {
+            setEstadoUpd("El servidor no informa la fecha de compilación. Puedes instalar la versión publicada.", "warn");
+          } else if (tsRemoto > tsLocal + 60000) {
             setEstadoUpd("Hay una actualización nueva lista para instalar.", "ok");
           } else {
             setEstadoUpd("Tu televisor ya tiene la última versión instalada.", "info");
