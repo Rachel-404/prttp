@@ -1,4 +1,4 @@
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,10 @@ const wwwDir = path.join(apkRoot, "www");
 const overlayDir = path.join(apkRoot, "overlay");
 
 console.log("[1/3] Compilando hidroponia.frontend (sin modificar sus archivos)...");
-execSync("npm run build", { cwd: frontendRoot, stdio: "inherit" });
+execFileSync(process.execPath, [path.join(frontendRoot, "node_modules/vite/bin/vite.js"), "build"], {
+  cwd: frontendRoot,
+  stdio: "inherit"
+});
 
 if (!fs.existsSync(distDir)) {
   throw new Error(`No se encontró la carpeta dist en ${distDir}`);
