@@ -24,6 +24,22 @@ import java.util.concurrent.ConcurrentHashMap;
 public class AlertEvaluationService {
 
     private static final int INTERVALO_CORREO_DEFECTO_MIN = 120;
+    private static final String MODULO_DHT22_TEMP = "dht22_temp";
+    private static final String MODULO_DHT22_HUM = "dht22_hum";
+    /**
+     * Alertas de umbral que depende de cada sensor del nodo. Cuando el sensor se declara
+     * caído hay que retirarlas: la última trama antes de la avería suele traer un valor
+     * basura que genera un aviso de "fuera de umbral", y al dejar de evaluarse el sensor
+     * ese aviso se queda colgado anunciando una lectura que ya no existe. Pasó con el pH,
+     * que estuvo cuatro días mostrando 8,32 en el panel. La avería real ya la informa la
+     * alerta de sensor desconectado, que es la correcta.
+     */
+    private static final Map<String, List<String>> MODULOS_RANGO_POR_SENSOR = Map.of(
+            "ph", List.of("ph"),
+            "tds", List.of("ec"),
+            "pt100", List.of("temp_agua"),
+            "nivel", List.of("nivel_agua"),
+            "dht22", List.of(MODULO_DHT22_TEMP, MODULO_DHT22_HUM));
     /** Tiempo que un sensor debe seguir caído (o recuperado) antes de avisar, para no avisar por parpadeos. */
     private static final Duration ESPERA_CAMBIO_SENSOR = Duration.ofMinutes(3);
     /** Si el nodo dejó de reportar más que esto, la observación pendiente se reinicia. */
@@ -97,6 +113,12 @@ public class AlertEvaluationService {
             boolean ok = "ok".equals(estado);
             boolean pausado = "pausado".equals(estado);
             String modulo = "sensor_" + clave;
+
+            if (!ok) {
+                for (String moduloRango : MODULOS_RANGO_POR_SENSOR.getOrDefault(clave, List.of())) {
+                    alertaRepo.deleteByModulo(moduloRango);
+                }
+            }
 
             boolean alertaActiva = alertaRepo.findTopByModuloOrderByCreadaEnDesc(modulo)
                     .map(a -> "critico".equalsIgnoreCase(a.getNivel()))
@@ -186,13 +208,7 @@ public class AlertEvaluationService {
             evaluarSensor(configs.get("nivel_agua"), lectura.getNivelPct(), "Nivel del Tanque", "%", "/sensores/nivel-temperatura?tab=nivel", loteNuevas);
         }
         if (sensorOperativo(estados, "dht22")) {
-            SensorConfiguracion dhtCfg = configs.get("dht22");
-            if (dhtCfg != null && dhtCfg.isActivo() && lectura.getTempAmbC() != null
-                    && dhtCfg.getMinNormal() != null && dhtCfg.getMaxNormal() != null) {
-                evaluarRango("dht22_temp", lectura.getTempAmbC(), dhtCfg.getMinNormal(), dhtCfg.getMaxNormal(),
-                        "Temperatura del aire", "°C", "/sensores/temperatura-humedad", loteNuevas);
-            }
-            evaluarHumedadDht22(dhtCfg, lectura.getHumAmbPct(), loteNuevas);
+            evaluarDht22(configs.get("dht22"), lectura.getTempAmbC(), lectura.getHumAmbPct(), loteNuevas);
         }
 
         if (!loteNuevas.isEmpty()) {
@@ -249,8 +265,21 @@ public class AlertEvaluationService {
         return "ok".equalsIgnoreCase(String.valueOf(estados.get(clave)).trim());
     }
 
-    private void evaluarHumedadDht22(SensorConfiguracion cfg, Double hum, List<Alerta> loteNuevas) {
-        if (cfg == null || !cfg.isActivo() || hum == null || cfg.getParametrosTecnicos() == null) {
+    private void evaluarDht22(SensorConfiguracion cfg, Double temp, Double hum, List<Alerta> loteNuevas) {
+        // Una trama del DHT22 con todos sus bytes en cero pasa la suma de comprobación.
+        boolean tramaEnCeros = temp != null && hum != null && temp == 0.0 && hum == 0.0;
+        if (temp == null || !Double.isFinite(temp) || tramaEnCeros) {
+            alertaRepo.deleteByModulo(MODULO_DHT22_TEMP);
+        } else if (cfg != null && cfg.isActivo() && cfg.getMinNormal() != null && cfg.getMaxNormal() != null) {
+            evaluarRango(MODULO_DHT22_TEMP, temp, cfg.getMinNormal(), cfg.getMaxNormal(),
+                    "Temperatura del aire", "°C", "/sensores/temperatura-humedad", loteNuevas);
+        }
+
+        if (hum == null || !Double.isFinite(hum) || tramaEnCeros) {
+            alertaRepo.deleteByModulo(MODULO_DHT22_HUM);
+            return;
+        }
+        if (cfg == null || !cfg.isActivo() || cfg.getParametrosTecnicos() == null) {
             return;
         }
         Double humMin = toDouble(cfg.getParametrosTecnicos().get("humMin"));
@@ -258,7 +287,7 @@ public class AlertEvaluationService {
         if (humMin == null || humMax == null || humMin >= humMax) {
             return;
         }
-        evaluarRango("dht22_hum", hum, humMin, humMax, "Humedad del aire", "%", "/sensores/temperatura-humedad", loteNuevas);
+        evaluarRango(MODULO_DHT22_HUM, hum, humMin, humMax, "Humedad del aire", "%", "/sensores/temperatura-humedad", loteNuevas);
     }
 
     private Double toDouble(Object obj) {
