@@ -1,0 +1,578 @@
+id,ts,campo,valor_original,motivo,accion
+1,2026-12-07 04:29:55.78329+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+1,2026-12-07 04:29:55.78329+00,tds_ppm,0,derivado de una EC anulada,anulado
+2,2026-12-07 04:34:57.142846+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+2,2026-12-07 04:34:57.142846+00,tds_ppm,0,derivado de una EC anulada,anulado
+3,2026-12-07 04:39:57.378352+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+3,2026-12-07 04:39:57.378352+00,tds_ppm,0,derivado de una EC anulada,anulado
+4,2026-12-07 04:44:57.41852+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+4,2026-12-07 04:44:57.41852+00,tds_ppm,0,derivado de una EC anulada,anulado
+5,2026-12-07 04:49:58.561379+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+5,2026-12-07 04:49:58.561379+00,tds_ppm,0,derivado de una EC anulada,anulado
+6,2026-12-07 04:53:55.969024+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+6,2026-12-07 04:53:55.969024+00,tds_ppm,0,derivado de una EC anulada,anulado
+7,2026-12-07 05:25:04.908665+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+7,2026-12-07 05:25:04.908665+00,tds_ppm,0,derivado de una EC anulada,anulado
+8,2026-12-07 05:25:29.772031+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8,2026-12-07 05:25:29.772031+00,tds_ppm,0,derivado de una EC anulada,anulado
+8650,2026-12-07 14:53:51.792013+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8650,2026-12-07 14:53:51.792013+00,tds_ppm,0,derivado de una EC anulada,anulado
+8651,2026-12-07 14:58:51.855985+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8651,2026-12-07 14:58:51.855985+00,tds_ppm,0,derivado de una EC anulada,anulado
+8652,2026-12-07 15:03:52.027194+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8652,2026-12-07 15:03:52.027194+00,tds_ppm,0,derivado de una EC anulada,anulado
+8653,2026-12-07 15:05:17.289526+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8653,2026-12-07 15:05:17.289526+00,tds_ppm,0,derivado de una EC anulada,anulado
+8654,2026-12-07 15:07:16.43694+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8654,2026-12-07 15:07:16.43694+00,tds_ppm,0,derivado de una EC anulada,anulado
+8655,2026-12-07 15:12:18.829318+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8655,2026-12-07 15:12:18.829318+00,tds_ppm,0,derivado de una EC anulada,anulado
+8656,2026-12-07 15:17:18.912552+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8656,2026-12-07 15:17:18.912552+00,tds_ppm,0,derivado de una EC anulada,anulado
+8657,2026-12-07 15:22:18.418793+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8657,2026-12-07 15:22:18.418793+00,tds_ppm,0,derivado de una EC anulada,anulado
+8658,2026-12-07 15:27:18.837651+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8658,2026-12-07 15:27:18.837651+00,tds_ppm,0,derivado de una EC anulada,anulado
+8662,2026-12-07 17:29:36.03959+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8662,2026-12-07 17:29:36.03959+00,tds_ppm,0,derivado de una EC anulada,anulado
+8663,2026-12-07 17:34:35.831109+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8663,2026-12-07 17:34:35.831109+00,tds_ppm,0,derivado de una EC anulada,anulado
+8664,2026-12-07 17:39:36.274826+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8664,2026-12-07 17:39:36.274826+00,tds_ppm,0,derivado de una EC anulada,anulado
+8665,2026-12-07 17:44:38.235207+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8665,2026-12-07 17:44:38.235207+00,tds_ppm,0,derivado de una EC anulada,anulado
+8666,2026-12-07 17:49:39.347147+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8666,2026-12-07 17:49:39.347147+00,tds_ppm,0,derivado de una EC anulada,anulado
+8667,2026-12-07 17:54:40.101232+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8667,2026-12-07 17:54:40.101232+00,tds_ppm,0,derivado de una EC anulada,anulado
+8668,2026-12-07 17:59:45.404044+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8668,2026-12-07 17:59:45.404044+00,tds_ppm,0,derivado de una EC anulada,anulado
+8669,2026-12-07 18:04:41.316327+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8669,2026-12-07 18:04:41.316327+00,tds_ppm,0,derivado de una EC anulada,anulado
+8670,2026-12-07 18:09:41.916318+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8670,2026-12-07 18:09:41.916318+00,tds_ppm,0,derivado de una EC anulada,anulado
+8671,2026-12-07 18:14:42.174632+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8671,2026-12-07 18:14:42.174632+00,tds_ppm,0,derivado de una EC anulada,anulado
+8672,2026-12-07 18:19:42.299769+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8672,2026-12-07 18:19:42.299769+00,tds_ppm,0,derivado de una EC anulada,anulado
+8706,2026-12-07 19:29:55.741663+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8706,2026-12-07 19:29:55.741663+00,tds_ppm,0,derivado de una EC anulada,anulado
+8708,2026-12-07 19:39:58.578597+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8708,2026-12-07 19:39:58.578597+00,tds_ppm,0,derivado de una EC anulada,anulado
+8709,2026-12-07 19:45:00.044296+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8709,2026-12-07 19:45:00.044296+00,tds_ppm,0,derivado de una EC anulada,anulado
+8710,2026-12-07 19:50:01.41005+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8710,2026-12-07 19:50:01.41005+00,tds_ppm,0,derivado de una EC anulada,anulado
+8712,2026-12-07 20:00:03.930855+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8712,2026-12-07 20:00:03.930855+00,tds_ppm,0,derivado de una EC anulada,anulado
+8714,2026-12-07 20:10:06.462989+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8714,2026-12-07 20:10:06.462989+00,tds_ppm,0,derivado de una EC anulada,anulado
+8715,2026-12-07 20:15:07.720463+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8715,2026-12-07 20:15:07.720463+00,tds_ppm,0,derivado de una EC anulada,anulado
+8716,2026-12-07 20:20:09.701952+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8716,2026-12-07 20:20:09.701952+00,tds_ppm,0,derivado de una EC anulada,anulado
+8718,2026-12-07 20:30:11.211572+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8718,2026-12-07 20:30:11.211572+00,tds_ppm,0,derivado de una EC anulada,anulado
+8720,2026-12-07 20:40:17.72982+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8720,2026-12-07 20:40:17.72982+00,tds_ppm,0,derivado de una EC anulada,anulado
+8721,2026-12-07 20:45:17.562657+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8721,2026-12-07 20:45:17.562657+00,tds_ppm,0,derivado de una EC anulada,anulado
+8723,2026-12-07 20:55:18.24119+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8723,2026-12-07 20:55:18.24119+00,tds_ppm,0,derivado de una EC anulada,anulado
+8725,2026-12-07 21:05:27.723173+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8725,2026-12-07 21:05:27.723173+00,tds_ppm,0,derivado de una EC anulada,anulado
+8727,2026-12-07 21:15:23.617979+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8727,2026-12-07 21:15:23.617979+00,tds_ppm,0,derivado de una EC anulada,anulado
+8728,2026-12-07 21:20:25.208677+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8728,2026-12-07 21:20:25.208677+00,tds_ppm,0,derivado de una EC anulada,anulado
+8729,2026-12-07 21:25:25.094472+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8729,2026-12-07 21:25:25.094472+00,tds_ppm,0,derivado de una EC anulada,anulado
+8730,2026-12-07 21:30:26.764031+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8730,2026-12-07 21:30:26.764031+00,tds_ppm,0,derivado de una EC anulada,anulado
+8731,2026-12-07 21:35:28.851481+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8731,2026-12-07 21:35:28.851481+00,tds_ppm,0,derivado de una EC anulada,anulado
+8733,2026-12-07 21:45:29.648303+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8733,2026-12-07 21:45:29.648303+00,tds_ppm,0,derivado de una EC anulada,anulado
+8734,2026-12-07 21:50:31.123033+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8734,2026-12-07 21:50:31.123033+00,tds_ppm,0,derivado de una EC anulada,anulado
+8737,2026-12-07 22:05:34.193587+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8737,2026-12-07 22:05:34.193587+00,tds_ppm,0,derivado de una EC anulada,anulado
+8740,2026-12-07 22:25:38.640299+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8740,2026-12-07 22:25:38.640299+00,tds_ppm,0,derivado de una EC anulada,anulado
+8741,2026-12-07 22:30:38.569137+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8741,2026-12-07 22:30:38.569137+00,tds_ppm,0,derivado de una EC anulada,anulado
+8742,2026-12-07 22:35:40.55531+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8742,2026-12-07 22:35:40.55531+00,tds_ppm,0,derivado de una EC anulada,anulado
+8743,2026-12-07 22:40:41.412319+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8743,2026-12-07 22:40:41.412319+00,tds_ppm,0,derivado de una EC anulada,anulado
+8750,2026-12-07 23:15:47.398061+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8750,2026-12-07 23:15:47.398061+00,tds_ppm,0,derivado de una EC anulada,anulado
+8752,2026-12-07 23:25:49.306725+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8752,2026-12-07 23:25:49.306725+00,tds_ppm,0,derivado de una EC anulada,anulado
+8755,2026-12-07 23:40:55.36132+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8755,2026-12-07 23:40:55.36132+00,tds_ppm,0,derivado de una EC anulada,anulado
+8764,2026-12-08 00:26:06.218161+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8764,2026-12-08 00:26:06.218161+00,tds_ppm,0,derivado de una EC anulada,anulado
+8768,2026-12-08 00:46:10.463467+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8768,2026-12-08 00:46:10.463467+00,tds_ppm,0,derivado de una EC anulada,anulado
+8769,2026-12-08 00:51:10.178303+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8769,2026-12-08 00:51:10.178303+00,tds_ppm,0,derivado de una EC anulada,anulado
+8771,2026-12-08 01:01:20.200556+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8771,2026-12-08 01:01:20.200556+00,tds_ppm,0,derivado de una EC anulada,anulado
+8772,2026-12-08 01:06:18.171701+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8772,2026-12-08 01:06:18.171701+00,tds_ppm,0,derivado de una EC anulada,anulado
+8773,2026-12-08 01:11:23.126988+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8773,2026-12-08 01:11:23.126988+00,tds_ppm,0,derivado de una EC anulada,anulado
+8774,2026-12-08 01:16:24.405523+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8774,2026-12-08 01:16:24.405523+00,tds_ppm,0,derivado de una EC anulada,anulado
+8776,2026-12-08 01:26:30.208567+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8776,2026-12-08 01:26:30.208567+00,tds_ppm,0,derivado de una EC anulada,anulado
+8779,2026-12-08 01:41:31.632435+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8779,2026-12-08 01:41:31.632435+00,tds_ppm,0,derivado de una EC anulada,anulado
+8785,2026-12-08 02:11:39.219782+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8785,2026-12-08 02:11:39.219782+00,tds_ppm,0,derivado de una EC anulada,anulado
+8786,2026-12-08 02:16:40.26873+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8786,2026-12-08 02:16:40.26873+00,tds_ppm,0,derivado de una EC anulada,anulado
+8788,2026-12-08 02:26:42.693392+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8788,2026-12-08 02:26:42.693392+00,tds_ppm,0,derivado de una EC anulada,anulado
+8789,2026-12-08 02:31:42.529876+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8789,2026-12-08 02:31:42.529876+00,tds_ppm,0,derivado de una EC anulada,anulado
+8790,2026-12-08 02:36:43.385327+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8790,2026-12-08 02:36:43.385327+00,tds_ppm,0,derivado de una EC anulada,anulado
+8792,2026-12-08 02:46:46.221743+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8792,2026-12-08 02:46:46.221743+00,tds_ppm,0,derivado de una EC anulada,anulado
+8794,2026-12-08 02:56:47.623086+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8794,2026-12-08 02:56:47.623086+00,tds_ppm,0,derivado de una EC anulada,anulado
+8796,2026-12-08 03:06:48.919487+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8796,2026-12-08 03:06:48.919487+00,tds_ppm,0,derivado de una EC anulada,anulado
+8797,2026-12-08 03:11:49.674586+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8797,2026-12-08 03:11:49.674586+00,tds_ppm,0,derivado de una EC anulada,anulado
+8798,2026-12-08 03:16:51.213421+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8798,2026-12-08 03:16:51.213421+00,tds_ppm,0,derivado de una EC anulada,anulado
+8799,2026-12-08 03:21:50.974575+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8799,2026-12-08 03:21:50.974575+00,tds_ppm,0,derivado de una EC anulada,anulado
+8800,2026-12-08 03:26:52.036571+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8800,2026-12-08 03:26:52.036571+00,tds_ppm,0,derivado de una EC anulada,anulado
+8801,2026-12-08 03:31:53.850526+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8801,2026-12-08 03:31:53.850526+00,tds_ppm,0,derivado de una EC anulada,anulado
+8802,2026-12-08 03:36:53.844924+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8802,2026-12-08 03:36:53.844924+00,tds_ppm,0,derivado de una EC anulada,anulado
+8803,2026-12-08 03:41:53.880739+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8803,2026-12-08 03:41:53.880739+00,tds_ppm,0,derivado de una EC anulada,anulado
+8804,2026-12-08 03:46:54.942591+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8804,2026-12-08 03:46:54.942591+00,tds_ppm,0,derivado de una EC anulada,anulado
+8805,2026-12-08 03:51:55.691078+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8805,2026-12-08 03:51:55.691078+00,tds_ppm,0,derivado de una EC anulada,anulado
+8806,2026-12-08 03:56:56.858396+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8806,2026-12-08 03:56:56.858396+00,tds_ppm,0,derivado de una EC anulada,anulado
+8807,2026-12-08 04:01:58.899407+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8807,2026-12-08 04:01:58.899407+00,tds_ppm,0,derivado de una EC anulada,anulado
+8808,2026-12-08 04:06:59.281013+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8808,2026-12-08 04:06:59.281013+00,tds_ppm,0,derivado de una EC anulada,anulado
+8809,2026-12-08 04:11:59.45592+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8809,2026-12-08 04:11:59.45592+00,tds_ppm,0,derivado de una EC anulada,anulado
+8810,2026-12-08 04:17:00.887231+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8810,2026-12-08 04:17:00.887231+00,tds_ppm,0,derivado de una EC anulada,anulado
+8811,2026-12-08 04:22:02.873883+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8811,2026-12-08 04:22:02.873883+00,tds_ppm,0,derivado de una EC anulada,anulado
+8812,2026-12-08 04:27:04.230774+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8812,2026-12-08 04:27:04.230774+00,tds_ppm,0,derivado de una EC anulada,anulado
+8813,2026-12-08 04:32:05.502923+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8813,2026-12-08 04:32:05.502923+00,tds_ppm,0,derivado de una EC anulada,anulado
+8814,2026-12-08 04:37:06.359154+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8814,2026-12-08 04:37:06.359154+00,tds_ppm,0,derivado de una EC anulada,anulado
+8815,2026-12-08 04:42:07.81807+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8815,2026-12-08 04:42:07.81807+00,tds_ppm,0,derivado de una EC anulada,anulado
+8816,2026-12-08 04:47:09.083368+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8816,2026-12-08 04:47:09.083368+00,tds_ppm,0,derivado de una EC anulada,anulado
+8817,2026-12-08 04:52:10.65907+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8817,2026-12-08 04:52:10.65907+00,tds_ppm,0,derivado de una EC anulada,anulado
+8818,2026-12-08 04:57:12.02228+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8818,2026-12-08 04:57:12.02228+00,tds_ppm,0,derivado de una EC anulada,anulado
+8819,2026-12-08 05:02:13.388964+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8819,2026-12-08 05:02:13.388964+00,tds_ppm,0,derivado de una EC anulada,anulado
+8820,2026-12-08 05:07:15.470779+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8820,2026-12-08 05:07:15.470779+00,tds_ppm,0,derivado de una EC anulada,anulado
+8821,2026-12-08 05:12:16.843591+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8821,2026-12-08 05:12:16.843591+00,tds_ppm,0,derivado de una EC anulada,anulado
+8822,2026-12-08 05:17:18.208212+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8822,2026-12-08 05:17:18.208212+00,tds_ppm,0,derivado de una EC anulada,anulado
+8823,2026-12-08 05:22:19.164068+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8823,2026-12-08 05:22:19.164068+00,tds_ppm,0,derivado de una EC anulada,anulado
+8824,2026-12-08 05:27:20.438387+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8824,2026-12-08 05:27:20.438387+00,tds_ppm,0,derivado de una EC anulada,anulado
+8825,2026-12-08 05:32:21.293762+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8825,2026-12-08 05:32:21.293762+00,tds_ppm,0,derivado de una EC anulada,anulado
+8826,2026-12-08 05:37:22.759707+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8826,2026-12-08 05:37:22.759707+00,tds_ppm,0,derivado de una EC anulada,anulado
+8827,2026-12-08 05:42:24.640933+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8827,2026-12-08 05:42:24.640933+00,tds_ppm,0,derivado de una EC anulada,anulado
+8828,2026-12-08 05:47:26.609329+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8828,2026-12-08 05:47:26.609329+00,tds_ppm,0,derivado de una EC anulada,anulado
+8829,2026-12-08 05:52:27.896675+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8829,2026-12-08 05:52:27.896675+00,tds_ppm,0,derivado de una EC anulada,anulado
+8830,2026-12-08 05:57:29.26101+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8830,2026-12-08 05:57:29.26101+00,tds_ppm,0,derivado de una EC anulada,anulado
+8831,2026-12-08 06:02:29.889294+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8831,2026-12-08 06:02:29.889294+00,tds_ppm,0,derivado de una EC anulada,anulado
+8832,2026-12-08 06:07:32.194685+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8832,2026-12-08 06:07:32.194685+00,tds_ppm,0,derivado de una EC anulada,anulado
+8833,2026-12-08 06:12:32.641709+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8833,2026-12-08 06:12:32.641709+00,tds_ppm,0,derivado de una EC anulada,anulado
+8834,2026-12-08 06:17:33.899227+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8834,2026-12-08 06:17:33.899227+00,tds_ppm,0,derivado de una EC anulada,anulado
+8835,2026-12-08 06:22:34.744278+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8835,2026-12-08 06:22:34.744278+00,tds_ppm,0,derivado de una EC anulada,anulado
+8836,2026-12-08 06:27:38.276051+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8836,2026-12-08 06:27:38.276051+00,tds_ppm,0,derivado de una EC anulada,anulado
+8837,2026-12-08 06:32:40.035644+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8837,2026-12-08 06:32:40.035644+00,tds_ppm,0,derivado de una EC anulada,anulado
+8838,2026-12-08 06:37:41.812981+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8838,2026-12-08 06:37:41.812981+00,tds_ppm,0,derivado de una EC anulada,anulado
+8839,2026-12-08 06:42:43.316035+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8839,2026-12-08 06:42:43.316035+00,tds_ppm,0,derivado de una EC anulada,anulado
+8840,2026-12-08 06:47:44.849682+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8840,2026-12-08 06:47:44.849682+00,tds_ppm,0,derivado de una EC anulada,anulado
+8841,2026-12-08 06:52:44.937004+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8841,2026-12-08 06:52:44.937004+00,tds_ppm,0,derivado de una EC anulada,anulado
+8842,2026-12-08 06:57:46.357166+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8842,2026-12-08 06:57:46.357166+00,tds_ppm,0,derivado de una EC anulada,anulado
+8843,2026-12-08 07:02:47.830288+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8843,2026-12-08 07:02:47.830288+00,tds_ppm,0,derivado de una EC anulada,anulado
+8844,2026-12-08 07:07:49.100124+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8844,2026-12-08 07:07:49.100124+00,tds_ppm,0,derivado de una EC anulada,anulado
+8845,2026-12-08 07:12:50.574883+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8845,2026-12-08 07:12:50.574883+00,tds_ppm,0,derivado de una EC anulada,anulado
+8846,2026-12-08 07:17:51.830491+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8846,2026-12-08 07:17:51.830491+00,tds_ppm,0,derivado de una EC anulada,anulado
+8847,2026-12-08 07:22:53.099971+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8847,2026-12-08 07:22:53.099971+00,tds_ppm,0,derivado de una EC anulada,anulado
+8848,2026-12-08 07:27:54.355095+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8848,2026-12-08 07:27:54.355095+00,tds_ppm,0,derivado de una EC anulada,anulado
+8849,2026-12-08 07:32:55.319516+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8849,2026-12-08 07:32:55.319516+00,tds_ppm,0,derivado de una EC anulada,anulado
+8850,2026-12-08 07:37:56.579676+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8850,2026-12-08 07:37:56.579676+00,tds_ppm,0,derivado de una EC anulada,anulado
+8851,2026-12-08 07:42:57.941873+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8851,2026-12-08 07:42:57.941873+00,tds_ppm,0,derivado de una EC anulada,anulado
+8852,2026-12-08 07:47:59.2061+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8852,2026-12-08 07:47:59.2061+00,tds_ppm,0,derivado de una EC anulada,anulado
+8853,2026-12-08 07:53:00.26684+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8853,2026-12-08 07:53:00.26684+00,tds_ppm,0,derivado de una EC anulada,anulado
+8854,2026-12-08 07:58:01.535211+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8854,2026-12-08 07:58:01.535211+00,tds_ppm,0,derivado de una EC anulada,anulado
+8855,2026-12-08 08:03:02.906329+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8855,2026-12-08 08:03:02.906329+00,tds_ppm,0,derivado de una EC anulada,anulado
+8856,2026-12-08 08:08:04.163721+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8856,2026-12-08 08:08:04.163721+00,tds_ppm,0,derivado de una EC anulada,anulado
+8857,2026-12-08 08:13:05.42621+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8857,2026-12-08 08:13:05.42621+00,tds_ppm,0,derivado de una EC anulada,anulado
+8858,2026-12-08 08:18:07.309154+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8858,2026-12-08 08:18:07.309154+00,tds_ppm,0,derivado de una EC anulada,anulado
+8859,2026-12-08 08:23:08.777951+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8859,2026-12-08 08:23:08.777951+00,tds_ppm,0,derivado de una EC anulada,anulado
+8860,2026-12-08 08:28:10.043673+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8860,2026-12-08 08:28:10.043673+00,tds_ppm,0,derivado de una EC anulada,anulado
+8861,2026-12-08 08:33:11.407146+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8861,2026-12-08 08:33:11.407146+00,tds_ppm,0,derivado de una EC anulada,anulado
+8862,2026-12-08 08:38:12.691577+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8862,2026-12-08 08:38:12.691577+00,tds_ppm,0,derivado de una EC anulada,anulado
+8863,2026-12-08 08:43:13.21392+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8863,2026-12-08 08:43:13.21392+00,tds_ppm,0,derivado de una EC anulada,anulado
+8864,2026-12-08 08:48:13.658936+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8864,2026-12-08 08:48:13.658936+00,tds_ppm,0,derivado de una EC anulada,anulado
+8867,2026-12-08 09:03:18.007051+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8867,2026-12-08 09:03:18.007051+00,tds_ppm,0,derivado de una EC anulada,anulado
+8876,2026-12-08 09:48:29.749136+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8876,2026-12-08 09:48:29.749136+00,tds_ppm,0,derivado de una EC anulada,anulado
+8881,2026-12-08 10:13:36.785878+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8881,2026-12-08 10:13:36.785878+00,tds_ppm,0,derivado de una EC anulada,anulado
+8882,2026-12-08 10:18:38.050371+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8882,2026-12-08 10:18:38.050371+00,tds_ppm,0,derivado de una EC anulada,anulado
+8891,2026-12-08 11:03:50.056706+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8891,2026-12-08 11:03:50.056706+00,tds_ppm,0,derivado de una EC anulada,anulado
+8893,2026-12-08 11:13:52.782083+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8893,2026-12-08 11:13:52.782083+00,tds_ppm,0,derivado de una EC anulada,anulado
+8896,2026-12-08 11:28:56.874519+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8896,2026-12-08 11:28:56.874519+00,tds_ppm,0,derivado de una EC anulada,anulado
+8897,2026-12-08 11:33:58.241498+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8897,2026-12-08 11:33:58.241498+00,tds_ppm,0,derivado de una EC anulada,anulado
+8898,2026-12-08 12:44:48.446939+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8898,2026-12-08 12:44:48.446939+00,tds_ppm,0,derivado de una EC anulada,anulado
+8899,2026-12-08 12:49:09.977571+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8899,2026-12-08 12:49:09.977571+00,tds_ppm,0,derivado de una EC anulada,anulado
+8903,2026-12-08 13:14:14.813366+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8903,2026-12-08 13:14:14.813366+00,tds_ppm,0,derivado de una EC anulada,anulado
+8906,2026-12-08 13:29:19.146733+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8906,2026-12-08 13:29:19.146733+00,tds_ppm,0,derivado de una EC anulada,anulado
+8907,2026-12-08 13:34:19.194479+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8907,2026-12-08 13:34:19.194479+00,tds_ppm,0,derivado de una EC anulada,anulado
+8909,2026-12-08 13:59:11.978704+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8909,2026-12-08 13:59:11.978704+00,tds_ppm,0,derivado de una EC anulada,anulado
+8913,2026-12-08 14:19:18.247834+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8913,2026-12-08 14:19:18.247834+00,tds_ppm,0,derivado de una EC anulada,anulado
+8915,2026-12-08 14:29:21.098325+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8915,2026-12-08 14:29:21.098325+00,tds_ppm,0,derivado de una EC anulada,anulado
+8917,2026-12-08 14:39:22.481802+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8917,2026-12-08 14:39:22.481802+00,tds_ppm,0,derivado de una EC anulada,anulado
+8921,2026-12-08 14:59:28.664111+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8921,2026-12-08 14:59:28.664111+00,tds_ppm,0,derivado de una EC anulada,anulado
+8922,2026-12-08 15:04:30.439784+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8922,2026-12-08 15:04:30.439784+00,tds_ppm,0,derivado de una EC anulada,anulado
+8926,2026-12-08 15:24:33.798324+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8926,2026-12-08 15:24:33.798324+00,tds_ppm,0,derivado de una EC anulada,anulado
+8929,2026-12-08 15:41:39.351632+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8929,2026-12-08 15:41:39.351632+00,tds_ppm,0,derivado de una EC anulada,anulado
+8930,2026-12-08 15:55:35.867115+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8930,2026-12-08 15:55:35.867115+00,tds_ppm,0,derivado de una EC anulada,anulado
+8932,2026-12-08 16:05:40.609159+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8932,2026-12-08 16:05:40.609159+00,tds_ppm,0,derivado de una EC anulada,anulado
+8934,2026-12-08 16:15:39.896024+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8934,2026-12-08 16:15:39.896024+00,tds_ppm,0,derivado de una EC anulada,anulado
+8938,2026-12-08 16:35:46.472951+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8938,2026-12-08 16:35:46.472951+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+8938,2026-12-08 16:35:46.472951+00,tds_ppm,0,derivado de una EC anulada,anulado
+8939,2026-12-08 16:40:45.686228+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8939,2026-12-08 16:40:45.686228+00,tds_ppm,0,derivado de una EC anulada,anulado
+8940,2026-12-08 16:45:46.968649+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8940,2026-12-08 16:45:46.968649+00,tds_ppm,0,derivado de una EC anulada,anulado
+8941,2026-12-08 16:50:48.231965+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8941,2026-12-08 16:50:48.231965+00,tds_ppm,0,derivado de una EC anulada,anulado
+8942,2026-12-08 16:55:49.494152+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8942,2026-12-08 16:55:49.494152+00,tds_ppm,0,derivado de una EC anulada,anulado
+8943,2026-12-08 17:01:08.968617+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8943,2026-12-08 17:01:08.968617+00,tds_ppm,0,derivado de una EC anulada,anulado
+8944,2026-12-08 17:06:08.969062+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8944,2026-12-08 17:06:08.969062+00,tds_ppm,0,derivado de una EC anulada,anulado
+8945,2026-12-08 17:11:10.181323+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8945,2026-12-08 17:11:10.181323+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+8945,2026-12-08 17:11:10.181323+00,tds_ppm,0,derivado de una EC anulada,anulado
+8946,2026-12-08 17:16:11.532849+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8946,2026-12-08 17:16:11.532849+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+8946,2026-12-08 17:16:11.532849+00,tds_ppm,0,derivado de una EC anulada,anulado
+8947,2026-12-08 17:21:13.008152+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8947,2026-12-08 17:21:13.008152+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+8947,2026-12-08 17:21:13.008152+00,tds_ppm,0,derivado de una EC anulada,anulado
+8948,2026-12-08 17:26:14.076821+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8948,2026-12-08 17:26:14.076821+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+8948,2026-12-08 17:26:14.076821+00,tds_ppm,0,derivado de una EC anulada,anulado
+8949,2026-12-08 17:31:15.432397+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8949,2026-12-08 17:31:15.432397+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+8949,2026-12-08 17:31:15.432397+00,tds_ppm,0,derivado de una EC anulada,anulado
+8950,2026-12-08 17:36:16.695523+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8950,2026-12-08 17:36:16.695523+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+8950,2026-12-08 17:36:16.695523+00,tds_ppm,0,derivado de una EC anulada,anulado
+8951,2026-12-08 17:41:17.96626+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8951,2026-12-08 17:41:17.96626+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+8951,2026-12-08 17:41:17.96626+00,tds_ppm,0,derivado de una EC anulada,anulado
+8952,2026-12-08 17:46:19.37949+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8952,2026-12-08 17:46:19.37949+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+8952,2026-12-08 17:46:19.37949+00,tds_ppm,0,derivado de una EC anulada,anulado
+8953,2026-12-08 17:51:20.802227+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8953,2026-12-08 17:51:20.802227+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+8953,2026-12-08 17:51:20.802227+00,tds_ppm,0,derivado de una EC anulada,anulado
+8954,2026-12-08 17:56:21.023328+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8954,2026-12-08 17:56:21.023328+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+8954,2026-12-08 17:56:21.023328+00,tds_ppm,0,derivado de una EC anulada,anulado
+8955,2026-12-08 18:01:22.408615+00,ec_us_cm,0,cero imposible: una solucion nutritiva no conduce 0,anulado
+8955,2026-12-08 18:01:22.408615+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+8955,2026-12-08 18:01:22.408615+00,tds_ppm,0,derivado de una EC anulada,anulado
+9028,2026-12-09 01:27:39.044556+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9029,2026-12-09 01:32:39.894674+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9030,2026-12-09 01:37:40.75014+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9031,2026-12-09 01:42:41.60638+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9032,2026-12-09 01:47:42.456967+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9033,2026-12-09 01:52:43.265111+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9034,2026-12-09 01:57:44.165134+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9035,2026-12-09 02:02:45.124751+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9036,2026-12-09 02:07:45.982832+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9037,2026-12-09 02:12:45.915945+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9038,2026-12-09 02:17:46.766698+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9039,2026-12-09 02:22:47.625704+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9040,2026-12-09 02:27:48.472812+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9041,2026-12-09 02:32:49.842552+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9042,2026-12-09 02:37:51.309242+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9043,2026-12-09 02:42:52.165625+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9044,2026-12-09 02:47:53.018911+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9045,2026-12-09 02:52:53.871108+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9046,2026-12-09 02:57:54.741631+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9047,2026-12-09 03:02:54.767471+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9048,2026-12-09 03:07:55.618723+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9049,2026-12-09 03:12:56.473919+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9050,2026-12-09 03:17:57.336047+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9051,2026-12-09 03:22:58.183211+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9052,2026-12-09 03:27:59.445102+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9053,2026-12-09 03:33:01.323311+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9054,2026-12-09 03:38:03.208079+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9055,2026-12-09 03:43:04.055224+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9056,2026-12-09 03:48:04.912796+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9057,2026-12-09 03:53:05.772463+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9058,2026-12-09 03:58:06.628851+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9059,2026-12-09 04:03:07.476186+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9060,2026-12-09 04:08:08.844288+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9061,2026-12-09 04:13:09.697518+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9062,2026-12-09 04:18:10.549176+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9063,2026-12-09 04:23:11.301405+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9064,2026-12-09 04:28:12.156286+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9065,2026-12-09 04:33:13.014896+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9066,2026-12-09 04:38:13.865852+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9067,2026-12-09 04:43:14.929248+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9068,2026-12-09 04:48:15.754502+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9069,2026-12-09 04:53:16.641068+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9070,2026-12-09 04:58:17.493726+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9071,2026-12-09 05:03:18.347208+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9072,2026-12-09 05:08:19.207265+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9073,2026-12-09 05:13:20.054603+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9074,2026-12-09 05:18:20.906106+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9075,2026-12-09 05:23:21.762973+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9076,2026-12-09 05:28:22.613897+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9077,2026-12-09 05:33:23.467163+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9078,2026-12-09 05:38:24.324735+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9079,2026-12-09 05:43:25.178781+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9080,2026-12-09 05:48:26.238599+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9081,2026-12-09 05:53:27.089802+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9082,2026-12-09 05:58:27.945383+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9083,2026-12-09 06:03:28.805743+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9084,2026-12-09 06:08:29.552329+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9085,2026-12-09 06:13:30.304409+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9086,2026-12-09 06:18:31.156593+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9087,2026-12-09 06:23:32.019311+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9088,2026-12-09 06:28:32.688763+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9089,2026-12-09 06:33:34.235921+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9090,2026-12-09 06:38:35.295458+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9091,2026-12-09 06:43:36.149525+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9092,2026-12-09 06:48:37.000624+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9093,2026-12-09 06:53:37.858472+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9094,2026-12-09 06:58:38.714979+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9095,2026-12-09 07:03:39.781489+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9096,2026-12-09 07:08:40.623678+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9097,2026-12-09 07:13:41.485724+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9098,2026-12-09 07:18:42.337634+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9099,2026-12-09 07:23:43.188177+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9100,2026-12-09 07:28:44.041788+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9101,2026-12-09 07:33:44.897542+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9102,2026-12-09 07:38:45.756343+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9103,2026-12-09 07:43:46.60781+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9104,2026-12-09 07:48:47.462702+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9105,2026-12-09 07:53:48.318199+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9106,2026-12-09 07:58:49.274897+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9107,2026-12-09 08:03:50.022291+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9108,2026-12-09 08:08:50.885773+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9109,2026-12-09 08:13:51.730831+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9110,2026-12-09 08:18:52.584858+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9111,2026-12-09 08:23:53.64762+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9112,2026-12-09 08:28:54.501457+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9113,2026-12-09 08:33:55.352055+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9114,2026-12-09 08:38:56.207824+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9115,2026-12-09 08:43:56.85683+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9116,2026-12-09 08:48:57.712234+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9117,2026-12-09 08:53:58.571335+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9118,2026-12-09 08:58:59.43073+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9119,2026-12-09 09:04:00.275426+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9120,2026-12-09 09:09:01.133422+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9121,2026-12-09 09:14:01.989519+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9122,2026-12-09 09:19:03.049209+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9123,2026-12-09 09:24:03.898045+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9124,2026-12-09 09:29:04.750445+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9125,2026-12-09 09:34:05.607433+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9126,2026-12-09 09:39:06.463905+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9127,2026-12-09 09:44:07.320911+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9128,2026-12-09 09:49:08.166426+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9129,2026-12-09 09:54:09.029323+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9130,2026-12-09 09:59:09.980919+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9131,2026-12-09 10:04:10.84015+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9132,2026-12-09 10:09:11.649166+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9133,2026-12-09 10:14:12.747876+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9134,2026-12-09 10:19:13.6041+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9135,2026-12-09 10:24:14.463397+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9136,2026-12-09 10:29:15.310832+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9137,2026-12-09 10:34:16.16727+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9138,2026-12-09 10:39:17.224558+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9139,2026-12-09 10:44:18.080091+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9140,2026-12-09 10:49:18.935751+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9141,2026-12-09 10:54:19.791987+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9142,2026-12-09 10:59:20.649105+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9143,2026-12-09 11:04:21.497896+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9144,2026-12-09 11:09:22.351222+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9145,2026-12-09 11:14:23.2071+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9146,2026-12-09 11:19:24.05942+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9147,2026-12-09 11:24:24.916946+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9148,2026-12-09 11:29:25.769908+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9149,2026-12-09 11:34:26.625024+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9150,2026-12-09 11:39:27.476941+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9151,2026-12-09 11:44:28.329545+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9152,2026-12-09 11:49:29.184504+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9153,2026-12-09 11:54:30.047293+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9154,2026-12-09 11:59:30.834492+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9155,2026-12-09 12:04:31.647719+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9156,2026-12-09 12:09:32.50495+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9157,2026-12-09 12:14:33.36304+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9158,2026-12-09 12:19:34.225718+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9159,2026-12-09 12:24:35.278645+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9160,2026-12-09 12:29:36.123466+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9161,2026-12-09 12:34:36.986668+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9162,2026-12-09 12:39:37.832892+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9163,2026-12-09 12:44:38.695018+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9164,2026-12-09 12:49:39.550805+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9165,2026-12-09 12:54:40.393174+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9303,2026-12-09 23:41:46.028956+00,ph,0,cero imposible: el pH nunca es 0 en esta solucion,anulado
+9381,2026-12-10 04:54:59.102187+00,temp_amb_c,1645.5,fuera del rango fisico del DHT22,anulado
+9436,2026-12-10 09:18:17.663848+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9437,2026-12-10 09:23:18.5137+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9438,2026-12-10 09:28:19.774543+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9441,2026-12-10 09:43:23.467165+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9442,2026-12-10 09:48:25.037739+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9443,2026-12-10 09:53:26.094945+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9453,2026-12-10 14:59:58.713263+00,ph,0,cero imposible: el pH nunca es 0 en esta solucion,anulado
+9454,2026-12-10 15:10:21.989172+00,ph,0,cero imposible: el pH nunca es 0 en esta solucion,anulado
+9455,2026-12-10 15:11:48.635904+00,ph,0,cero imposible: el pH nunca es 0 en esta solucion,anulado
+9534,2026-12-10 21:55:17.23441+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9583,2026-12-11 01:33:15.499292+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9771,2026-12-11 17:09:23.299229+00,hum_amb_pct,100,"saturacion en el tope de escala, con temperatura valida",conservado
+9799,2026-12-11 19:23:53.951468+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9800,2026-12-11 19:28:57.138659+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9801,2026-12-11 19:32:53.170934+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9802,2026-12-11 19:37:53.829605+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9803,2026-12-11 19:42:54.57547+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9804,2026-12-11 19:47:54.298506+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9805,2026-12-11 19:52:54.753842+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9806,2026-12-11 19:57:55.407791+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9807,2026-12-11 20:02:55.744824+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9808,2026-12-11 20:07:56.083282+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9809,2026-12-11 20:12:56.634316+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9810,2026-12-11 20:17:57.000165+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9811,2026-12-11 20:22:57.432107+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9812,2026-12-11 20:27:57.763903+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9813,2026-12-11 20:32:58.10611+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9814,2026-12-11 20:37:58.447824+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9815,2026-12-11 20:42:58.696252+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9816,2026-12-11 20:47:59.051347+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9817,2026-12-11 20:52:59.47725+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9818,2026-12-11 20:58:00.131752+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9819,2026-12-11 21:03:00.58268+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9820,2026-12-11 21:08:01.021195+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9821,2026-12-11 21:13:01.471701+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9822,2026-12-11 21:18:01.907708+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9823,2026-12-11 21:23:02.358093+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9824,2026-12-11 21:28:03.008959+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9825,2026-12-11 21:33:03.352761+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9826,2026-12-11 21:38:03.791614+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9827,2026-12-11 21:43:04.241009+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9828,2026-12-11 23:37:08.94401+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9829,2026-12-11 23:37:31.174013+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9830,2026-12-11 23:37:53.181417+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9831,2026-12-11 23:41:21.159872+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9832,2026-12-11 23:45:11.568299+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9833,2026-12-11 23:50:16.306438+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9834,2026-12-11 23:55:16.554358+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9835,2026-12-12 00:00:16.722533+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9836,2026-12-12 00:05:16.831209+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9837,2026-12-12 00:10:16.965993+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9838,2026-12-12 00:15:17.309693+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9839,2026-12-12 00:20:17.446666+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9840,2026-12-12 00:25:17.68419+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9841,2026-12-12 00:30:17.719945+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9842,2026-12-12 00:35:18.578249+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9843,2026-12-12 00:40:19.01741+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
+9844,2026-12-12 00:44:35.637756+00,hum_amb_pct,0,cero imposible,anulado
+9844,2026-12-12 00:44:35.637756+00,temp_amb_c,0,"cero imposible en clima tropical, con humedad valida en la misma fila",anulado
