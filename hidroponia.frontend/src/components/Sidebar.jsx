@@ -80,7 +80,7 @@ export default function Sidebar() {
                 onClick={() => setConfigAbierto(!configAbierto)}
               >
                 <Icono nombre="sliders-horizontal" />
-                <span className="texto-opcion-sidebar">Configuración</span>
+                <span className="texto-opcion-sidebar">Sensores y equipos</span>
                 <Icono nombre="chevron-down" className="icono-chevron-sidebar" />
               </button>
 

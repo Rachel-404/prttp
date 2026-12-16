@@ -675,7 +675,7 @@
       modalUpd.innerHTML =
         '<div class="axion-apk-modal" role="dialog" aria-modal="true" aria-labelledby="axion-upd-title">' +
         '  <h3 id="axion-upd-title">Actualización de AXIÓN - IOT</h3>' +
-        '  <p class="axion-apk-help">Verifica si hay una nueva compilación disponible en tu servidor y descárgala directamente en el televisor.</p>' +
+        '  <p class="axion-apk-desc">Verifica si hay una nueva compilación disponible en tu servidor y descárgala directamente en el televisor.</p>' +
         '  <div class="axion-upd-info">' +
         '    <div class="axion-upd-fila"><span>Compilación instalada</span><strong id="axion-upd-local">--</strong></div>' +
         '    <div class="axion-upd-fila"><span>Compilación en servidor</span><strong id="axion-upd-remota">Consultando...</strong></div>' +
@@ -684,11 +684,11 @@
         '  <div id="axion-upd-progress-wrap" hidden>' +
         '    <div class="axion-upd-progress-track"><div id="axion-upd-progress-fill" class="axion-upd-progress-fill"></div></div>' +
         '  </div>' +
-        '  <div id="axion-upd-status" class="axion-apk-status" hidden></div>' +
+        '  <div id="axion-upd-status" class="axion-apk-status-msg" hidden></div>' +
         '  <div class="axion-apk-actions">' +
-        '    <button type="button" id="axion-upd-cerrar" class="axion-apk-btn-sec">Cerrar</button>' +
-        '    <button type="button" id="axion-upd-check" class="axion-apk-btn-sec">Buscar actualización</button>' +
-        '    <button type="button" id="axion-upd-install" class="axion-apk-btn-pri" disabled>Descargar e instalar</button>' +
+        '    <button type="button" id="axion-upd-cerrar" class="axion-apk-btn sec">Cerrar</button>' +
+        '    <button type="button" id="axion-upd-check" class="axion-apk-btn sec">Buscar actualización</button>' +
+        '    <button type="button" id="axion-upd-install" class="axion-apk-btn pri" disabled>Descargar e instalar</button>' +
         '  </div>' +
         '</div>';
       document.body.appendChild(modalUpd);
@@ -723,7 +723,7 @@
     function setEstadoUpd(texto, tipo) {
       if (!elStatus) return;
       elStatus.textContent = texto;
-      elStatus.className = "axion-apk-status " + (tipo || "info");
+      elStatus.className = "axion-apk-status-msg " + (tipo || "info");
       elStatus.hidden = !texto;
     }
 

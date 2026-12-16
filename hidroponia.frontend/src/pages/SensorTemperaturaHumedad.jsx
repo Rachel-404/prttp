@@ -103,10 +103,11 @@ export default function SensorTemperaturaHumedad() {
             </div>
           </div>
 
-          <div className="card card-tecnica-abierta" id="bloque-tecnico-dht22">
-            <header className="titulo-card">
+          <details className="card card-tecnica-colapsable" id="bloque-tecnico-dht22">
+            <summary className="titulo-card resumen-tecnico">
               <h3>Configuración Técnica y Conexión</h3>
-            </header>
+              <span className="etiqueta-avanzado">Modo avanzado</span>
+            </summary>
 
             <form id="form-tecnico-dht22" className="cuerpo-card" noValidate>
               <fieldset className="subseccion-tecnica">
@@ -142,7 +143,7 @@ export default function SensorTemperaturaHumedad() {
                 </button>
               </footer>
             </form>
-          </div>
+          </details>
         </div>
       </Layout>
 

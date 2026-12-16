@@ -121,10 +121,11 @@ export default function SensorEc() {
             </div>
           </div>
 
-          <div className="card card-tecnica-abierta" id="bloque-tecnico-ec">
-            <header className="titulo-card">
+          <details className="card card-tecnica-colapsable" id="bloque-tecnico-ec">
+            <summary className="titulo-card resumen-tecnico">
               <h3>Configuración Técnica y Conversión</h3>
-            </header>
+              <span className="etiqueta-avanzado">Modo avanzado</span>
+            </summary>
 
             <form id="form-tecnico-ec" className="cuerpo-card" noValidate>
               <fieldset className="subseccion-tecnica">
@@ -187,7 +188,7 @@ export default function SensorEc() {
                 </button>
               </footer>
             </form>
-          </div>
+          </details>
         </div>
       </Layout>
 

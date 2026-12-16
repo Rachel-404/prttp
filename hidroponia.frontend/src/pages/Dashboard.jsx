@@ -190,7 +190,7 @@ export default function Dashboard() {
                 <h3>Solución nutritiva: pH y EC</h3>
                 <div className="controles-grafica-card">
                   <span className="leyenda-serie"><i className="punto-serie serie-ph" />pH <b id="leyenda-valor-ph">—</b></span>
-                  <span className="leyenda-serie"><i className="punto-serie serie-ec" />EC <b id="leyenda-valor-ec">—</b></span>
+                  <span className="leyenda-serie"><i className="punto-serie serie-ec" /><abbr title="Conductividad eléctrica: concentración de nutrientes en el agua">EC</abbr> <b id="leyenda-valor-ec">—</b></span>
                   <SelectorTiempoGrafica id="nutritiva" opciones={OPCIONES_TIEMPO_SERIE} />
                   <span id="badge-nutritiva" className="pill-analitica" hidden>Sin lecturas</span>
                 </div>
@@ -199,7 +199,7 @@ export default function Dashboard() {
                 <BarraFechasGrafica id="nutritiva" />
                 <div className="canvas-analitica-wrap protagonista">
                   <canvas id="grafica-nutritiva" role="img" aria-label="pH y conductividad eléctrica en el periodo elegido"></canvas>
-                  <EstadoVacioGrafica id="vacio-nutritiva" titulo="Sin lecturas de pH ni EC" texto="No llegaron datos en este periodo. Revisa los sensores en Configuración." />
+                  <EstadoVacioGrafica id="vacio-nutritiva" titulo="Sin lecturas de pH ni EC" texto="No llegaron datos en este periodo. Revisa los sensores en Sensores y equipos." />
                 </div>
               </div>
             </article>
@@ -243,6 +243,7 @@ export default function Dashboard() {
               <div className="cuerpo-analitica">
                 <div className="canvas-analitica-wrap protagonista">
                   <canvas id="grafica-radar-salud" role="img" aria-label="Radar de salud global del cultivo"></canvas>
+                  <EstadoVacioGrafica id="vacio-radar-salud" titulo="Sin lecturas activas" texto="Conecta los sensores en Sensores y equipos para calcular la salud del cultivo." />
                 </div>
               </div>
             </article>
@@ -262,6 +263,7 @@ export default function Dashboard() {
                 <BarraFechasGrafica id="estabilidad" />
                 <div className="canvas-analitica-wrap protagonista">
                   <canvas id="grafica-estabilidad" role="img" aria-label="Porcentaje de estabilidad en rango óptimo por sensor"></canvas>
+                  <EstadoVacioGrafica id="vacio-estabilidad" titulo="Sin historial en este periodo" texto="No se registraron lecturas para calcular la estabilidad en rango." />
                 </div>
               </div>
             </article>
@@ -270,17 +272,18 @@ export default function Dashboard() {
               <header className="titulo-card encabezado-analitica">
                 <div>
                   <h3>Agua vs Aire</h3>
-                  <p className="subtitulo-analitica">PT100 frente a DHT22</p>
+                  <p className="subtitulo-analitica">Temperatura del agua y del aire</p>
                 </div>
                 <div className="controles-grafica-card">
                   <SelectorTiempoGrafica id="termica" opciones={OPCIONES_TIEMPO_SERIE} />
-                  <span id="badge-delta-termico" className="pill-analitica">ΔT -- °C</span>
+                  <span id="badge-delta-termico" className="pill-analitica" title="Diferencia de temperatura entre el aire y el agua">ΔT -- °C</span>
                 </div>
               </header>
               <div className="cuerpo-analitica">
                 <BarraFechasGrafica id="termica" />
                 <div className="canvas-analitica-wrap protagonista">
                   <canvas id="grafica-termica" role="img" aria-label="Comparativa de temperatura del agua y del aire"></canvas>
+                  <EstadoVacioGrafica id="vacio-termica" titulo="Sin lecturas de temperatura" texto="No llegaron datos térmicos de agua ni aire en este periodo." />
                 </div>
               </div>
             </article>

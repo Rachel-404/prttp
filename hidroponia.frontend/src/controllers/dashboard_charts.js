@@ -1137,6 +1137,7 @@ export default function initController() {
                 });
 
                 const promedio = Math.round(suma / orden.length);
+                mostrarVacio("vacio-radar-salud", activos === 0);
                 let colorLinea = "#22c55e";
                 let colorFondo = "rgba(34, 197, 94, 0.20)";
 
@@ -1257,6 +1258,7 @@ export default function initController() {
                 } else {
                     actualizarPill("badge-estabilidad", "Sin lecturas", null);
                 }
+                mostrarVacio("vacio-estabilidad", conDatos === 0);
 
                 crearChart("estabilidad", canvas, {
                     type: "bar",
@@ -1462,6 +1464,7 @@ export default function initController() {
                 } else {
                     actualizarPill("badge-delta-termico", "ΔT -- °C", null);
                 }
+                mostrarVacio("vacio-termica", ultAgua === undefined && ultAire === undefined);
 
                 crearChart("termica", canvas, {
                     type: "line",

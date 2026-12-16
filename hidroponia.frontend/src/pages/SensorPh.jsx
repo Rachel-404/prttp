@@ -116,10 +116,11 @@ export default function SensorPh() {
             </div>
           </div>
 
-          <div className="card card-tecnica-abierta" id="bloque-tecnico">
-            <header className="titulo-card">
+          <details className="card card-tecnica-colapsable" id="bloque-tecnico">
+            <summary className="titulo-card resumen-tecnico">
               <h3>Configuración Técnica y Entrada Analógica ADC1</h3>
-            </header>
+              <span className="etiqueta-avanzado">Modo avanzado</span>
+            </summary>
 
             <form id="form-tecnico-ph" className="cuerpo-card" noValidate>
               <fieldset className="subseccion-tecnica">
@@ -167,7 +168,7 @@ export default function SensorPh() {
                 </button>
               </footer>
             </form>
-          </div>
+          </details>
         </div>
       </Layout>
 

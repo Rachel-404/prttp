@@ -16,6 +16,36 @@
     color: var(--text-muted);
 }
 
+.barra-pestanas-config {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.btn-pestana-config {
+    padding: 8px 16px;
+    border-radius: var(--radio-sm);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-card);
+    color: var(--text-muted);
+    font-size: var(--font-size-base);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.btn-pestana-config:hover {
+    color: var(--text-main);
+    border-color: var(--text-muted);
+}
+
+.btn-pestana-config.activa {
+    background-color: var(--color-ok);
+    border-color: var(--color-ok);
+    color: var(--color-blanco);
+}
+
 .card-config-ancha {
     width: 100%;
     min-height: unset;

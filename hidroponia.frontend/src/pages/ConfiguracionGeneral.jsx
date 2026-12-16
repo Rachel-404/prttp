@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Layout from "../components/Layout";
 import usePageStyles from "../components/usePageStyles";
 import initCtrl1 from "../controllers/configuracion.js";
@@ -6,8 +6,16 @@ import initNotificaciones from "../controllers/notificaciones_correo.js";
 
 const PAGE_CSS = ["/css/configuracion.css"];
 
+const PESTANAS_CONFIG = [
+  { id: "cuenta", etiqueta: "Cuenta" },
+  { id: "notificaciones", etiqueta: "Notificaciones" },
+  { id: "apariencia", etiqueta: "Apariencia" },
+  { id: "auditoria", etiqueta: "Auditoría" }
+];
+
 export default function ConfiguracionGeneral() {
   usePageStyles(PAGE_CSS);
+  const [tabActiva, setTabActiva] = useState("cuenta");
 
   useEffect(() => {
     const c1 = initCtrl1();
@@ -24,13 +32,30 @@ export default function ConfiguracionGeneral() {
 
             <header className="encabezado-config">
                 <h1>Configuración General</h1>
-                <p className="subtitulo-pagina">Gestiona la cuenta administrativa y personaliza la apariencia del sistema.</p>
+                <p className="subtitulo-pagina">Gestiona la cuenta administrativa, notificaciones, apariencia y auditoría del sistema.</p>
+                <nav className="barra-pestanas-config" role="tablist" aria-label="Secciones de Configuración General">
+                    {PESTANAS_CONFIG.map((tab) => {
+                        const activa = tabActiva === tab.id;
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={activa}
+                                className={`btn-pestana-config${activa ? " activa" : ""}`}
+                                onClick={() => setTabActiva(tab.id)}
+                            >
+                                {tab.etiqueta}
+                            </button>
+                        );
+                    })}
+                </nav>
             </header>
 
             <div className="config-dos-columnas">
 
                 
-                <article className="card card-config-ancha">
+                <article className="card card-config-ancha" hidden={tabActiva !== "cuenta"}>
                     <header className="titulo-card">
                         <h3>Cuenta Administrativa</h3>
                     </header>
@@ -91,7 +116,7 @@ export default function ConfiguracionGeneral() {
                     </form>
                 </article>
 
-                <article className="card card-config-ancha">
+                <article className="card card-config-ancha" hidden={tabActiva !== "notificaciones"}>
                     <header className="titulo-card">
                         <h3>Notificaciones por Correo</h3>
                     </header>
@@ -103,7 +128,7 @@ export default function ConfiguracionGeneral() {
                             <div className="grupo-campo">
                                 <label htmlFor="correo-principal-alertas" className="etiqueta-campo">Correo Principal</label>
                                 <input type="email" id="correo-principal-alertas" className="campo-control" disabled />
-                                <small className="texto-guia">Es el correo de la cuenta administrativa (también sirve para iniciar sesión). Se cambia en la tarjeta de arriba.</small>
+                                <small className="texto-guia">Corresponde al correo de la cuenta administrativa. Se edita en la pestaña Cuenta.</small>
                             </div>
 
                             <div className="grupo-campo">
@@ -141,7 +166,7 @@ export default function ConfiguracionGeneral() {
                 </article>
 
 
-                <article className="card card-config-ancha">
+                <article className="card card-config-ancha" hidden={tabActiva !== "apariencia"}>
                     <header className="titulo-card">
                         <h3>Apariencia y Accesibilidad</h3>
                     </header>
@@ -201,7 +226,7 @@ export default function ConfiguracionGeneral() {
                 </article>
 
                 
-                <section className="card card-config-ancha" aria-label="Bitácora de Auditoría de Configuración">
+                <section className="card card-config-ancha" aria-label="Bitácora de Auditoría de Configuración" hidden={tabActiva !== "auditoria"}>
                     <header className="titulo-card">
                         <h3>Bitácora de Auditoría de Configuración</h3>
                     </header>
@@ -229,7 +254,7 @@ export default function ConfiguracionGeneral() {
                                     <option value="Conductividad">Conductividad / TDS</option>
                                     <option value="Nivel">Nivel de Agua</option>
                                     <option value="Temperatura del Agua">Temperatura del Agua</option>
-                                    <option value="aire">Aire (temperatura y humedad)</option>
+                                    <option value="aire">Sensor del Aire</option>
                                     <option value="Control de Equipos">Control de Equipos</option>
                                     <option value="Asistente Voz">Asistente Axion</option>
                                     <option value="Nodo ESP32-S3">Controlador Maestro</option>

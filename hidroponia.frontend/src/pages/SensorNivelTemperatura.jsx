@@ -118,10 +118,11 @@ export default function SensorNivelTemperatura() {
                 </div>
               </div>
 
-              <div className="card card-tecnica-abierta" id="bloque-tecnico-na">
-                <header className="titulo-card">
+              <details className="card card-tecnica-colapsable" id="bloque-tecnico-na">
+                <summary className="titulo-card resumen-tecnico">
                   <h3>Configuración Técnica y Conexión</h3>
-                </header>
+                  <span className="etiqueta-avanzado">Modo avanzado</span>
+                </summary>
 
                 <form id="form-tecnico-na" className="cuerpo-card" noValidate>
                   <fieldset className="subseccion-tecnica">
@@ -173,7 +174,7 @@ export default function SensorNivelTemperatura() {
                     </button>
                   </footer>
                 </form>
-              </div>
+              </details>
             </div>
           </section>
 
@@ -249,10 +250,11 @@ export default function SensorNivelTemperatura() {
                 </div>
               </div>
 
-              <div className="card card-tecnica-abierta" id="bloque-tecnico-temp">
-                <header className="titulo-card">
+              <details className="card card-tecnica-colapsable" id="bloque-tecnico-temp">
+                <summary className="titulo-card resumen-tecnico">
                   <h3>Configuración Técnica RTD PT100 / MAX31865</h3>
-                </header>
+                  <span className="etiqueta-avanzado">Modo avanzado</span>
+                </summary>
 
                 <form id="form-tecnico-temp" className="cuerpo-card" noValidate>
                   <fieldset className="subseccion-tecnica">
@@ -312,7 +314,7 @@ export default function SensorNivelTemperatura() {
                     </button>
                   </footer>
                 </form>
-              </div>
+              </details>
             </div>
           </section>
         </div>

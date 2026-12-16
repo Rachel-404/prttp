@@ -128,17 +128,32 @@ function WifiResumen({ esp32 }) {
   );
 }
 
+function formatearHoraExacta(ts) {
+  if (!ts) return "";
+  try {
+    return new Date(ts).toLocaleTimeString("es-PE", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false
+    });
+  } catch {
+    return "";
+  }
+}
+
 export function TarjetasKpi({ modelo }) {
   const { esAdministrador } = useAxion();
   const esAdmin = Boolean(esAdministrador);
   const ahora = useAhora(5000);
   const { ec, ph, nivel, tempAgua, dht22, esp32 } = modelo;
+  const horaUltima = formatearHoraExacta(esp32.ultimoTs);
   const vistaEsp32 = {
     numero: esp32.ultimoTs ? formatearHaceCorto(esp32.ultimoTs, ahora) : "—",
     unidad: "",
     claseValor: "",
     chip: esp32.conectado ? { tipo: "ok", texto: "En línea" } : { tipo: "apagado", texto: "Sin señal" },
-    nota: esp32.ultimoTs ? "desde la última lectura" : "sin registros"
+    nota: horaUltima ? `Última lectura · ${horaUltima}` : "sin registros"
   };
 
   return (
@@ -174,11 +189,15 @@ export function EstadoEquipos({ reles }) {
           <p className="rango-referencia" style={{ gridColumn: "1/-1", margin: "4px 0" }}>Sin relés configurados.</p>
         ) : (
           reles.map((r) => (
-            <div key={r.canal} className="item-equipo" data-canal={r.canal}>
+            <div
+              key={r.canal}
+              className="item-equipo"
+              data-canal={r.canal}
+              title={r.pinGpio ? `Canal ${r.canal} · GPIO ${r.pinGpio}` : `Canal ${r.canal}`}
+            >
               <span className="nombre-equipo">
                 {r.nombre}
-                <span className="detalle-equipo">{` · GPIO ${r.pinGpio || "--"}`}</span>
-                {r.automatico ? " · Auto" : ""}
+                {r.automatico ? <span className="detalle-equipo"> · Auto</span> : null}
               </span>
               <span id={`dash-estado-rele-${r.canal}`} className={`estado-equipo ${r.encendido ? "encendido" : "apagado"}`}>
                 <span className="punto-estado-equipo" aria-hidden="true"></span>
