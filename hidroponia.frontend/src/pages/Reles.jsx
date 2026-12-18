@@ -19,16 +19,14 @@ export default function Reles() {
     <>
       <Layout plana>
         <header className="encabezado-modulo">
-          <h1>Control de Equipos y Relés</h1>
-          <p className="subtitulo-modulo">
-            Agrega relés dinámicos al ESP32-S3, personaliza su lógica de disparo y configura su operación manual o automática.
-          </p>
+          <h1>Control de Equipos</h1>
+          <p className="subtitulo-modulo">Gestiona relés y reglas de automatización.</p>
         </header>
 
         <div className="reles-columna-unica">
-          <section className="card card-reles" aria-label="Control manual y automatización por sensores">
+          <section className="card card-reles" aria-label="Equipos configurados">
             <header className="titulo-card encabezado-reles">
-              <h3>Control Manual y Automatización por Sensores</h3>
+              <h3>Equipos</h3>
             </header>
 
             <div className="cuerpo-card">

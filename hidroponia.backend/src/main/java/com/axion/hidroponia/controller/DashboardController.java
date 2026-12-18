@@ -50,7 +50,7 @@ public class DashboardController {
 
         Map<String, String> estadosSensores = new LinkedHashMap<>();
         boolean espConectado = disp != null && disp.isConectado();
-        for (String clave : List.of("ph", "tds", "pt100", "dht22", "nivel")) {
+        for (String clave : List.of("ph", "tds", "ds18b20", "dht22", "nivel")) {
             estadosSensores.put(clave, "desconectado");
         }
         if (espConectado) {

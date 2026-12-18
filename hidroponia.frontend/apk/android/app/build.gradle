@@ -10,8 +10,8 @@ android {
         // Deben coincidir con lo que publica el servidor en app-version.json: la TV
         // mostraba «1.0» en Ajustes de Android mientras el servidor anunciaba 1.2.0.
         // Sube versionCode en cada APK publicado; Android no instala uno menor.
-        versionCode 2
-        versionName "1.2.0"
+        versionCode 3
+        versionName "1.3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

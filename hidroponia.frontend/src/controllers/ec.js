@@ -28,7 +28,7 @@ export default function initController() {
     try {
         (function () {
             const MODULO = "ec";
-            const SONDAS_TEMP_VALIDAS = ["pt100", "fijo25"];
+            const SONDAS_TEMP_VALIDAS = ["ds18b20", "fijo25"];
             const GPIOS_ADC_VALIDOS = ["1", "2", "4", "5", "6", "7", "8", "9", "10"];
             const ATENUACIONES_VALIDAS = ["11db", "6db", "2.5db", "0db"];
 
@@ -47,7 +47,7 @@ export default function initController() {
                 tdsMinimo: 400,
                 tdsMaximo: 900,
                 compensacionTermica: true,
-                sondaTempAsociada: "pt100",
+                sondaTempAsociada: "ds18b20",
                 tempManualAtc: 25.0
             };
 
@@ -220,10 +220,10 @@ export default function initController() {
                 if (!elEstado || !elTexto) return;
 
                 let mensaje;
-                if (fuente === "pt100") {
+                if (fuente === "ds18b20" || fuente === "pt100") {
                     mensaje = Number.isFinite(ultimaTempAguaReal)
-                        ? `Compensación térmica activa desde PT100 · Lectura actual: ${ultimaTempAguaReal.toFixed(1)} °C`
-                        : "Compensación térmica enlazada a PT100 · Esperando lectura del controlador";
+                        ? `Compensación térmica activa desde DS18B20 · Lectura actual: ${ultimaTempAguaReal.toFixed(1)} °C`
+                        : "Compensación térmica enlazada a DS18B20 · Esperando lectura del controlador";
                 } else {
                     const valFijo = Number.parseFloat(inputTempManual ? inputTempManual.value : "25.0");
                     const tempFmt = Number.isFinite(valFijo) ? valFijo.toFixed(1) : "25.0";
@@ -347,7 +347,7 @@ export default function initController() {
                 const ecMax = Number.parseFloat(inputEcMax.value);
                 const tdsMin = Number.parseFloat(inputTdsMin.value);
                 const tdsMax = Number.parseFloat(inputTdsMax.value);
-                const sondaTemp = selectSondaTemp ? selectSondaTemp.value : "pt100";
+                const sondaTemp = selectSondaTemp ? selectSondaTemp.value : "ds18b20";
                 const tempManual = Number.parseFloat(inputTempManual?.value || "25.0");
 
                 if (!Number.isFinite(ecMin) || !Number.isFinite(ecMax) || ecMin < 0 || ecMin >= ecMax) {
@@ -364,7 +364,7 @@ export default function initController() {
                 estadoModuloEc.tdsMinimo = Math.round(tdsMin);
                 estadoModuloEc.tdsMaximo = Math.round(tdsMax);
                 estadoModuloEc.compensacionTermica = btnCompensacion ? btnCompensacion.classList.contains("activo") : true;
-                estadoModuloEc.sondaTempAsociada = SONDAS_TEMP_VALIDAS.includes(sondaTemp) ? sondaTemp : "pt100";
+                estadoModuloEc.sondaTempAsociada = SONDAS_TEMP_VALIDAS.includes(sondaTemp) ? sondaTemp : "ds18b20";
                 if (Number.isFinite(tempManual)) estadoModuloEc.tempManualAtc = Number(tempManual.toFixed(1));
 
                 try {

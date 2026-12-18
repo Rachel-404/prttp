@@ -114,7 +114,7 @@ export default function initController() {
                     sugeridoMax: 90,
                     critMin: 0,
                     critMax: 100,
-                    label: "Nivel del Tanque",
+                    label: "Nivel del Contenedor",
                     corto: "Nivel",
                     unidad: "%",
                     decimales: 0,
@@ -130,13 +130,15 @@ export default function initController() {
                 nutritiva: "24h",
                 vpd: "24h",
                 estabilidad: "24h",
-                termica: "24h"
+                termica: "24h",
+                perfilHorario: "7d"
             };
             const seqPorGrafica = {
                 nutritiva: 0,
                 vpd: 0,
                 estabilidad: 0,
-                termica: 0
+                termica: 0,
+                perfilHorario: 0
             };
             let cacheSeriesPrincipal = null;
             let principalSeq = 0;
@@ -186,6 +188,24 @@ export default function initController() {
             const CLAVES_ZOOM_ACTIVO = new Set(["principal", "nutritiva", "vpd", "termica"]);
             const zoomEstados = new Map();
             const canvasesConZoom = new WeakSet();
+
+            // Plugin para dibujar franjas verticales de horario de iluminación y ciclos de riego
+            function parsearMinutosHora(hhmm) {
+                if (typeof hhmm !== "string") return null;
+                const m = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
+                if (!m) return null;
+                const h = Number(m[1]);
+                const min = Number(m[2]);
+                if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+                return h * 60 + min;
+            }
+
+            function estaEnHorarioMin(minDia, ini, fin) {
+                if (ini === null || fin === null || ini === fin) return false;
+                if (ini < fin) return minDia >= ini && minDia < fin;
+                return minDia >= ini || minDia < fin;
+            }
+
 
             // Plugin liviano para dibujar banda horizontal de rango óptimo en un eje Y
             const bandaOptimaPlugin = {
@@ -691,6 +711,7 @@ export default function initController() {
                 if (total <= maxPuntos) {
                     return {
                         labels: ordenTs.map((ts) => formatearHora(ts, multiDia)),
+                        timestampsMs: ordenTs.map((ts) => new Date(ts).getTime()),
                         serieA: ordenTs.map((k) => (mapA.has(k) ? mapA.get(k) : null)),
                         serieB: ordenTs.map((k) => (mapB.has(k) ? mapB.get(k) : null))
                     };
@@ -698,6 +719,7 @@ export default function initController() {
 
                 const paso = total / maxPuntos;
                 const labels = [];
+                const timestampsMs = [];
                 const serieA = [];
                 const serieB = [];
                 for (let b = 0; b < maxPuntos; b++) {
@@ -706,6 +728,7 @@ export default function initController() {
                     if (fin <= ini) continue;
                     const mid = Math.floor((ini + fin - 1) / 2);
                     labels.push(formatearHora(ordenTs[mid], multiDia));
+                    timestampsMs.push(new Date(ordenTs[mid]).getTime());
 
                     let sA = 0, nA = 0, sB = 0, nB = 0;
                     for (let i = ini; i < fin; i++) {
@@ -717,7 +740,7 @@ export default function initController() {
                     serieB.push(nB > 0 ? Number((sB / nB).toFixed(2)) : null);
                 }
 
-                return { labels, serieA, serieB };
+                return { labels, timestampsMs, serieA, serieB };
             }
 
             function renderizarLeyendaPrincipal(cfg, totalPuntos, errorMsg) {
@@ -947,11 +970,12 @@ export default function initController() {
                 const tema = obtenerColoresTema();
                 const phCfg = CONFIG_SERIES.ph;
                 const ecCfg = CONFIG_SERIES.ec;
-                const { labels, serieA: phVals, serieB: ecVals } = alinearDosSeries(
+                const { labels, timestampsMs, serieA: phVals, serieB: ecVals } = alinearDosSeries(
                     obtenerSerieDeGrafica("nutritiva", "ph"),
                     obtenerSerieDeGrafica("nutritiva", "ec"),
                     esPeriodoMultiDia("nutritiva")
                 );
+                const periodoNut = periodoPorGrafica.nutritiva || "24h";
 
                 const ultPh = [...phVals].reverse().find((v) => v !== null && Number.isFinite(v));
                 const ultEc = [...ecVals].reverse().find((v) => v !== null && Number.isFinite(v));
@@ -1078,7 +1102,7 @@ export default function initController() {
                 const mapaEstadoHw = {
                     ph: "ph",
                     ec: "tds",
-                    temp_agua: "pt100",
+                    temp_agua: "ds18b20",
                     nivel_agua: "nivel",
                     temp_ambiente: "dht22",
                     humedad_ambiente: "dht22"
@@ -1443,24 +1467,36 @@ export default function initController() {
                 });
             }
 
-            // 6. Comparativa Térmica: Agua (PT100) vs Aire (DHT22)
+            // 6. Comparativa Térmica: Agua en canal (DS18B20) vs Aire en cama (DHT22)
             function renderizarComparativaTermica() {
                 const canvas = document.getElementById("grafica-termica");
                 if (!canvas) return;
                 const tema = obtenerColoresTema();
-                const { labels, serieA: tempAgua, serieB: tempAire } = alinearDosSeries(
+                const { labels, timestampsMs, serieA: tempAgua, serieB: tempAire } = alinearDosSeries(
                     obtenerSerieDeGrafica("termica", "temp_agua"),
                     obtenerSerieDeGrafica("termica", "temp_ambiente"),
                     esPeriodoMultiDia("termica")
                 );
+                const periodoTerm = periodoPorGrafica.termica || "24h";
 
                 const ultAgua = [...tempAgua].reverse().find((v) => v !== null && Number.isFinite(v));
                 const ultAire = [...tempAire].reverse().find((v) => v !== null && Number.isFinite(v));
+                const cfgTempAgua = CONFIG_SERIES.temp_agua;
+                const maxCanal = Number.isFinite(cfgTempAgua?.sugeridoMax) ? cfgTempAgua.sugeridoMax : 24.0;
+                const minCanal = Number.isFinite(cfgTempAgua?.sugeridoMin) ? cfgTempAgua.sugeridoMin : 18.0;
                 if (ultAgua !== undefined && ultAire !== undefined) {
                     const delta = ultAire - ultAgua;
                     const signo = delta >= 0 ? "+" : "";
-                    const nivel = Math.abs(delta) <= 4 ? "pill-ok" : Math.abs(delta) <= 7 ? "pill-warn" : "pill-crit";
-                    actualizarPill("badge-delta-termico", `ΔT ${signo}${delta.toFixed(1)} °C`, nivel);
+                    let nivel = "pill-ok";
+                    let etiqueta = `ΔT ${signo}${delta.toFixed(1)} °C`;
+                    if (ultAgua > maxCanal || ultAgua < minCanal) {
+                        nivel = "pill-crit";
+                        etiqueta = `Canal ${ultAgua.toFixed(1)} °C · ΔT ${signo}${delta.toFixed(1)} °C`;
+                    } else if (ultAgua > maxCanal - 2.0 || delta < -1.5 || Math.abs(delta) > 7.0) {
+                        nivel = "pill-warn";
+                        etiqueta = `Canal ${ultAgua.toFixed(1)} °C · ΔT ${signo}${delta.toFixed(1)} °C`;
+                    }
+                    actualizarPill("badge-delta-termico", etiqueta, nivel);
                 } else {
                     actualizarPill("badge-delta-termico", "ΔT -- °C", null);
                 }
@@ -1549,6 +1585,207 @@ export default function initController() {
                 });
             }
 
+            // 7. Perfil Horario Día frente a Noche: promedio por hora (00h..23h) de canal, cama y VPD
+            function renderizarPerfilHorario() {
+                const canvas = document.getElementById("grafica-perfil-horario");
+                if (!canvas) return;
+                const tema = obtenerColoresTema();
+
+                const ptsAgua = obtenerSerieDeGrafica("perfilHorario", "temp_agua");
+                const ptsAire = obtenerSerieDeGrafica("perfilHorario", "temp_ambiente");
+                const ptsHum = obtenerSerieDeGrafica("perfilHorario", "humedad_ambiente");
+
+                const sumAgua = new Array(24).fill(0);
+                const cntAgua = new Array(24).fill(0);
+                const sumAire = new Array(24).fill(0);
+                const cntAire = new Array(24).fill(0);
+                const sumVpd = new Array(24).fill(0);
+                const cntVpd = new Array(24).fill(0);
+
+                const acumular = (pts, sumArr, cntArr) => {
+                    (pts || []).forEach((p) => {
+                        const v = Number(p.valor);
+                        const d = new Date(p.ts);
+                        if (!Number.isFinite(v) || Number.isNaN(d.getTime())) return;
+                        const h = d.getHours();
+                        sumArr[h] += v;
+                        cntArr[h]++;
+                    });
+                };
+
+                acumular(ptsAgua, sumAgua, cntAgua);
+                acumular(ptsAire, sumAire, cntAire);
+
+                const { timestampsMs: tsClima, serieA: aVals, serieB: hVals } = alinearDosSeries(ptsAire, ptsHum, true);
+                for (let i = 0; i < tsClima.length; i++) {
+                    const t = aVals[i];
+                    const h = hVals[i];
+                    const tsMs = tsClima[i];
+                    if (t === null || h === null || !Number.isFinite(tsMs)) continue;
+                    const vpd = calcularVpdKpa(t, h);
+                    if (vpd === null) continue;
+                    const hora = new Date(tsMs).getHours();
+                    sumVpd[hora] += vpd;
+                    cntVpd[hora]++;
+                }
+
+                const labels = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`);
+                const promAgua = labels.map((_, h) => (cntAgua[h] > 0 ? Number((sumAgua[h] / cntAgua[h]).toFixed(1)) : null));
+                const promAire = labels.map((_, h) => (cntAire[h] > 0 ? Number((sumAire[h] / cntAire[h]).toFixed(1)) : null));
+                const promVpd = labels.map((_, h) => (cntVpd[h] > 0 ? Number((sumVpd[h] / cntVpd[h]).toFixed(2)) : null));
+
+                const hayDatos = promAgua.some((v) => v !== null) || promAire.some((v) => v !== null);
+                mostrarVacio("vacio-perfil-horario", !hayDatos);
+
+                const promValidos = (arr) => {
+                    const vals = arr.filter((v) => v !== null && Number.isFinite(v));
+                    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+                };
+                const mediaAgua = promValidos(promAgua);
+                const mediaAire = promValidos(promAire);
+                const mediaVpd = promValidos(promVpd);
+                ponerTexto("leyenda-perfil-agua", mediaAgua !== null ? `${mediaAgua.toFixed(1)} °C` : "—");
+                ponerTexto("leyenda-perfil-aire", mediaAire !== null ? `${mediaAire.toFixed(1)} °C` : "—");
+                ponerTexto("leyenda-perfil-vpd", mediaVpd !== null ? `${mediaVpd.toFixed(2)} kPa` : "—");
+
+                let maxAgua = -Infinity;
+                let horaPico = -1;
+                promAgua.forEach((v, h) => {
+                    if (v !== null && v > maxAgua) {
+                        maxAgua = v;
+                        horaPico = h;
+                    }
+                });
+                const aguaCfg = CONFIG_SERIES.temp_agua;
+                if (horaPico >= 0) {
+                    const maxCanal = Number.isFinite(aguaCfg?.sugeridoMax) ? aguaCfg.sugeridoMax : 24.0;
+                    const nivel = maxAgua > maxCanal ? "pill-crit" : maxAgua > maxCanal - 2.0 ? "pill-warn" : "pill-ok";
+                    actualizarPill("badge-perfil-horario", `Pico canal ${maxAgua.toFixed(1)} °C · ${String(horaPico).padStart(2, "0")}:00`, nivel);
+                } else {
+                    actualizarPill("badge-perfil-horario", "Pico canal -- °C", null);
+                }
+
+                const radioSerie = (arr) => (arr.filter((v) => v !== null).length === 1 ? 3 : 0);
+
+                crearChart("perfilHorario", canvas, {
+                    type: "line",
+                    plugins: [bandaOptimaPlugin, crosshairPlugin],
+                    data: {
+                        labels,
+                        datasets: [
+                            {
+                                label: "Agua en canal · °C",
+                                data: promAgua,
+                                yAxisID: "yTemp",
+                                borderColor: tema.colores.agua,
+                                backgroundColor: "rgba(6, 182, 212, 0.10)",
+                                borderWidth: 2,
+                                tension: 0.25,
+                                fill: false,
+                                spanGaps: true,
+                                pointRadius: radioSerie(promAgua),
+                                pointHoverRadius: 5,
+                                pointHitRadius: 10,
+                                pointBackgroundColor: tema.colores.agua,
+                                pointBorderColor: tema.colores.agua,
+                                pointBorderWidth: 0,
+                                pointHoverBorderColor: tema.pointBorder,
+                                pointHoverBorderWidth: 2
+                            },
+                            {
+                                label: "Aire en cama · °C",
+                                data: promAire,
+                                yAxisID: "yTemp",
+                                borderColor: tema.colores.aire,
+                                backgroundColor: "rgba(249, 115, 22, 0.08)",
+                                borderWidth: 1.9,
+                                tension: 0.25,
+                                fill: false,
+                                spanGaps: true,
+                                pointRadius: radioSerie(promAire),
+                                pointHoverRadius: 5,
+                                pointHitRadius: 10,
+                                pointBackgroundColor: tema.colores.aire,
+                                pointBorderColor: tema.colores.aire,
+                                pointBorderWidth: 0,
+                                pointHoverBorderColor: tema.pointBorder,
+                                pointHoverBorderWidth: 2
+                            },
+                            {
+                                label: "VPD · kPa",
+                                data: promVpd,
+                                yAxisID: "yVpd",
+                                borderColor: tema.colores.vpd,
+                                backgroundColor: "rgba(183, 156, 255, 0.08)",
+                                borderWidth: 1.8,
+                                borderDash: [5, 3],
+                                tension: 0.25,
+                                fill: false,
+                                spanGaps: true,
+                                pointRadius: radioSerie(promVpd),
+                                pointHoverRadius: 5,
+                                pointHitRadius: 10,
+                                pointBackgroundColor: tema.colores.vpd,
+                                pointBorderColor: tema.colores.vpd,
+                                pointBorderWidth: 0,
+                                pointHoverBorderColor: tema.pointBorder,
+                                pointHoverBorderWidth: 2
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: { duration: 240 },
+                        interaction: { mode: "index", intersect: false },
+                        plugins: {
+                            bandaOptima: {
+                                enabled: true,
+                                yAxisID: "yTemp",
+                                min: aguaCfg.sugeridoMin,
+                                max: aguaCfg.sugeridoMax,
+                                color: tema.esClaro ? "rgba(8, 145, 178, 0.10)" : "rgba(6, 182, 212, 0.09)",
+                                borderColor: "rgba(6, 182, 212, 0.35)"
+                            },
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: tema.tooltipBg,
+                                titleColor: tema.tooltipTitle,
+                                bodyColor: tema.tooltipBody,
+                                borderColor: tema.tooltipBorder,
+                                borderWidth: 1,
+                                padding: 10,
+                                cornerRadius: 8
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: { color: tema.grid, drawBorder: false },
+                                ticks: { color: tema.texto, maxTicksLimit: tema.maxTicksX, font: { size: tema.fontTick } }
+                            },
+                            yTemp: {
+                                type: "linear",
+                                position: "left",
+                                suggestedMin: Math.max(0, aguaCfg.sugeridoMin - 2),
+                                suggestedMax: aguaCfg.sugeridoMax + 4,
+                                title: { display: tema.mostrarTitulosEje, text: "°C", color: tema.colores.agua, font: { size: tema.fontTick, weight: "700" } },
+                                grid: { color: tema.grid, drawBorder: false },
+                                ticks: { color: tema.texto, maxTicksLimit: 5, font: { size: tema.fontTick } }
+                            },
+                            yVpd: {
+                                type: "linear",
+                                position: "right",
+                                min: 0,
+                                suggestedMax: 2.2,
+                                title: { display: tema.mostrarTitulosEje, text: "VPD · kPa", color: tema.colores.vpd, font: { size: tema.fontTick, weight: "700" } },
+                                grid: { drawOnChartArea: false },
+                                ticks: { color: tema.texto, maxTicksLimit: 5, font: { size: tema.fontTick } }
+                            }
+                        }
+                    }
+                });
+            }
+
             function renderizarTodasLasGraficas() {
                 renderizarPrincipal(selector.value);
                 renderizarSparklines();
@@ -1557,6 +1794,7 @@ export default function initController() {
                 renderizarEstabilidad();
                 renderizarMicroclimaVpd();
                 renderizarComparativaTermica();
+                renderizarPerfilHorario();
             }
 
             // Pide varias series en UNA petición (una sola consulta en BD). Devuelve { variable: puntos[] | null }.
@@ -1763,6 +2001,11 @@ export default function initController() {
                     vars: ["temp_agua", "temp_ambiente"],
                     render: renderizarComparativaTermica,
                     canvasId: "grafica-termica"
+                },
+                perfilHorario: {
+                    vars: ["temp_agua", "temp_ambiente", "humedad_ambiente"],
+                    render: renderizarPerfilHorario,
+                    canvasId: "grafica-perfil-horario"
                 }
             };
 

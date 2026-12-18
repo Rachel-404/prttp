@@ -19,14 +19,14 @@ export default function SensorTemperaturaHumedad() {
     <>
       <Layout plana>
         <header className="encabezado-modulo">
-          <h1>Temperatura y humedad del aire</h1>
-          <p className="subtitulo-modulo">Temperatura y humedad del aire, medidas con el sensor DHT22: alertas, ajuste de desviación y conexión GPIO.</p>
+          <h1>Aire en Cama de Lechugas</h1>
+          <p className="subtitulo-modulo">Temperatura y humedad ambiente con DHT22.</p>
         </header>
 
         <div className="ordenar-div">
           <div className="card">
             <header className="titulo-card">
-              <h3>Alertas de temperatura y humedad del aire</h3>
+              <h3>Rango de clima</h3>
               <button type="button" id="btn-estado-dht22" className="txt-descr activo" aria-pressed="true" aria-live="polite">
                 <span id="estado-dht22">Activo</span>
               </button>
@@ -35,24 +35,24 @@ export default function SensorTemperaturaHumedad() {
             <form id="form-control-dht22" className="cuerpo-card" noValidate>
               <div className="fila-dos-cols">
                 <div className="grupo-campo">
-                  <label htmlFor="temp-min-aire" className="etiqueta-campo">Temperatura Mínima Aire °C</label>
+                  <label htmlFor="temp-min-aire" className="etiqueta-campo">Temperatura mínima · °C</label>
                   <input type="number" id="temp-min-aire" name="tempMinimaAire" className="campo-control" min="-40.0" max="80.0" step="0.1" defaultValue="18.0" required />
                 </div>
 
                 <div className="grupo-campo">
-                  <label htmlFor="temp-max-aire" className="etiqueta-campo">Temperatura Máxima Aire °C</label>
+                  <label htmlFor="temp-max-aire" className="etiqueta-campo">Temperatura máxima · °C</label>
                   <input type="number" id="temp-max-aire" name="tempMaximaAire" className="campo-control" min="-40.0" max="80.0" step="0.1" defaultValue="28.0" required />
                 </div>
               </div>
 
               <div className="fila-dos-cols">
                 <div className="grupo-campo">
-                  <label htmlFor="humedad-min-aire" className="etiqueta-campo">Humedad Relativa Mínima %</label>
+                  <label htmlFor="humedad-min-aire" className="etiqueta-campo">Humedad mínima · %</label>
                   <input type="number" id="humedad-min-aire" name="humedadMinima" className="campo-control" min="0" max="100" step="1" defaultValue="50" required />
                 </div>
 
                 <div className="grupo-campo">
-                  <label htmlFor="humedad-max-aire" className="etiqueta-campo">Humedad Relativa Máxima %</label>
+                  <label htmlFor="humedad-max-aire" className="etiqueta-campo">Humedad máxima · %</label>
                   <input type="number" id="humedad-max-aire" name="humedadMaxima" className="campo-control" min="0" max="100" step="1" defaultValue="80" required />
                 </div>
               </div>
@@ -61,7 +61,7 @@ export default function SensorTemperaturaHumedad() {
 
               <footer className="acciones-card">
                 <button type="submit" id="btn-guardar-control-dht22" className="btn-modal btn-modal-activar">
-                  Guardar Configuración
+                  Guardar
                 </button>
               </footer>
             </form>
@@ -69,24 +69,20 @@ export default function SensorTemperaturaHumedad() {
 
           <div className="card">
             <header className="titulo-card">
-              <h3>Ajuste de desviación del sensor</h3>
+              <h3>Ajuste de lectura</h3>
             </header>
 
             <div className="cuerpo-card">
               <div className="paso-calibracion">
                 <div className="paso-info">
-                  <p className="texto-guia">
-                    Si al comparar con un termohigrómetro patrón notas una diferencia constante, ingresa el valor de corrección correspondiente.
-                  </p>
-
                   <div className="fila-dos-cols">
                     <div className="grupo-campo">
-                      <label htmlFor="offset-temp-dht22" className="etiqueta-campo">Offset Temperatura °C</label>
+                      <label htmlFor="offset-temp-dht22" className="etiqueta-campo">Offset temperatura · °C</label>
                       <input type="number" id="offset-temp-dht22" name="offsetTemperatura" className="campo-control" min="-20.0" max="20.0" step="0.1" defaultValue="0.0" required />
                     </div>
 
                     <div className="grupo-campo">
-                      <label htmlFor="offset-humedad-dht22" className="etiqueta-campo">Offset Humedad %</label>
+                      <label htmlFor="offset-humedad-dht22" className="etiqueta-campo">Offset humedad · %</label>
                       <input type="number" id="offset-humedad-dht22" name="offsetHumedad" className="campo-control" min="-30.0" max="30.0" step="0.1" defaultValue="0.0" required />
                     </div>
                   </div>
@@ -95,7 +91,7 @@ export default function SensorTemperaturaHumedad() {
 
                   <div className="acciones-card">
                     <button type="button" id="btn-aplicar-ajuste-dht22" className="btn-modal btn-modal-activar">
-                      Aplicar Ajuste
+                      Aplicar
                     </button>
                   </div>
                 </div>
@@ -105,16 +101,16 @@ export default function SensorTemperaturaHumedad() {
 
           <details className="card card-tecnica-colapsable" id="bloque-tecnico-dht22">
             <summary className="titulo-card resumen-tecnico">
-              <h3>Configuración Técnica y Conexión</h3>
-              <span className="etiqueta-avanzado">Modo avanzado</span>
+              <h3>Conexión DHT22</h3>
+              <span className="etiqueta-avanzado">Avanzado</span>
             </summary>
 
             <form id="form-tecnico-dht22" className="cuerpo-card" noValidate>
               <fieldset className="subseccion-tecnica">
-                <legend className="subtitulo-tecnico">Pin Digital One-Wire</legend>
+                <legend className="subtitulo-tecnico">Pin digital</legend>
 
                 <div className="grupo-campo">
-                  <label htmlFor="tec-dht22-gpio" className="etiqueta-campo">Pin Digital de Datos</label>
+                  <label htmlFor="tec-dht22-gpio" className="etiqueta-campo">Pin DATA</label>
                   <div className="campo-gpio-prefijo">
                     <span className="prefijo-gpio" aria-hidden="true">GPIO</span>
                     <input
@@ -136,10 +132,10 @@ export default function SensorTemperaturaHumedad() {
 
               <footer className="acciones-card acciones-tecnicas">
                 <button type="button" id="btn-restaurar-fabrica-dht22" className="btn-modal btn-modal-cancelar">
-                  Restaurar valores de fábrica
+                  Restaurar
                 </button>
                 <button type="submit" id="btn-guardar-tecnico-dht22" className="btn-modal btn-modal-activar">
-                  Guardar Configuración Técnica
+                  Guardar
                 </button>
               </footer>
             </form>

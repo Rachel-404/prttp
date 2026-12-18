@@ -3,10 +3,14 @@ package com.axion.hidroponia.controller;
 import com.axion.hidroponia.config.JwtService;
 import com.axion.hidroponia.model.AdminCuenta;
 import com.axion.hidroponia.model.AuditoriaCambio;
+import com.axion.hidroponia.model.SensorConfiguracion;
 import com.axion.hidroponia.model.SistemaPreferencias;
 import com.axion.hidroponia.repository.AdminCuentaRepository;
+import com.axion.hidroponia.repository.AlertaRepository;
 import com.axion.hidroponia.repository.AuditoriaCambioRepository;
+import com.axion.hidroponia.repository.SensorConfiguracionRepository;
 import com.axion.hidroponia.repository.SistemaPreferenciasRepository;
+import org.springframework.transaction.annotation.Transactional;
 import com.axion.hidroponia.service.AuditService;
 import com.axion.hidroponia.service.EmailAlertService;
 import com.axion.hidroponia.service.ReporteExportService;
@@ -38,6 +42,8 @@ public class ConfiguracionController {
     private final AdminCuentaRepository adminRepo;
     private final SistemaPreferenciasRepository prefsRepo;
     private final AuditoriaCambioRepository auditoriaRepo;
+    private final SensorConfiguracionRepository sensorRepo;
+    private final AlertaRepository alertaRepo;
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
     private final JwtService jwtService;
@@ -48,6 +54,8 @@ public class ConfiguracionController {
             AdminCuentaRepository adminRepo,
             SistemaPreferenciasRepository prefsRepo,
             AuditoriaCambioRepository auditoriaRepo,
+            SensorConfiguracionRepository sensorRepo,
+            AlertaRepository alertaRepo,
             PasswordEncoder passwordEncoder,
             AuditService auditService,
             JwtService jwtService,
@@ -56,6 +64,8 @@ public class ConfiguracionController {
         this.adminRepo = adminRepo;
         this.prefsRepo = prefsRepo;
         this.auditoriaRepo = auditoriaRepo;
+        this.sensorRepo = sensorRepo;
+        this.alertaRepo = alertaRepo;
         this.passwordEncoder = passwordEncoder;
         this.auditService = auditService;
         this.jwtService = jwtService;
@@ -135,16 +145,115 @@ public class ConfiguracionController {
     public static final int INTERVALO_MAX = 1440;
 
     public record NotificacionesRequest(Object correosExtra, Integer intervaloMin) {}
+    public record ReglaAlertaSensorItem(
+            String modulo,
+            Boolean activas,
+            Boolean enviarCorreo,
+            Boolean soloCriticas,
+            Double margenAdvertenciaPct) {}
+    public record ReglasAlertasSensoresRequest(List<ReglaAlertaSensorItem> sensores) {}
+
+    private static final List<String> ORDEN_SENSORES_ALERTA = List.of("ph", "ec", "temp_agua", "nivel_agua", "dht22");
+
+    private List<Map<String, Object>> listarReglasAlertasSensores() {
+        Map<String, SensorConfiguracion> mapa = new LinkedHashMap<>();
+        for (SensorConfiguracion s : sensorRepo.findAll()) {
+            mapa.put(s.getModulo(), s);
+        }
+        List<Map<String, Object>> salida = new ArrayList<>();
+        for (String mod : ORDEN_SENSORES_ALERTA) {
+            SensorConfiguracion cfg = mapa.get(mod);
+            if (cfg == null) continue;
+            Map<String, Object> pt = cfg.getParametrosTecnicos() != null ? cfg.getParametrosTecnicos() : Map.of();
+            Map<?, ?> ac = pt.get("alertasConfig") instanceof Map<?, ?> m ? m : Map.of();
+            boolean activas = ac.get("activas") instanceof Boolean b ? b : true;
+            boolean enviarCorreo = ac.get("enviarCorreo") instanceof Boolean b ? b : true;
+            boolean soloCriticas = ac.get("soloCriticas") instanceof Boolean b ? b : false;
+            double margen = ac.get("margenAdvertenciaPct") instanceof Number n ? n.doubleValue() : 5.0;
+
+            Map<String, Object> fila = new LinkedHashMap<>();
+            fila.put("modulo", cfg.getModulo());
+            fila.put("nombre", cfg.getNombre());
+            fila.put("minNormal", cfg.getMinNormal());
+            fila.put("maxNormal", cfg.getMaxNormal());
+            fila.put("activas", activas);
+            fila.put("enviarCorreo", enviarCorreo);
+            fila.put("soloCriticas", soloCriticas);
+            fila.put("margenAdvertenciaPct", margen);
+            salida.add(fila);
+        }
+        return salida;
+    }
 
     @GetMapping("/configuracion/notificaciones")
     public Map<String, Object> obtenerNotificaciones() {
         SistemaPreferencias prefs = prefsRepo.findById(1).orElseGet(SistemaPreferencias::new);
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("correoPrincipal", emailAlertService.obtenerCorreoPrincipal());
+        res.put("correosExtra", EmailAlertService.parsearCorreos(prefs.getCorreosAlertasExtra()));
+        res.put("intervaloMin", prefs.getIntervaloCorreoMin());
+        res.put("smtpConfigurado", emailAlertService.estaConfigurado());
+        res.put("maxCorreosExtra", MAX_CORREOS_EXTRA);
+        res.put("sensores", listarReglasAlertasSensores());
+        return res;
+    }
+
+    @PutMapping("/configuracion/notificaciones/sensores")
+    @Transactional
+    public Map<String, Object> actualizarReglasAlertasSensores(@RequestBody ReglasAlertasSensoresRequest req) {
+        if (req == null || req.sensores() == null || req.sensores().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Debes enviar al menos una configuración de sensor.");
+        }
+        OffsetDateTime ahora = OffsetDateTime.now();
+        for (ReglaAlertaSensorItem item : req.sensores()) {
+            if (item == null || item.modulo() == null || !ORDEN_SENSORES_ALERTA.contains(item.modulo())) {
+                continue;
+            }
+            SensorConfiguracion cfg = sensorRepo.findById(item.modulo()).orElse(null);
+            if (cfg == null) continue;
+
+            double margen = item.margenAdvertenciaPct() != null ? item.margenAdvertenciaPct() : 5.0;
+            if (!Double.isFinite(margen) || margen < 0.0 || margen > 25.0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "El margen de advertencia para " + cfg.getNombre() + " debe estar entre 0% y 25%.");
+            }
+            boolean activas = item.activas() == null || item.activas();
+            boolean enviarCorreo = item.enviarCorreo() == null || item.enviarCorreo();
+            boolean soloCriticas = Boolean.TRUE.equals(item.soloCriticas());
+
+            Map<String, Object> pt = new LinkedHashMap<>(cfg.getParametrosTecnicos() != null ? cfg.getParametrosTecnicos() : Map.of());
+            Map<String, Object> ac = new LinkedHashMap<>();
+            ac.put("activas", activas);
+            ac.put("enviarCorreo", enviarCorreo);
+            ac.put("soloCriticas", soloCriticas);
+            ac.put("margenAdvertenciaPct", Math.round(margen * 10.0) / 10.0);
+            pt.put("alertasConfig", ac);
+            cfg.setParametrosTecnicos(pt);
+            cfg.setActualizadoEn(ahora);
+            sensorRepo.save(cfg);
+
+            if (!activas) {
+                if ("dht22".equals(cfg.getModulo())) {
+                    alertaRepo.deleteByModulo("dht22_temp");
+                    alertaRepo.deleteByModulo("dht22_hum");
+                    alertaRepo.deleteByModulo("sensor_dht22");
+                } else {
+                    alertaRepo.deleteByModulo(cfg.getModulo());
+                    String hw = switch (cfg.getModulo()) {
+                        case "ec" -> "sensor_tds";
+                        case "temp_agua" -> "sensor_ds18b20";
+                        case "nivel_agua" -> "sensor_nivel";
+                        default -> "sensor_" + cfg.getModulo();
+                    };
+                    alertaRepo.deleteByModulo(hw);
+                }
+            }
+        }
+        auditService.registrar("Notificaciones", "Reglas por sensor", "Anterior", "Actualizado");
         return Map.of(
-                "correoPrincipal", emailAlertService.obtenerCorreoPrincipal(),
-                "correosExtra", EmailAlertService.parsearCorreos(prefs.getCorreosAlertasExtra()),
-                "intervaloMin", prefs.getIntervaloCorreoMin(),
-                "smtpConfigurado", emailAlertService.estaConfigurado(),
-                "maxCorreosExtra", MAX_CORREOS_EXTRA
+                "ok", true,
+                "mensaje", "Reglas de alertas por sensor guardadas.",
+                "sensores", listarReglasAlertasSensores()
         );
     }
 

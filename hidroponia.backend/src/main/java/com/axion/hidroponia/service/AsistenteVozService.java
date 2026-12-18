@@ -573,7 +573,7 @@ public class AsistenteVozService {
         String s = raw != null ? String.valueOf(raw).trim().toLowerCase(Locale.ROOT) : "";
         return switch (s) {
             case "ph", "ec", "temp_agua", "nivel_agua", "dht22" -> s;
-            case "temperatura_agua", "agua", "pt100" -> "temp_agua";
+            case "temperatura_agua", "agua", "ds18b20", "pt100" -> "temp_agua";
             case "nivel" -> "nivel_agua";
             case "aire", "microclima", "ambiente", "humedad", "temp_ambiente" -> "dht22";
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Módulo de sensor inválido: " + s);

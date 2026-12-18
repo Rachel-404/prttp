@@ -23,8 +23,8 @@ export default function NodoMaestro() {
       <Layout plana>
 
             <header className="encabezado-modulo">
-                <h1>Controlador Maestro ESP32-S3</h1>
-                <p className="subtitulo-modulo">Gestión de conectividad inalámbrica Wi-Fi, transporte HTTP REST, cadencia de muestreo en memoria NVS y matriz de pines GPIO.</p>
+                <h1>Controlador ESP32-S3</h1>
+                <p className="subtitulo-modulo">Red Wi-Fi, frecuencia de lectura y pines.</p>
             </header>
 
             
@@ -55,12 +55,12 @@ export default function NodoMaestro() {
                 
                 <div className="card">
                     <header className="titulo-card">
-                        <h3>Conectividad Wi-Fi y Transporte HTTP</h3>
+                        <h3>Red Wi-Fi y Servidor</h3>
                     </header>
 
                     <form id="form-conectividad-nodo" className="cuerpo-card" noValidate>
                         <fieldset className="subseccion-tecnica">
-                            <legend className="subtitulo-tecnico">Red Inalámbrica</legend>
+                            <legend className="subtitulo-tecnico">Wi-Fi</legend>
 
                             <div className="grupo-campo" style={{ marginBottom: "12px" }}>
                                 <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
@@ -87,12 +87,12 @@ export default function NodoMaestro() {
 
                             <div className="fila-dos-cols">
                                 <div className="grupo-campo">
-                                    <label htmlFor="nodo-ssid" className="etiqueta-campo">SSID de Red Wi-Fi</label>
+                                    <label htmlFor="nodo-ssid" className="etiqueta-campo">Red Wi-Fi</label>
                                     <input type="text" id="nodo-ssid" name="ssid" className="campo-control" defaultValue="AXION_LAB_HIDROPONIA" required />
                                 </div>
 
                                 <div className="grupo-campo">
-                                    <label htmlFor="nodo-wifi-pass" className="etiqueta-campo">Contraseña Wi-Fi</label>
+                                    <label htmlFor="nodo-wifi-pass" className="etiqueta-campo">Contraseña</label>
                                     <div className="campo-password-wrapper">
                                         <input
                                             type={verWifiPass ? "text" : "password"}
@@ -144,22 +144,22 @@ export default function NodoMaestro() {
                         </fieldset>
 
                         <fieldset className="subseccion-tecnica">
-                            <legend className="subtitulo-tecnico">Conexión HTTP al Backend</legend>
+                            <legend className="subtitulo-tecnico">Servidor</legend>
 
                             <div className="grupo-campo">
-                                <label htmlFor="nodo-server-url" className="etiqueta-campo">URL del Servidor Backend</label>
+                                <label htmlFor="nodo-server-url" className="etiqueta-campo">URL del servidor</label>
                                 <input type="text" id="nodo-server-url" name="serverUrl" className="campo-control campo-solo-lectura" defaultValue="--" readOnly disabled />
                             </div>
 
                             <div className="grupo-campo">
-                                <label htmlFor="nodo-usuario" className="etiqueta-campo">Dispositivo ID</label>
+                                <label htmlFor="nodo-usuario" className="etiqueta-campo">ID del dispositivo</label>
                                 <input type="text" id="nodo-usuario" name="usuario" className="campo-control campo-solo-lectura" defaultValue="ESP32_HIDRO_01" readOnly disabled />
                             </div>
                         </fieldset>
 
                         <footer className="acciones-card">
                             <button type="submit" className="btn-modal btn-modal-activar">
-                                Guardar Conectividad
+                                Guardar
                             </button>
                         </footer>
                     </form>
@@ -168,30 +168,29 @@ export default function NodoMaestro() {
                 
                 <div className="card">
                     <header className="titulo-card">
-                        <h3>Cadencia de Muestreo y Sincronización HTTP</h3>
+                        <h3>Frecuencia de Lectura</h3>
                     </header>
 
                     <form id="form-buffer-nodo" className="cuerpo-card" noValidate>
                         <div className="grupo-campo">
-                            <label htmlFor="nodo-muestreo" className="etiqueta-campo">Frecuencia de Recolección de Telemetría en minutos</label>
+                            <label htmlFor="nodo-muestreo" className="etiqueta-campo">Intervalo · min</label>
                             <input type="number" id="nodo-muestreo" name="muestreoMin" className="campo-control" min="3" max="15" step="1" defaultValue="5" required />
                         </div>
 
                         <div className="paso-calibracion">
                             <div className="paso-info">
-                                <span className="etiqueta-campo">Sincronización Inmediata con el ESP32-S3</span>
-                                <p className="texto-guia">Ordena al controlador realizar una lectura inmediata de los 5 sensores y enviarla por HTTP.</p>
+                                <span className="etiqueta-campo">Lectura inmediata</span>
                             </div>
                             <div className="paso-accion">
                                 <button type="button" id="btn-forzar-sync" className="btn-modal btn-modal-cancelar">
-                                    Solicitar Lectura Ahora
+                                    Leer ahora
                                 </button>
                             </div>
                         </div>
 
                         <footer className="acciones-card">
                             <button type="submit" className="btn-modal btn-modal-activar">
-                                Guardar Cadencia de Muestreo
+                                Guardar
                             </button>
                         </footer>
                     </form>
@@ -200,25 +199,24 @@ export default function NodoMaestro() {
                 
                 <div className="card">
                     <header className="titulo-card">
-                        <h3>Mapa de Pines GPIO</h3>
-                        <span className="texto-guia">Vista informativa de pines asignados</span>
+                        <h3>Mapa de Pines</h3>
                     </header>
 
                     <div id="panel-pinout-nodo" className="cuerpo-card">
                         <div className="contenedor-tabla-registros">
-                            <table className="tabla-historial" aria-label="Matriz de asignación de pines GPIO del ESP32-S3">
+                            <table className="tabla-historial" aria-label="Pines GPIO del ESP32-S3">
                                 <thead>
                                     <tr>
-                                        <th>Pines GPIO</th>
-                                        <th>Periférico / Bus</th>
-                                        <th>Función Asignada</th>
+                                        <th>GPIO</th>
+                                        <th>Interfaz</th>
+                                        <th>Función</th>
                                         <th>Estado</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <tr>
                                         <td colSpan={4} className="texto-guia">
-                                            Cargando matriz de asignación de pines desde el backend...
+                                            Cargando pines…
                                         </td>
                                     </tr>
                                 </tbody>

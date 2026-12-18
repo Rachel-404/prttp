@@ -133,9 +133,9 @@ body.axion-tv-mode .dashboard-grid {
 }
 
 body.axion-tv-mode .dashboard-grid .card-sensor.kpi {
-  height: 112px !important;
-  padding: 10px 12px !important;
-  gap: 6px !important;
+  height: 92px !important;
+  padding: 8px 10px !important;
+  gap: 4px !important;
   border-radius: 12px !important;
   justify-content: flex-start !important;
 }
@@ -143,26 +143,27 @@ body.axion-tv-mode .dashboard-grid .card-sensor.kpi {
 body.axion-tv-mode .kpi-cabecera {
   flex-direction: column !important;
   align-items: flex-start !important;
-  gap: 6px !important;
+  gap: 4px !important;
 }
 
 body.axion-tv-mode .dashboard-grid .kpi-nombre {
-  font-size: 14px !important;
+  font-size: 13px !important;
   max-width: 100%;
 }
 
 body.axion-tv-mode .dashboard-grid .kpi-nombre .icono {
-  font-size: 18px !important;
+  font-size: 16px !important;
 }
 
 body.axion-tv-mode .chip-estado {
-  height: 20px !important;
-  padding: 0 8px !important;
+  height: 18px !important;
+  padding: 0 7px !important;
+  font-size: 11px !important;
 }
 
 body.axion-tv-mode .kpi-dato {
-  font-size: 32px !important;
-  line-height: 32px !important;
+  font-size: 26px !important;
+  line-height: 26px !important;
 }
 
 body.axion-tv-mode .kpi-unidad {
@@ -273,7 +274,8 @@ body.axion-tv-mode .cuerpo-analitica {
 
 body.axion-tv-mode .canvas-analitica-wrap,
 body.axion-tv-mode .canvas-analitica-wrap.protagonista,
-body.axion-tv-mode .canvas-analitica-wrap.compacto {
+body.axion-tv-mode .canvas-analitica-wrap.compacto,
+body.axion-tv-mode .canvas-analitica-wrap.perfil-horario-wrap {
   flex: 1 1 auto !important;
   height: auto !important;
   min-height: 0 !important;
@@ -741,7 +743,35 @@ body.axion-tv-mode .nombre-equipo {
   text-overflow: ellipsis;
 }
 
-/* El pin GPIO es un dato técnico: en la TV se lee solo el nombre del equipo */
-body.axion-tv-mode .detalle-equipo {
-  display: none;
+body.axion-tv-mode .card-equipos-barra {
+  flex: none !important;
+  margin-top: 0 !important;
+  padding: 4px 10px !important;
+}
+
+body.axion-tv-mode .barra-equipos-interior {
+  gap: 8px !important;
+  flex-wrap: nowrap !important;
+  overflow: hidden !important;
+}
+
+body.axion-tv-mode .lista-equipos-barra {
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+  overflow: hidden !important;
+}
+
+body.axion-tv-mode .item-equipo-chip {
+  padding: 2px 8px !important;
+  font-size: 11.5px !important;
+  gap: 6px !important;
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+}
+
+/* El pin GPIO y el explorador forense quedan fuera de la TV para que las 3 vistas entren en 540 px */
+body.axion-tv-mode .detalle-equipo,
+body.axion-tv-mode .card-tendencias,
+body.axion-tv-mode .leyenda-franja {
+  display: none !important;
 }

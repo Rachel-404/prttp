@@ -25,7 +25,7 @@ import java.util.Map;
 @Service
 public class TelemetryService {
 
-    private static final List<String> CLAVES_SENSORES_ESTADO = List.of("ph", "tds", "pt100", "dht22", "nivel");
+    private static final List<String> CLAVES_SENSORES_ESTADO = List.of("ph", "tds", "ds18b20", "dht22", "nivel");
 
     private final DispositivoRepository dispositivoRepo;
     private final SensorConfiguracionRepository sensorRepo;
@@ -214,7 +214,7 @@ public class TelemetryService {
                 lectura.setTdsPpm(Math.round(lectura.getEcUsCm() * obtenerKValueEc() * 100.0) / 100.0);
             }
         }
-        if (sensorOperativo(estado, "pt100")) {
+        if (sensorOperativo(estado, "ds18b20")) {
             lectura.setTempAguaC(toDouble(datos.get("temperatura_solucion")));
         }
         if (sensorOperativo(estado, "dht22")) {
@@ -313,6 +313,8 @@ public class TelemetryService {
         long ahoraEpochSeg = ahora.toEpochSecond();
         java.time.LocalTime horaActual = ahora.toLocalTime();
         int minutosAhora = horaActual.getHour() * 60 + horaActual.getMinute();
+        TelemetriaLectura ultimaLectura = null;
+        Map<String, SensorConfiguracion> configsCache = null;
 
         for (ReleCanal r : reles) {
             if (!"automatico".equalsIgnoreCase(r.getModoOperacion())) {
@@ -334,7 +336,22 @@ public class TelemetryService {
             String tipo = String.valueOf(regla.getOrDefault("tipo", "sensores")).trim().toLowerCase();
             Boolean deseado = null;
 
-            if ("ciclo".equals(tipo)) {
+            if ("sensores".equals(tipo)) {
+                Double onD = toDouble(regla.get("encendidoMin"));
+                Double offD = toDouble(regla.get("apagadoMin"));
+                if (onD != null && offD != null && onD >= 1 && offD >= 1) {
+                    if (ultimaLectura == null) {
+                        ultimaLectura = telemetriaRepo.findTopByDispositivoIdOrderByIdDesc(id).orElse(null);
+                    }
+                    if (ultimaLectura != null) {
+                        if (configsCache == null) {
+                            configsCache = sensorRepo.findAll().stream()
+                                    .collect(java.util.stream.Collectors.toMap(SensorConfiguracion::getModulo, s -> s));
+                        }
+                        deseado = evaluarReglaSensoresConCiclo(r, regla, ultimaLectura, configsCache, ahoraEpochSeg);
+                    }
+                }
+            } else if ("ciclo".equals(tipo)) {
                 Double onD = toDouble(regla.get("encendidoMin"));
                 Double offD = toDouble(regla.get("apagadoMin"));
                 Double inicioD = toDouble(regla.get("inicioCicloEpochSeg"));
@@ -421,56 +438,101 @@ public class TelemetryService {
                 continue; // Evaluados cada 10 s por evaluarRelesTemporizados()
             }
 
-            List<Map<String, Object>> encenderList = extraerListaCondiciones(regla.get("encender"));
-            List<Map<String, Object>> apagarList = extraerListaCondiciones(regla.get("apagar"));
-
-            if (encenderList.isEmpty()) {
-                Object activaObj = regla.get("activa");
-                if (Boolean.FALSE.equals(activaObj)) {
-                    continue;
-                }
-                String variable = String.valueOf(regla.getOrDefault("variable", "ninguna")).trim();
-                if (variable.isEmpty() || "ninguna".equalsIgnoreCase(variable)) {
-                    continue;
-                }
-                Map<String, Object> encLegacy = new LinkedHashMap<>();
-                encLegacy.put("variable", variable);
-                encLegacy.put("condicion", String.valueOf(regla.getOrDefault("encenderCuando", "menor_min")).trim());
-                if (regla.get("umbralEncendido") != null) {
-                    encLegacy.put("umbral", regla.get("umbralEncendido"));
-                }
-                encenderList = List.of(encLegacy);
-
-                Map<String, Object> apaLegacy = new LinkedHashMap<>();
-                apaLegacy.put("variable", variable);
-                apaLegacy.put("condicion", String.valueOf(regla.getOrDefault("apagarCuando", "en_rango")).trim());
-                if (regla.get("umbralApagado") != null) {
-                    apaLegacy.put("umbral", regla.get("umbralApagado"));
-                }
-                apagarList = List.of(apaLegacy);
-            } else if (Boolean.FALSE.equals(regla.get("activa"))) {
-                continue;
-            }
-
-            Boolean cumpleEnc = evaluarListaCondiciones(encenderList, lectura, configs, null);
-            Boolean cumpleApa = apagarList.isEmpty()
-                    ? (cumpleEnc != null ? !cumpleEnc : null)
-                    : evaluarListaCondiciones(apagarList, lectura, configs, cumpleEnc);
-
-            boolean deseado = r.isEncendido();
-            if (Boolean.TRUE.equals(cumpleApa)) {
-                deseado = false;
-            } else if (Boolean.TRUE.equals(cumpleEnc)) {
-                deseado = true;
-            }
-
-            if (r.isEncendido() != deseado) {
+            Boolean deseado = evaluarReglaSensoresConCiclo(r, regla, lectura, configs, ahora.toEpochSecond());
+            if (deseado != null && r.isEncendido() != deseado) {
                 r.setEncendido(deseado);
                 r.setActualizadoEn(ahora);
                 releRepo.save(r);
                 commandService.encolarComando(dispositivoId, "SET_RELE", Map.of("canal", r.getCanal(), "encendido", deseado));
             }
         }
+    }
+
+    private Boolean evaluarReglaSensoresConCiclo(
+            ReleCanal r,
+            Map<String, Object> regla,
+            TelemetriaLectura lectura,
+            Map<String, SensorConfiguracion> configs,
+            long ahoraEpochSeg) {
+        List<Map<String, Object>> encenderList = extraerListaCondiciones(regla.get("encender"));
+        List<Map<String, Object>> apagarList = extraerListaCondiciones(regla.get("apagar"));
+
+        if (encenderList.isEmpty()) {
+            if (Boolean.FALSE.equals(regla.get("activa"))) {
+                return null;
+            }
+            String variable = String.valueOf(regla.getOrDefault("variable", "ninguna")).trim();
+            if (variable.isEmpty() || "ninguna".equalsIgnoreCase(variable)) {
+                return null;
+            }
+            Map<String, Object> encLegacy = new LinkedHashMap<>();
+            encLegacy.put("variable", variable);
+            encLegacy.put("condicion", String.valueOf(regla.getOrDefault("encenderCuando", "menor_min")).trim());
+            if (regla.get("umbralEncendido") != null) {
+                encLegacy.put("umbral", regla.get("umbralEncendido"));
+            }
+            encenderList = List.of(encLegacy);
+
+            Map<String, Object> apaLegacy = new LinkedHashMap<>();
+            apaLegacy.put("variable", variable);
+            apaLegacy.put("condicion", String.valueOf(regla.getOrDefault("apagarCuando", "en_rango")).trim());
+            if (regla.get("umbralApagado") != null) {
+                apaLegacy.put("umbral", regla.get("umbralApagado"));
+            }
+            apagarList = List.of(apaLegacy);
+        } else if (Boolean.FALSE.equals(regla.get("activa"))) {
+            return null;
+        }
+
+        Boolean cumpleEnc = evaluarListaCondiciones(encenderList, lectura, configs, null);
+        Boolean cumpleApa = apagarList.isEmpty()
+                ? (cumpleEnc != null ? !cumpleEnc : null)
+                : evaluarListaCondiciones(apagarList, lectura, configs, cumpleEnc);
+
+        Double onD = toDouble(regla.get("encendidoMin"));
+        Double offD = toDouble(regla.get("apagadoMin"));
+        boolean tieneCiclo = onD != null && offD != null && onD >= 1 && offD >= 1;
+
+        if (!tieneCiclo) {
+            boolean deseado = r.isEncendido();
+            if (Boolean.TRUE.equals(cumpleApa)) {
+                deseado = false;
+            } else if (Boolean.TRUE.equals(cumpleEnc)) {
+                deseado = true;
+            }
+            return deseado;
+        }
+
+        boolean estabaActiva = Boolean.TRUE.equals(regla.get("condicionSensoresActiva"));
+        boolean condicionActiva = estabaActiva;
+        if (Boolean.TRUE.equals(cumpleApa)) {
+            condicionActiva = false;
+        } else if (Boolean.TRUE.equals(cumpleEnc)) {
+            condicionActiva = true;
+        }
+
+        if (condicionActiva != estabaActiva) {
+            Map<String, Object> actualizada = new LinkedHashMap<>(regla);
+            actualizada.put("condicionSensoresActiva", condicionActiva);
+            if (condicionActiva) {
+                actualizada.put("inicioCicloEpochSeg", ahoraEpochSeg);
+            }
+            r.setReglaAuto(actualizada);
+            releRepo.save(r);
+            regla = actualizada;
+        }
+
+        if (!condicionActiva) {
+            return false;
+        }
+
+        long durOn = Math.round(onD) * 60L;
+        long durOff = Math.round(offD) * 60L;
+        long periodo = durOn + durOff;
+        Double inicioD = toDouble(regla.get("inicioCicloEpochSeg"));
+        long baseEpoch = inicioD != null ? Math.round(inicioD) : ahoraEpochSeg;
+        long pos = Math.floorMod(ahoraEpochSeg - baseEpoch, periodo);
+        return pos < durOn;
     }
 
     private List<Map<String, Object>> extraerListaCondiciones(Object raw) {
@@ -592,7 +654,7 @@ public class TelemetryService {
             }
             case "temp_agua" -> {
                 SensorConfiguracion c = configs.get("temp_agua");
-                boolean ok = c != null && c.isActivo() && sensorOperativo(est, "pt100") && lectura.getTempAguaC() != null;
+                boolean ok = c != null && c.isActivo() && sensorOperativo(est, "ds18b20") && lectura.getTempAguaC() != null;
                 yield new ContextoVariable(lectura.getTempAguaC(), c != null ? c.getMinNormal() : null, c != null ? c.getMaxNormal() : null, ok);
             }
             case "temp_aire" -> {

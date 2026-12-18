@@ -36,7 +36,7 @@ export default function initController() {
             const DEFAULTS_TECNICOS_NA = {
                 rangoNominal: "C203G",
                 resistenciaShunt: 150,
-                pinAdc420: "7"
+                pinAdc420: "9"
             };
 
             const estadoModuloNa = {

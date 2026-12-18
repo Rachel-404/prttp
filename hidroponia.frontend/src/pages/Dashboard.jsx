@@ -8,7 +8,7 @@ import initCtrl2 from "../controllers/dashboard_charts.js";
 
 const PAGE_CSS = ["/css/dashboard.css"];
 
-const VISTAS_ORDEN = ["nutricion", "salud", "operacion"];
+const VISTAS_ORDEN = ["operacion", "salud", "historial"];
 const RANGOS_EXPLORADOR = ["1h", "6h", "24h", "7d", "30d"];
 
 function SelectorTiempoGrafica({ id, opciones }) {
@@ -39,7 +39,6 @@ function BarraFechasGrafica({ id }) {
   );
 }
 
-// Reemplaza un lienzo en blanco: dice qué falta y dónde arreglarlo
 function EstadoVacioGrafica({ id, titulo, texto }) {
   return (
     <div id={id} className="grafica-vacia" hidden>
@@ -62,9 +61,14 @@ const OPCIONES_TIEMPO_SERIE = [
 export default function Dashboard() {
   usePageStyles(PAGE_CSS);
   const modelo = useResumenDashboard();
-  const [pestanaActiva, setPestanaActiva] = useState("nutricion");
-  // En la TV (APK) la Presentación arranca sola: nadie usa el control remoto para cambiar de vista
-  const [autoRotar, setAutoRotar] = useState(() => typeof document !== "undefined" && document.documentElement.classList.contains("axion-tv-mode"));
+  const [pestanaActiva, setPestanaActiva] = useState("operacion");
+  const [autoRotar, setAutoRotar] = useState(() => {
+    if (typeof document === "undefined") return false;
+    return (
+      document.documentElement.classList.contains("axion-tv-mode") ||
+      document.body.classList.contains("axion-tv-mode")
+    );
+  });
   const [rangoExplorador, setRangoExplorador] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("axion_dash_periodos_v1") || "{}");
@@ -121,24 +125,23 @@ export default function Dashboard() {
   return (
     <>
       <Layout>
-        {/* FRANJA DE ALERTAS: solo visible en modo TV */}
         <FranjaAlertas />
 
-        {/* FILA ÚNICA COMPACTA DE 6 TARJETAS KPI EN VIVO */}
         <TarjetasKpi modelo={modelo} />
 
-        {/* BARRA EJECUTIVA DE 3 VISTAS + MODO PRESENTACIÓN (AUTO-ROTAR 15s) */}
+        <EstadoEquipos reles={modelo.reles} />
+
         <div className="dash-tabs-header">
           <nav className="dash-tabs-bar" role="tablist" aria-label="Vistas del panel de monitoreo">
             <button
               type="button"
               role="tab"
-              aria-selected={pestanaActiva === "nutricion"}
-              className={`dash-tab-btn${pestanaActiva === "nutricion" ? " activo" : ""}`}
-              onClick={() => seleccionarPestana("nutricion")}
+              aria-selected={pestanaActiva === "operacion"}
+              className={`dash-tab-btn${pestanaActiva === "operacion" ? " activo" : ""}`}
+              onClick={() => seleccionarPestana("operacion")}
             >
               <Icono nombre="activity" className="dash-tab-icon" />
-              <span>Nutrición y clima</span>
+              <span>Nutrientes y clima</span>
             </button>
 
             <button
@@ -149,18 +152,18 @@ export default function Dashboard() {
               onClick={() => seleccionarPestana("salud")}
             >
               <Icono nombre="heart-pulse" className="dash-tab-icon" />
-              <span>Salud y térmica</span>
+              <span>Térmica y salud</span>
             </button>
 
             <button
               type="button"
               role="tab"
-              aria-selected={pestanaActiva === "operacion"}
-              className={`dash-tab-btn${pestanaActiva === "operacion" ? " activo" : ""}`}
-              onClick={() => seleccionarPestana("operacion")}
+              aria-selected={pestanaActiva === "historial"}
+              className={`dash-tab-btn${pestanaActiva === "historial" ? " activo" : ""}`}
+              onClick={() => seleccionarPestana("historial")}
             >
-              <Icono nombre="sliders-horizontal" className="dash-tab-icon" />
-              <span>Equipos y tendencia</span>
+              <Icono nombre="chart-line" className="dash-tab-icon" />
+              <span>Análisis e historial</span>
             </button>
           </nav>
 
@@ -168,7 +171,7 @@ export default function Dashboard() {
             type="button"
             className={`dash-autorotate-btn${autoRotar ? " activo" : ""}`}
             aria-pressed={autoRotar}
-            title="Alternar rotación automática cada 15 segundos para presentaciones"
+            title="Alternar rotación automática cada 15 segundos"
             onClick={() => setAutoRotar((prev) => !prev)}
           >
             <Icono nombre={autoRotar ? "circle-pause" : "circle-play"} className="dash-tab-icon" />
@@ -178,19 +181,19 @@ export default function Dashboard() {
           </button>
         </div>
 
-        {/* VISTA 1: NUTRICIÓN Y CLIMA (2 GRÁFICOS PROTAGONISTAS LADO A LADO) */}
+        {/* VISTA 1: NUTRIENTES Y CLIMA */}
         <div
           role="tabpanel"
-          className={`dash-tab-panel${pestanaActiva === "nutricion" ? " activo" : ""}`}
-          hidden={pestanaActiva !== "nutricion"}
+          className={`dash-tab-panel${pestanaActiva === "operacion" ? " activo" : ""}`}
+          hidden={pestanaActiva !== "operacion"}
         >
-          <section className="analytics-grid analytics-grid-2" aria-label="Solución nutritiva y aire">
+          <section className="analytics-grid" aria-label="Nutrientes y clima en tiempo real">
             <article className="card card-analitica card-analitica-mitad grafica-ligera">
               <header className="titulo-card encabezado-analitica">
-                <h3>Solución nutritiva: pH y EC</h3>
+                <h3>pH y EC · Canal</h3>
                 <div className="controles-grafica-card">
                   <span className="leyenda-serie"><i className="punto-serie serie-ph" />pH <b id="leyenda-valor-ph">—</b></span>
-                  <span className="leyenda-serie"><i className="punto-serie serie-ec" /><abbr title="Conductividad eléctrica: concentración de nutrientes en el agua">EC</abbr> <b id="leyenda-valor-ec">—</b></span>
+                  <span className="leyenda-serie"><i className="punto-serie serie-ec" /><abbr title="Conductividad eléctrica">EC</abbr> <b id="leyenda-valor-ec">—</b></span>
                   <SelectorTiempoGrafica id="nutritiva" opciones={OPCIONES_TIEMPO_SERIE} />
                   <span id="badge-nutritiva" className="pill-analitica" hidden>Sin lecturas</span>
                 </div>
@@ -198,7 +201,7 @@ export default function Dashboard() {
               <div className="cuerpo-analitica">
                 <BarraFechasGrafica id="nutritiva" />
                 <div className="canvas-analitica-wrap protagonista">
-                  <canvas id="grafica-nutritiva" role="img" aria-label="pH y conductividad eléctrica en el periodo elegido"></canvas>
+                  <canvas id="grafica-nutritiva" role="img" aria-label="pH y conductividad eléctrica en el canal de cultivo"></canvas>
                   <EstadoVacioGrafica id="vacio-nutritiva" titulo="Sin lecturas de pH ni EC" texto="No llegaron datos en este periodo. Revisa los sensores en Sensores y equipos." />
                 </div>
               </div>
@@ -206,9 +209,9 @@ export default function Dashboard() {
 
             <article className="card card-analitica card-analitica-mitad grafica-ligera">
               <header className="titulo-card encabezado-analitica">
-                <h3>Humedad y VPD del aire</h3>
+                <h3>Humedad y VPD · Cama</h3>
                 <div className="controles-grafica-card">
-                  <span className="leyenda-serie"><i className="punto-serie serie-vpd" /><abbr title="Déficit de presión de vapor: qué tan seco está el aire para la planta">VPD</abbr> <b id="leyenda-valor-vpd">—</b></span>
+                  <span className="leyenda-serie"><i className="punto-serie serie-vpd" /><abbr title="Déficit de presión de vapor">VPD</abbr> <b id="leyenda-valor-vpd">—</b></span>
                   <span className="leyenda-serie"><i className="punto-serie serie-humedad" />Humedad <b id="leyenda-valor-hum">—</b></span>
                   <SelectorTiempoGrafica id="vpd" opciones={OPCIONES_TIEMPO_SERIE} />
                   <span id="badge-vpd" className="pill-analitica" hidden>VPD -- kPa</span>
@@ -217,7 +220,7 @@ export default function Dashboard() {
               <div className="cuerpo-analitica">
                 <BarraFechasGrafica id="vpd" />
                 <div className="canvas-analitica-wrap protagonista">
-                  <canvas id="grafica-vpd" role="img" aria-label="Déficit de presión de vapor y humedad relativa"></canvas>
+                  <canvas id="grafica-vpd" role="img" aria-label="Déficit de presión de vapor y humedad relativa en la cama de lechugas"></canvas>
                   <EstadoVacioGrafica id="vacio-vpd" titulo="Sin datos del sensor de aire" texto="El DHT22 no envía lecturas en este periodo. Revisa su conexión en la página del sensor." />
                 </div>
               </div>
@@ -225,18 +228,35 @@ export default function Dashboard() {
           </section>
         </div>
 
-        {/* VISTA 2: SALUD Y TÉRMICA (3 COLUMNAS EQUILIBRADAS) */}
+        {/* VISTA 2: TÉRMICA Y SALUD */}
         <div
           role="tabpanel"
           className={`dash-tab-panel${pestanaActiva === "salud" ? " activo" : ""}`}
           hidden={pestanaActiva !== "salud"}
         >
-          <section className="analytics-grid analytics-grid-3" aria-label="Salud del cultivo y balance térmico">
-            <article className="card card-analitica card-analitica-tercio">
+          <section className="analytics-grid" aria-label="Balance térmico y salud del cultivo">
+            <article className="card card-analitica card-analitica-mitad grafica-ligera">
+              <header className="titulo-card encabezado-analitica">
+                <h3>Agua vs Aire</h3>
+                <div className="controles-grafica-card">
+                  <SelectorTiempoGrafica id="termica" opciones={OPCIONES_TIEMPO_SERIE} />
+                  <span id="badge-delta-termico" className="pill-analitica" title="Diferencia de temperatura entre el aire de la cama y el agua del canal">ΔT -- °C</span>
+                </div>
+              </header>
+              <div className="cuerpo-analitica">
+                <BarraFechasGrafica id="termica" />
+                <div className="canvas-analitica-wrap protagonista">
+                  <canvas id="grafica-termica" role="img" aria-label="Comparativa de temperatura del agua en canal y del aire en cama"></canvas>
+                  <EstadoVacioGrafica id="vacio-termica" titulo="Sin lecturas de temperatura" texto="No llegaron datos térmicos del canal ni de la cama en este periodo." />
+                </div>
+              </div>
+            </article>
+
+            <article className="card card-analitica card-analitica-mitad grafica-ligera">
               <header className="titulo-card encabezado-analitica">
                 <div>
-                  <h3>Radar de Salud del Cultivo</h3>
-                  <p className="subtitulo-analitica">Equilibrio por variable</p>
+                  <h3>Radar de Salud</h3>
+                  <p className="subtitulo-analitica">Estado actual por variable</p>
                 </div>
                 <span id="badge-salud-global" className="pill-analitica">-- %</span>
               </header>
@@ -247,13 +267,19 @@ export default function Dashboard() {
                 </div>
               </div>
             </article>
+          </section>
+        </div>
 
-            <article className="card card-analitica card-analitica-tercio">
+        {/* VISTA 3: ANÁLISIS E HISTORIAL */}
+        <div
+          role="tabpanel"
+          className={`dash-tab-panel${pestanaActiva === "historial" ? " activo" : ""}`}
+          hidden={pestanaActiva !== "historial"}
+        >
+          <section className="analytics-grid" aria-label="Estabilidad y perfil horario">
+            <article className="card card-analitica card-analitica-mitad grafica-ligera">
               <header className="titulo-card encabezado-analitica">
-                <div>
-                  <h3>Estabilidad en Rango</h3>
-                  <p className="subtitulo-analitica">% de lecturas óptimas</p>
-                </div>
+                <h3>Estabilidad en Rango</h3>
                 <div className="controles-grafica-card">
                   <SelectorTiempoGrafica id="estabilidad" opciones={OPCIONES_TIEMPO_SERIE} />
                   <span id="badge-estabilidad" className="pill-analitica">-- % prom.</span>
@@ -268,37 +294,30 @@ export default function Dashboard() {
               </div>
             </article>
 
-            <article className="card card-analitica card-analitica-tercio">
+            <article className="card card-analitica card-analitica-mitad grafica-ligera">
               <header className="titulo-card encabezado-analitica">
-                <div>
-                  <h3>Agua vs Aire</h3>
-                  <p className="subtitulo-analitica">Temperatura del agua y del aire</p>
-                </div>
+                <h3>Perfil horario</h3>
                 <div className="controles-grafica-card">
-                  <SelectorTiempoGrafica id="termica" opciones={OPCIONES_TIEMPO_SERIE} />
-                  <span id="badge-delta-termico" className="pill-analitica" title="Diferencia de temperatura entre el aire y el agua">ΔT -- °C</span>
+                  <span className="leyenda-serie"><i className="punto-serie serie-agua" />Agua <b id="leyenda-perfil-agua">—</b></span>
+                  <span className="leyenda-serie"><i className="punto-serie serie-aire" />Aire <b id="leyenda-perfil-aire">—</b></span>
+                  <span className="leyenda-serie"><i className="punto-serie serie-vpd" />VPD <b id="leyenda-perfil-vpd">—</b></span>
+                  <SelectorTiempoGrafica id="perfilHorario" opciones={OPCIONES_TIEMPO_SERIE} />
+                  <span id="badge-perfil-horario" className="pill-analitica" hidden>Pico canal -- °C</span>
                 </div>
               </header>
               <div className="cuerpo-analitica">
-                <BarraFechasGrafica id="termica" />
+                <BarraFechasGrafica id="perfilHorario" />
                 <div className="canvas-analitica-wrap protagonista">
-                  <canvas id="grafica-termica" role="img" aria-label="Comparativa de temperatura del agua y del aire"></canvas>
-                  <EstadoVacioGrafica id="vacio-termica" titulo="Sin lecturas de temperatura" texto="No llegaron datos térmicos de agua ni aire en este periodo." />
+                  <canvas id="grafica-perfil-horario" role="img" aria-label="Promedio por hora del día de temperatura del canal, aire de la cama y VPD"></canvas>
+                  <EstadoVacioGrafica id="vacio-perfil-horario" titulo="Sin datos para perfil horario" texto="Aún no hay suficientes muestras en este periodo para agrupar por hora del día." />
                 </div>
               </div>
             </article>
           </section>
-        </div>
 
-        {/* VISTA 3: EXPLORADOR HISTÓRICO CON FILTROS + ESTADO DE EQUIPOS (8 RELÉS) */}
-        <div
-          role="tabpanel"
-          className={`dash-tab-panel${pestanaActiva === "operacion" ? " activo" : ""}`}
-          hidden={pestanaActiva !== "operacion"}
-        >
           <section className="card card-tendencias" aria-label="Tendencias rápidas">
             <header className="titulo-card encabezado-tendencias">
-              <h3>Explorador de Tendencias por Variable</h3>
+              <h3>Explorador por Variable</h3>
               <div className="controles-tendencias">
                 <div className="tendencia-rangos-bar" role="group" aria-label="Ventana de tiempo del explorador">
                   {RANGOS_EXPLORADOR.map((r) => (
@@ -320,7 +339,7 @@ export default function Dashboard() {
                   <option value="temp_agua">Temperatura del Agua</option>
                   <option value="temp_ambiente">Temperatura Ambiente</option>
                   <option value="humedad_ambiente">Humedad Relativa</option>
-                  <option value="nivel_agua">Nivel de Agua</option>
+                  <option value="nivel_agua">Nivel del Contenedor</option>
                 </select>
               </div>
             </header>
@@ -329,19 +348,14 @@ export default function Dashboard() {
               <div className="tendencias-layout">
                 <div className="tendencias-grafica-col">
                   <div className="contenedor-canvas-tendencias">
-                    <canvas id="grafica-tendencias" role="img" aria-label="Gráfica de tendencia de las últimas 24 horas"></canvas>
-                    <EstadoVacioGrafica
-                      id="vacio-tendencias"
-                      titulo="Sin lecturas de esta variable"
-                      texto="El sensor no envió datos en el periodo elegido."
-                    />
+                    <canvas id="grafica-tendencias" role="img" aria-label="Gráfica de tendencia histórica"></canvas>
                   </div>
 
                   <div id="leyenda-tendencias" className="leyenda-tendencias" aria-label="Leyenda de la gráfica"></div>
                 </div>
 
                 <aside className="tendencias-filtros-panel" aria-label="Filtros de fecha y hora para tendencias">
-                  <h4 className="titulo-filtros-tendencia">Intervalo de Consulta</h4>
+                  <h4 className="titulo-filtros-tendencia">Intervalo</h4>
 
                   <div className="campo-filtro-minimal">
                     <label htmlFor="tendencia-fecha-inicio" className="etiqueta-filtro-minimal">Fecha inicial</label>
@@ -366,8 +380,6 @@ export default function Dashboard() {
               </div>
             </div>
           </section>
-
-          <EstadoEquipos reles={modelo.reles} />
         </div>
       </Layout>
     </>

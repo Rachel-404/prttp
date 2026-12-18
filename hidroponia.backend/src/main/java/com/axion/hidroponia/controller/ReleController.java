@@ -407,7 +407,25 @@ public class ReleController {
                     regla.put("tipo", "sensores");
                     regla.put("encender", encList);
                     regla.put("apagar", apaList);
-                    resumenAuditoria = encList.size() + " cond. encender / " + apaList.size() + " cond. apagar";
+                    if (req.encendidoMin() != null || req.apagadoMin() != null) {
+                        int onMin = req.encendidoMin() != null ? req.encendidoMin() : 0;
+                        int offMin = req.apagadoMin() != null ? req.apagadoMin() : 0;
+                        if (onMin > 0 || offMin > 0) {
+                            if (onMin < 1 || onMin > 1440 || offMin < 1 || offMin > 1440) {
+                                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                                        "Los tiempos de ciclo al encender deben estar entre 1 y 1440 minutos.");
+                            }
+                            regla.put("encendidoMin", onMin);
+                            regla.put("apagadoMin", offMin);
+                            regla.put("inicioCicloEpochSeg", OffsetDateTime.now().toEpochSecond());
+                            resumenAuditoria = encList.size() + " cond. encender / " + apaList.size()
+                                    + " cond. apagar · Ciclo " + onMin + "/" + offMin + " min";
+                        } else {
+                            resumenAuditoria = encList.size() + " cond. encender / " + apaList.size() + " cond. apagar";
+                        }
+                    } else {
+                        resumenAuditoria = encList.size() + " cond. encender / " + apaList.size() + " cond. apagar";
+                    }
                 }
             }
         } else {
@@ -472,9 +490,9 @@ public class ReleController {
     }
 
     // Debe coincidir con esGpioSeguroEsp32S3() del firmware: strapping/USB/UART0, flash/PSRAM,
-    // LED RGB (48) y pines ocupados por sensores (pH 4, TDS 5, DHT 6, nivel 7, SPI PT100 10-13).
+    // LED RGB (48) y pines ocupados por sensores (pH 4, TDS 5, DHT 6, DS18B20 7, nivel 9).
     private static final Set<Integer> GPIOS_RESERVADOS_ESP32_S3 = Set.of(
-            0, 3, 4, 5, 6, 7, 10, 11, 12, 13,
+            0, 3, 4, 5, 6, 7, 9,
             19, 20, 22, 23, 24, 25,
             26, 27, 28, 29, 30, 31, 32,
             33, 34, 35, 36, 37,

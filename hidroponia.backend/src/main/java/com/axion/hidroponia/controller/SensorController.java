@@ -78,8 +78,8 @@ public class SensorController {
                 }
             }
             case "temp_agua" -> {
-                if (min < 0.0 || max > 400.0) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El rango físico de la sonda PT100 es 0.0 a 400.0 °C");
+                if (min < -55.0 || max > 125.0) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El rango físico de la sonda DS18B20 es -55.0 a 125.0 °C");
                 }
             }
             case "dht22" -> {
@@ -139,8 +139,21 @@ public class SensorController {
             }
         } else if ("nivel_agua".equals(modulo) && merged.get("pinAdc420") != null) {
             merged.put("pinAdc420", normalizarPinNumero(merged.get("pinAdc420"), true, "Nivel de Agua"));
-        } else if ("temp_agua".equals(modulo) && merged.get("pinCs") != null) {
-            merged.put("pinCs", normalizarPinNumero(merged.get("pinCs"), false, "PT100 CS"));
+        } else if ("temp_agua".equals(modulo)) {
+            merged.remove("tipoConexion");
+            merged.remove("pinCs");
+            merged.remove("rrefOhmios");
+            merged.remove("filtroRed");
+            if (merged.get("pinData") != null) {
+                merged.put("pinData", normalizarPinNumero(merged.get("pinData"), false, "DS18B20 DATA"));
+            }
+            if (merged.get("resolucionBits") instanceof Number n) {
+                int bits = n.intValue();
+                if (bits < 9 || bits > 12) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La resolución del DS18B20 debe estar entre 9 y 12 bits");
+                }
+                merged.put("resolucionBits", bits);
+            }
         } else if (("ph".equals(modulo) || "ec".equals(modulo)) && merged.get("gpioAdc") != null) {
             merged.put("gpioAdc", normalizarPinNumero(merged.get("gpioAdc"), true, modulo.toUpperCase()));
         }

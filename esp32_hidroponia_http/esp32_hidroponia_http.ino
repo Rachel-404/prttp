@@ -20,11 +20,12 @@
  *
  *   4. Transmisor Sumergible de Nivel (LEEG LMP633-NCN 4-20 mA + Conversor/Shunt 150 Ω):
  *      - Cable Rojo (VCC+) -> Fuente Externa 12V-24V (+)
- *      - Cable Azul (IOUT) -> IN+ Conversor 4-20mA -> Salida OUT a GPIO 7 (ADC1_CH6)
+ *      - Cable Azul (IOUT) -> IN+ Conversor 4-20mA -> Salida OUT a GPIO 9 (ADC1_CH8)
  *
- *   5. Sonda RTD PT100 (3 hilos: 1 terminal Rojo + 2 Azules) + Módulo MAX31865 (SPI):
- *      - VIN -> 3V3 | GND -> G
- *      - CS  -> GPIO 10 | SDI (MOSI) -> GPIO 11 | SCK -> GPIO 12 | SDO (MISO) -> GPIO 13
+ *   5. Sonda Digital de Temperatura del Agua DS18B20 (Impermeable, Bus 1-Wire + Pull-up 4.7 kΩ):
+ *      - Cable Rojo (VCC)            -> 3V3
+ *      - Cable Negro (GND)           -> G (GND)
+ *      - Cable Amarillo/Blanco (DATA)-> GPIO 7 con resistencia pull-up de 4.7 kΩ hacia 3V3
  *
  *   6. Dos Módulos de 4 Relés HW-316 (JQC3F-05VDC-C, Active LOW con optoacoplador):
  *      - Módulo #1 (Columna Izquierda, VCC->5V, GND->G):
@@ -48,7 +49,8 @@
 #include <Preferences.h>
 #include <ArduinoJson.h>
 #include <DHT.h>
-#include <SPI.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
 #include <math.h>
 #include <time.h>
 
@@ -64,7 +66,7 @@ struct LecturaSensores {
   bool phOk;
   bool tdsOk;
   bool dhtOk;
-  bool pt100Ok;
+  bool ds18b20Ok;
   bool nivelOk;
 };
 
@@ -79,7 +81,7 @@ enum EstadoLedConexion {
 
 void iniciarApYPortalPermanente();
 void registrarFalloApi(const String& motivo);
-float leerEcBaseUsCm(float temperaturaAgua, bool pt100Valida, bool* tdsOkOut = nullptr);
+float leerEcBaseUsCm(float temperaturaAgua, bool tempAguaValida, bool* tdsOkOut = nullptr);
 void aplicarEstadoRele(int canal, bool encendido, bool forzarLog = false);
 void apagarTodosLosReles(const String& motivo);
 void apagarRelesManuales(const String& motivo);
@@ -116,14 +118,9 @@ const unsigned long INTERVALO_COMANDOS_SIN_API_MS = 15000;
 #define PIN_PH        4   // Gravity pH Meter V2.0 (Puerto A - Cable Azul -> GPIO 4 / ADC1_CH3)
 #define PIN_TDS       5   // TDS Meter V1.0        (Puerto A - Cable Azul -> GPIO 5 / ADC1_CH4)
 #define PIN_DHT       6   // DHT22 AM2302          (Puerto out - Cable Verde -> GPIO 6)
-#define PIN_NIVEL     7   // LMP633-NCN 4-20mA     (Salida OUT Conversor / Shunt -> GPIO 7 / ADC1_CH6)
+#define PIN_DS18B20   7   // Sonda DS18B20 1-Wire  (Cable DATA + Pull-up 4.7 kΩ a 3V3 -> GPIO 7)
+#define PIN_NIVEL     9   // LMP633-NCN 4-20mA     (Salida OUT Conversor / Shunt -> GPIO 9 / ADC1_CH8)
 #define DHTTYPE       DHT22
-
-// Bus SPI para Módulo MAX31865 + Sonda PT100 (3 hilos: 1 Rojo RTD+, 2 Azules RTD-/F-)
-#define PIN_PT100_CS  10
-#define PIN_PT100_SDI 11  // MOSI
-#define PIN_PT100_SCK 12  // CLK
-#define PIN_PT100_SDO 13  // MISO
 
 // 2 Módulos HW-316 de 4 Relés cada uno (8 canales totales):
 //   Canales 1..4 -> Módulo #1 (Columna Izquierda): GPIO 16, 17, 18, 8
@@ -177,9 +174,8 @@ bool esGpioSeguroEsp32S3(int pin) {
   if (pin == PIN_LED_ESTADO) return false;
   // 22..25 no existen; 26..32 Flash SPI; 33..37 PSRAM Octal N16R8
   if (pin >= 22 && pin <= 37) return false;
-  // Pines físicos ocupados por los 5 sensores y el bus SPI del MAX31865
-  if (pin == PIN_PH || pin == PIN_TDS || pin == PIN_DHT || pin == PIN_NIVEL) return false;
-  if (pin == PIN_PT100_CS || pin == PIN_PT100_SDI || pin == PIN_PT100_SCK || pin == PIN_PT100_SDO) return false;
+  // Pines físicos ocupados por los 5 sensores (GPIO 4, 5, 6, 7 y 9)
+  if (pin == PIN_PH || pin == PIN_TDS || pin == PIN_DHT || pin == PIN_DS18B20 || pin == PIN_NIVEL) return false;
   return true;
 }
 
@@ -198,6 +194,8 @@ bool pinUsadoPorOtroRele(int pin, int indiceIgnorar) {
 }
 
 DHT dht(PIN_DHT, DHTTYPE);
+OneWire oneWireBus(PIN_DS18B20);
+DallasTemperature ds18b20(&oneWireBus);
 
 // ============================================================================
 // 2.1. INDICADOR LED RGB INTEGRADO (ESP32-S3-WROOM-1: RGB_BUILTIN / GPIO 48)
@@ -444,7 +442,7 @@ float tdsConvFactor = 0.5f;  // Factor conversión EC -> TDS (kValue: 0.50 NaCl,
 float ecCoefAlpha   = 0.02f; // Coeficiente térmico α (%/°C)
 float ecTempManual  = 25.0f;
 bool  ecAtcActiva   = true;  // compensacionTermica activa/desactivada
-bool  ecAtcPt100    = true;  // true = usar PT100, false = usar ecTempManual
+bool  ecAtcSondaAgua = true; // true = usar sonda DS18B20, false = usar ecTempManual
 
 // Parámetros Transmisor Sumergible LMP633-NCN (4-20 mA)
 float nivelShuntOhm   = 150.0f; // 150 Ω -> 4 mA = 600 mV, 20 mA = 3000 mV (seguro para ADC 3.3V)
@@ -452,13 +450,10 @@ float nivelOffsetCm   = 0.0f;
 float nivelRangoMaxCm = 204.0f; // Cápsula C203G (20 kPa ≈ 204 cm H2O); C403G ≈ 408 cm; C104G ≈ 1020 cm
 float tanqueAlturaCm  = 100.0f; // Altura útil del tanque para porcentaje (0-100%)
 
-// Parámetros PT100 + MAX31865 (3 hilos, rango sonda 0 a 400 °C, α fijo IEC 60751 = 0.00385)
-const float PT100_ALPHA_IEC = 0.00385f;
-float pt100RrefOhm     = 430.0f;
-float pt100OffsetC     = 0.0f;
-bool  pt100TresHilos   = true;
-bool  pt100Filtro50Hz  = false; // false = 60Hz (por defecto), true = 50Hz
-bool  pt100Compensar   = true;  // compensarOtros: proveer temperatura a TDS/EC
+// Parámetros Sonda Digital DS18B20 (Bus 1-Wire en GPIO 7, rango físico -55 a 125 °C)
+float ds18b20OffsetC        = 0.0f;
+uint8_t ds18b20ResolucionBits = 12;   // 9, 10, 11 o 12 bits (defecto 12 bits = 0.0625 °C)
+bool  ds18b20Compensar      = true;   // compensarOtros: proveer temperatura a TDS/EC
 
 unsigned long ultimoEnvioTelemetria  = 0;
 unsigned long ultimaConsultaComandos = 0;
@@ -545,8 +540,8 @@ void cargarConfiguracionNvs() {
   tdsFactorK    = prefs.getFloat("tdsFacK", 1.0f);
   ecCoefAlpha   = prefs.getFloat("ecAlpha", 0.02f);
   ecTempManual  = prefs.getFloat("ecTmpMan", 25.0f);
-  ecAtcActiva   = prefs.getBool("ecAtcOn", true);
-  ecAtcPt100    = prefs.getBool("ecAtcPt", true);
+  ecAtcActiva    = prefs.getBool("ecAtcOn", true);
+  ecAtcSondaAgua = prefs.getBool("ecAtcPt", true);
   if (!isfinite(tdsConvFactor) || tdsConvFactor <= 0.05f || tdsConvFactor > 2.0f) tdsConvFactor = 0.5f;
   if (!isfinite(tdsFactorK) || tdsFactorK < 0.1f || tdsFactorK > 5.0f) tdsFactorK = 1.0f;
   if (!isfinite(ecCoefAlpha) || ecCoefAlpha < 0.0f || ecCoefAlpha > 0.1f) ecCoefAlpha = 0.02f;
@@ -561,13 +556,12 @@ void cargarConfiguracionNvs() {
   if (!isfinite(nivelRangoMaxCm) || nivelRangoMaxCm < 10.0f) nivelRangoMaxCm = 204.0f;
   if (!isfinite(tanqueAlturaCm) || tanqueAlturaCm <= 1.0f) tanqueAlturaCm = 100.0f;
 
-  pt100RrefOhm    = prefs.getFloat("ptRref", 430.0f);
-  pt100OffsetC    = prefs.getFloat("ptOffC", 0.0f);
-  pt100TresHilos  = prefs.getBool("pt3Wire", true);
-  pt100Filtro50Hz = prefs.getBool("pt50Hz", false);
-  pt100Compensar  = prefs.getBool("ptComp", true);
-  if (!isfinite(pt100RrefOhm) || pt100RrefOhm <= 10.0f) pt100RrefOhm = 430.0f;
-  if (!isfinite(pt100OffsetC)) pt100OffsetC = 0.0f;
+  ds18b20OffsetC        = prefs.getFloat("dsOffC", prefs.getFloat("ptOffC", 0.0f));
+  int resBits           = prefs.getInt("dsRes", 12);
+  if (resBits < 9 || resBits > 12) resBits = 12;
+  ds18b20ResolucionBits = (uint8_t)resBits;
+  ds18b20Compensar      = prefs.getBool("dsComp", prefs.getBool("ptComp", true));
+  if (!isfinite(ds18b20OffsetC)) ds18b20OffsetC = 0.0f;
 
   modoAutomaticoReles = prefs.getBool("relAuto", false);
   int countGuardado = prefs.getInt("relCount", 0);
@@ -1124,7 +1118,7 @@ float leerPHReal(bool& phOkOut) {
 }
 
 // --- 5.2. Sensor de Conductividad / TDS: TDS Meter V1.0 (GPIO 5, 0-1000 ppm) ---
-float leerEcBaseUsCm(float temperaturaAgua, bool pt100Valida, bool* tdsOkOut) {
+float leerEcBaseUsCm(float temperaturaAgua, bool tempAguaValida, bool* tdsOkOut) {
   // Detección de placa TDS desconectada. Se usa PULL-UP (no pull-down como en pH) porque la salida
   // del TDS Meter V1.0 vale ~0 mV en agua pura: con pull-down no se distinguiría de un pin al aire.
   // Su salida máxima es ~2300 mV, así que > 2800 mV con pull-up solo ocurre con el pin flotante.
@@ -1139,7 +1133,7 @@ float leerEcBaseUsCm(float temperaturaAgua, bool pt100Valida, bool* tdsOkOut) {
   float voltaje = mV / 1000.0f;
   float tempRef = 25.0f;
   if (ecAtcActiva) {
-    tempRef = (ecAtcPt100 && pt100Compensar && pt100Valida) ? temperaturaAgua : ecTempManual;
+    tempRef = (ecAtcSondaAgua && ds18b20Compensar && tempAguaValida) ? temperaturaAgua : ecTempManual;
   }
   float coefComp = 1.0f + ecCoefAlpha * (tempRef - 25.0f);
   if (coefComp < 0.2f) coefComp = 0.2f;
@@ -1149,7 +1143,7 @@ float leerEcBaseUsCm(float temperaturaAgua, bool pt100Valida, bool* tdsOkOut) {
   return (ecBase < 0.0f) ? 0.0f : ecBase;
 }
 
-void leerEcYTdsReal(float temperaturaAgua, bool pt100Valida, float& ecUsCmOut, float& tdsPpmOut, bool& tdsOkOut) {
+void leerEcYTdsReal(float temperaturaAgua, bool tempAguaValida, float& ecUsCmOut, float& tdsPpmOut, bool& tdsOkOut) {
   if (!ecActivo) {
     ecUsCmOut = 0.0f;
     tdsPpmOut = 0.0f;
@@ -1157,7 +1151,7 @@ void leerEcYTdsReal(float temperaturaAgua, bool pt100Valida, float& ecUsCmOut, f
     return;
   }
   bool okAdc = true;
-  float ecCalibrada = leerEcBaseUsCm(temperaturaAgua, pt100Valida, &okAdc) * tdsFactorK;
+  float ecCalibrada = leerEcBaseUsCm(temperaturaAgua, tempAguaValida, &okAdc) * tdsFactorK;
   if (!okAdc) {
     ecUsCmOut = 0.0f;
     tdsPpmOut = 0.0f;
@@ -1173,98 +1167,37 @@ void leerEcYTdsReal(float temperaturaAgua, bool pt100Valida, float& ecUsCmOut, f
   tdsOkOut  = true;
 }
 
-// --- 5.3. Sonda RTD PT100 (3 hilos: 1 Rojo, 2 Azules, 0-400 °C) + MAX31865 SPI (GPIO 10-13) ---
-bool intentarConversionPT100(float& tempOutC) {
-  // Configuración MAX31865 conforme a hoja de datos (SPI_MODE1):
-  // 1) Encender VBIAS (Bit7) + 3-Wire (Bit4) + FaultClear (Bit1) + 50/60Hz (Bit0) y esperar 10 ms a que cargue el filtro RC
-  uint8_t cfgBase = 0x82;
-  if (pt100TresHilos)  cfgBase |= 0x10;
-  if (pt100Filtro50Hz) cfgBase |= 0x01;
-
-  SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE1));
-  digitalWrite(PIN_PT100_CS, LOW);
-  SPI.transfer(0x80);
-  SPI.transfer(cfgBase);
-  digitalWrite(PIN_PT100_CS, HIGH);
-  SPI.endTransaction();
-
-  delay(10); // Estabilización de VBIAS en red RC del RTD
-
-  // 2) Disparar conversión 1-Shot (Bit5 = 0x20) manteniendo VBIAS activo
-  uint8_t cfgOneShot = (cfgBase & ~0x02) | 0x20;
-  SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE1));
-  digitalWrite(PIN_PT100_CS, LOW);
-  SPI.transfer(0x80);
-  SPI.transfer(cfgOneShot);
-  digitalWrite(PIN_PT100_CS, HIGH);
-  SPI.endTransaction();
-
-  delay(65); // Tiempo máximo de conversión 1-shot (52 ms @ 60Hz / 62.5 ms @ 50Hz)
-
-  // 3) Leer registros RTD MSB (0x01) y LSB (0x02)
-  SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE1));
-  digitalWrite(PIN_PT100_CS, LOW);
-  SPI.transfer(0x01);
-  uint16_t msb = SPI.transfer(0x00);
-  uint16_t lsb = SPI.transfer(0x00);
-  digitalWrite(PIN_PT100_CS, HIGH);
-  SPI.endTransaction();
-
-  // 4) Apagar VBIAS para evitar autocalentamiento de la sonda PT100 entre muestreos
-  uint8_t cfgIdle = cfgBase & ~0x82;
-  SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE1));
-  digitalWrite(PIN_PT100_CS, LOW);
-  SPI.transfer(0x80);
-  SPI.transfer(cfgIdle);
-  digitalWrite(PIN_PT100_CS, HIGH);
-  SPI.endTransaction();
-
-  uint16_t rawRtd = ((msb << 8) | lsb) >> 1;
-  if (rawRtd == 0 || rawRtd >= 0x7FFF || (lsb & 0x01)) {
+// --- 5.3. Sonda Digital de Temperatura del Agua DS18B20 (Bus 1-Wire en GPIO 7, -55 a 125 °C) ---
+bool intentarConversionDS18B20(float& tempOutC) {
+  ds18b20.requestTemperatures();
+  float raw = ds18b20.getTempCByIndex(0);
+  if (!isfinite(raw) || raw == DEVICE_DISCONNECTED_C || raw < -55.0f || raw > 125.0f) {
     return false;
   }
-
-  float resistencia = ((float)rawRtd * pt100RrefOhm) / 32768.0f;
-  // Ecuación Callendar-Van Dusen linealizada IEC 60751 (R0 = 100 Ω, α fijo = 0.00385)
-  float temp = ((resistencia / 100.0f) - 1.0f) / PT100_ALPHA_IEC + pt100OffsetC;
-  if (temp < 0.0f || temp > 400.0f) {
-    return false;
+  // 85.0 °C exacto es el valor de reinicio energético del DS18B20 si falló la conversión
+  if (fabsf(raw - 85.0f) < 0.001f) {
+    delay(100);
+    ds18b20.requestTemperatures();
+    raw = ds18b20.getTempCByIndex(0);
+    if (!isfinite(raw) || raw == DEVICE_DISCONNECTED_C || fabsf(raw - 85.0f) < 0.001f || raw < -55.0f || raw > 125.0f) {
+      return false;
+    }
   }
-  tempOutC = temp;
+  tempOutC = raw + ds18b20OffsetC;
   return true;
 }
 
-// Mientras falte el módulo MAX31865 físico, genera temperatura óptima de agua para lechugas (19.6 °C - 21.4 °C).
-// Si el módulo físico se conecta, usa automáticamente la lectura real; cambiar a false para desactivar simulación.
-const bool SIMULAR_PT100_SI_FALTA_MODULO = true;
-
-float generarTempAguaOptimaLechuga() {
-  // Variación térmica lenta y natural centrada en 20.5 °C (rango óptimo de lechuga hidropónica: 18-22 °C)
-  float tSeg = (float)millis() / 1000.0f;
-  float ondaLenta = sinf(tSeg * 0.0022f) * 0.65f;      // Oscilación suave ~47 min
-  float ondaMedia = cosf(tSeg * 0.0170f) * 0.18f;      // Micro-deriva ~6 min
-  float ruido = ((float)random(-12, 13)) * 0.01f;      // ±0.12 °C natural
-  float temp = 20.5f + ondaLenta + ondaMedia + ruido + pt100OffsetC;
-  if (temp < 19.2f) temp = 19.2f;
-  if (temp > 21.8f) temp = 21.8f;
-  return temp;
-}
-
-bool leerPT100Max31865(float& tempOutC) {
+bool leerDS18B20(float& tempOutC) {
   if (!tempAguaActiva) {
     tempOutC = ecTempManual;
     return false;
   }
-  if (intentarConversionPT100(tempOutC)) {
+  if (intentarConversionDS18B20(tempOutC)) {
     return true;
   }
-  // 1 reintento ante transitorio EMI (ej. conmutación de contactor/bomba)
-  delay(15);
-  if (intentarConversionPT100(tempOutC)) {
-    return true;
-  }
-  if (SIMULAR_PT100_SI_FALTA_MODULO) {
-    tempOutC = generarTempAguaOptimaLechuga();
+  // 1 reintento ante transitorio 1-Wire o interrupción Wi-Fi
+  delay(50);
+  if (intentarConversionDS18B20(tempOutC)) {
     return true;
   }
   tempOutC = ecTempManual;
@@ -1446,17 +1379,17 @@ void leerDhtEn(LecturaSensores& l) {
   }
 }
 
-// PT100 + MAX31865 en Bus SPI (GPIO 10, 11, 12, 13)
-void leerPt100En(LecturaSensores& l) { l.pt100Ok = leerPT100Max31865(l.tempAguaC); }
+// Sonda digital DS18B20 en Bus 1-Wire (GPIO 7)
+void leerDs18b20En(LecturaSensores& l) { l.ds18b20Ok = leerDS18B20(l.tempAguaC); }
 // Gravity pH Meter V2.0 + Sonda H-101 en GPIO 4
 void leerPhEn(LecturaSensores& l) { l.ph = leerPHReal(l.phOk); }
 // TDS Meter V1.0 en GPIO 5 (compensado térmicamente con la última temperatura de agua de l)
-void leerTdsEn(LecturaSensores& l) { leerEcYTdsReal(l.tempAguaC, l.pt100Ok, l.ecUsCm, l.tdsPpm, l.tdsOk); }
-// Nivel sumergible LMP633-NCN (4-20 mA) en GPIO 7
+void leerTdsEn(LecturaSensores& l) { leerEcYTdsReal(l.tempAguaC, l.ds18b20Ok, l.ecUsCm, l.tdsPpm, l.tdsOk); }
+// Nivel sumergible LMP633-NCN (4-20 mA) en GPIO 9
 void leerNivelEn(LecturaSensores& l) { l.nivelOk = leerNivelLmp633(l.nivelCm, l.nivelPct); }
 
 // Última lectura completa conocida. La consulta de estado cada 3 s solo necesita los flags ok/desconectado,
-// así que refresca el DHT22 y UN sensor lento por consulta (máx. ~200 ms de bloqueo) en vez de los 5 (~1 s).
+// así que refresca el DHT22 y UN sensor lento por consulta en vez de los 5 a la vez.
 LecturaSensores cacheSensores;
 bool cacheSensoresValida  = false;
 int indiceSensorRotativo  = 0;
@@ -1464,9 +1397,9 @@ int indiceSensorRotativo  = 0;
 LecturaSensores leerSensores() {
   LecturaSensores l;
   leerDhtEn(l);
-  leerPt100En(l);
+  leerDs18b20En(l);
   leerPhEn(l);
-  leerTdsEn(l);   // después del PT100: usa su temperatura para la compensación
+  leerTdsEn(l);   // después del DS18B20: usa su temperatura para la compensación
   leerNivelEn(l);
   cacheSensores = l;
   cacheSensoresValida = true;
@@ -1481,9 +1414,9 @@ const LecturaSensores& actualizarSensorRotativo() {
   // El DHT22 se lee en cada consulta: solo bloquea ~6 ms y falla de forma intermitente con Wi-Fi activo,
   // así su tolerancia (último valor válido hasta 3 fallos seguidos) cubre ~9 s y no ~45 s.
   leerDhtEn(cacheSensores);
-  // Los sensores lentos (ADC filtrado / conversión PT100, 75-200 ms) rotan: uno por consulta.
+  // Los sensores lentos (ADC filtrado / conversión DS18B20) rotan: uno por consulta.
   switch (indiceSensorRotativo) {
-    case 0: leerPt100En(cacheSensores); break;
+    case 0: leerDs18b20En(cacheSensores); break;
     case 1: leerPhEn(cacheSensores); break;
     case 2: leerTdsEn(cacheSensores); break;
     default: leerNivelEn(cacheSensores); break;
@@ -1943,7 +1876,8 @@ void procesarComandosPendientes(JsonArray comandos) {
         ecTempManual  = leerFloatJson(p["tempManualAtc"], ecTempManual);
         if (!p["compensacionTermica"].isNull()) ecAtcActiva = leerBoolJson(p["compensacionTermica"], ecAtcActiva);
         if (p["sondaTempAsociada"].is<const char*>()) {
-          ecAtcPt100 = (String(p["sondaTempAsociada"].as<const char*>()) == "pt100");
+          String sonda = String(p["sondaTempAsociada"].as<const char*>());
+          ecAtcSondaAgua = (sonda != "fijo25");
         }
         prefs.begin("axion_cfg", false);
         prefs.putFloat("tdsKVal", tdsConvFactor);
@@ -1951,7 +1885,7 @@ void procesarComandosPendientes(JsonArray comandos) {
         prefs.putFloat("ecAlpha", ecCoefAlpha);
         prefs.putFloat("ecTmpMan", ecTempManual);
         prefs.putBool("ecAtcOn", ecAtcActiva);
-        prefs.putBool("ecAtcPt", ecAtcPt100);
+        prefs.putBool("ecAtcPt", ecAtcSondaAgua);
         prefs.end();
       } else if (modulo == "ph" && !p.isNull()) {
         phRefNeutro     = leerFloatJson(p["calPh686"], phRefNeutro);
@@ -1987,22 +1921,17 @@ void procesarComandosPendientes(JsonArray comandos) {
         prefs.putFloat("nivAltCm", tanqueAlturaCm);
         prefs.end();
       } else if (modulo == "temp_agua" && !p.isNull()) {
-        float nuevoRref = leerFloatJson(p["rrefOhmios"], pt100RrefOhm);
-        if (nuevoRref > 10.0f) pt100RrefOhm = nuevoRref;
-        pt100OffsetC = leerFloatJson(p["offsetCelsius"], pt100OffsetC);
-        if (!p["compensarOtros"].isNull()) pt100Compensar = leerBoolJson(p["compensarOtros"], pt100Compensar);
-        if (p["tipoConexion"].is<const char*>()) {
-          pt100TresHilos = (String(p["tipoConexion"].as<const char*>()) == "3_hilos");
-        }
-        if (p["filtroRed"].is<const char*>()) {
-          pt100Filtro50Hz = (String(p["filtroRed"].as<const char*>()) == "50Hz");
+        ds18b20OffsetC = leerFloatJson(p["offsetCelsius"], ds18b20OffsetC);
+        if (!p["compensarOtros"].isNull()) ds18b20Compensar = leerBoolJson(p["compensarOtros"], ds18b20Compensar);
+        int nuevaRes = (int)leerFloatJson(p["resolucionBits"], (float)ds18b20ResolucionBits);
+        if (nuevaRes >= 9 && nuevaRes <= 12) {
+          ds18b20ResolucionBits = (uint8_t)nuevaRes;
+          ds18b20.setResolution(ds18b20ResolucionBits);
         }
         prefs.begin("axion_cfg", false);
-        prefs.putFloat("ptRref", pt100RrefOhm);
-        prefs.putFloat("ptOffC", pt100OffsetC);
-        prefs.putBool("pt3Wire", pt100TresHilos);
-        prefs.putBool("pt50Hz", pt100Filtro50Hz);
-        prefs.putBool("ptComp", pt100Compensar);
+        prefs.putFloat("dsOffC", ds18b20OffsetC);
+        prefs.putInt("dsRes", (int)ds18b20ResolucionBits);
+        prefs.putBool("dsComp", ds18b20Compensar);
         prefs.end();
       }
     } else if (strcmp(tipo, "ESCANEAR_WIFI") == 0) {
@@ -2111,8 +2040,8 @@ void procesarComandosPendientes(JsonArray comandos) {
       float patronMsCm = leerFloatJson(params["solucionPatronMsCm"], 0.0f);
       float patronUsCm = (patronMsCm > 0.0f) ? (patronMsCm * 1000.0f) : leerFloatJson(params["solucionPatronUsCm"], 0.0f);
       float tempRefCal = 25.0f;
-      bool ptOkCal = leerPT100Max31865(tempRefCal);
-      float ecBase = leerEcBaseUsCm(tempRefCal, ptOkCal);
+      bool tempOkCal = leerDS18B20(tempRefCal);
+      float ecBase = leerEcBaseUsCm(tempRefCal, tempOkCal);
       if (patronUsCm > 0.0f && ecBase > 1.0f) {
         float nuevoK = patronUsCm / ecBase;
         if (nuevoK < 0.1f) nuevoK = 0.1f;
@@ -2324,15 +2253,15 @@ bool enviarTelemetriaHttp() {
   asignarNumeroJson(datos, "nivel_ph", phActivo && s.phOk, s.ph, 2);
   asignarNumeroJson(datos, "ec_us_cm", ecActivo && s.tdsOk, s.ecUsCm, 1);
   asignarNumeroJson(datos, "tds_ppm", ecActivo && s.tdsOk, s.tdsPpm, 1);
-  asignarNumeroJson(datos, "temperatura_solucion", tempAguaActiva && s.pt100Ok, s.tempAguaC, 2);
+  asignarNumeroJson(datos, "temperatura_solucion", tempAguaActiva && s.ds18b20Ok, s.tempAguaC, 2);
   asignarNumeroJson(datos, "temperatura_amb", dht22Activo && s.dhtOk, s.tempAmbC, 2);
   asignarNumeroJson(datos, "humedad_amb", dht22Activo && s.dhtOk, s.humAmbPct, 1);
   asignarNumeroJson(datos, "nivel_tanque_cm", nivelActivo && s.nivelOk, s.nivelCm, 1);
   asignarNumeroJson(datos, "nivel_tanque_pct", nivelActivo && s.nivelOk, s.nivelPct, 1);
 
   JsonObject estado = doc["estado"].to<JsonObject>();
-  estado["dht22"] = !dht22Activo ? "pausado" : (s.dhtOk ? "ok" : "desconectado");
-  estado["pt100"] = !tempAguaActiva ? "pausado" : (s.pt100Ok ? "ok" : "desconectado");
+  estado["dht22"]   = !dht22Activo ? "pausado" : (s.dhtOk ? "ok" : "desconectado");
+  estado["ds18b20"] = !tempAguaActiva ? "pausado" : (s.ds18b20Ok ? "ok" : "desconectado");
   estado["ph"]    = !phActivo ? "pausado" : (s.phOk ? "ok" : "desconectado");
   estado["tds"]   = !ecActivo ? "pausado" : (s.tdsOk ? "ok" : "desconectado");
   estado["nivel"] = !nivelActivo ? "pausado" : (s.nivelOk ? "ok" : "desconectado");
@@ -2359,8 +2288,8 @@ bool enviarTelemetriaHttp() {
 
   int httpCode = http.POST(jsonBody);
   ultimoCodigoHttp = httpCode;
-  Serial.printf("[POST %s] HTTP %d | pH(G4): %.2f | TDS(G5): %.1f ppm | DHT22(G6): %.1fC/%.1f%% | Nivel(G7): %.1f%% | PT100(SPI): %.1fC\n",
-                EP_TELEMETRIA, httpCode, s.ph, s.tdsPpm, s.tempAmbC, s.humAmbPct, s.nivelPct, s.tempAguaC);
+  Serial.printf("[POST %s] HTTP %d | pH(G4): %.2f | TDS(G5): %.1f ppm | DHT22(G6): %.1fC/%.1f%% | DS18B20(G7): %.2fC | Nivel(G9): %.1f%%\n",
+                EP_TELEMETRIA, httpCode, s.ph, s.tdsPpm, s.tempAmbC, s.humAmbPct, s.tempAguaC, s.nivelPct);
   bool ok = (httpCode == 200 || httpCode == 201);
   String respuesta = "";
   if (ok) {
@@ -2396,8 +2325,8 @@ void consultarComandosHttp() {
   doc["dispositivo_id"] = cfgDeviceId;
   doc["rssi"]           = WiFi.RSSI();
   JsonObject estado = doc["estado"].to<JsonObject>();
-  estado["dht22"] = !dht22Activo ? "pausado" : (s.dhtOk ? "ok" : "desconectado");
-  estado["pt100"] = !tempAguaActiva ? "pausado" : (s.pt100Ok ? "ok" : "desconectado");
+  estado["dht22"]   = !dht22Activo ? "pausado" : (s.dhtOk ? "ok" : "desconectado");
+  estado["ds18b20"] = !tempAguaActiva ? "pausado" : (s.ds18b20Ok ? "ok" : "desconectado");
   estado["ph"]    = !phActivo ? "pausado" : (s.phOk ? "ok" : "desconectado");
   estado["tds"]   = !ecActivo ? "pausado" : (s.tdsOk ? "ok" : "desconectado");
   estado["nivel"] = !nivelActivo ? "pausado" : (s.nivelOk ? "ok" : "desconectado");
@@ -2566,10 +2495,9 @@ void setup() {
   analogSetPinAttenuation(PIN_NIVEL, ADC_11db);
 
   dht.begin();
-
-  pinMode(PIN_PT100_CS, OUTPUT);
-  digitalWrite(PIN_PT100_CS, HIGH);
-  SPI.begin(PIN_PT100_SCK, PIN_PT100_SDO, PIN_PT100_SDI, PIN_PT100_CS);
+  ds18b20.begin();
+  ds18b20.setResolution(ds18b20ResolucionBits);
+  ds18b20.setWaitForConversion(true);
 
   // 2. Encender siempre la red propia permanente (AXION_HIDRO_SETUP / 20140878)
   iniciarApYPortalPermanente();

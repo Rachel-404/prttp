@@ -1302,10 +1302,14 @@ body.tema-claro .kpi-valor.valor-critico .kpi-dato { color: var(--color-critico)
 .serie-ec { background: #F2B33D; }
 .serie-vpd { background: #B79CFF; }
 .serie-humedad { background: #5EB3F6; }
+.serie-agua { background: #06b6d4; }
+.serie-aire { background: #f97316; }
 body.tema-claro .serie-ph { background: #059669; }
 body.tema-claro .serie-ec { background: #d97706; }
 body.tema-claro .serie-vpd { background: #7e22ce; }
 body.tema-claro .serie-humedad { background: #0284c7; }
+body.tema-claro .serie-agua { background: #0891b2; }
+body.tema-claro .serie-aire { background: #ea580c; }
 
 .grafica-ligera .grafica-select-tiempo {
     font-size: 14px;
@@ -1421,4 +1425,162 @@ body.tema-claro .serie-humedad { background: #0284c7; }
     font-size: 12px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+}
+
+/* Leyendas de franjas de operación (luz y riego) y tarjeta de Perfil Horario */
+.punto-serie.serie-riego {
+    background: rgba(56, 189, 248, 0.72);
+    border-radius: 2px;
+}
+
+.punto-serie.serie-luz {
+    background: rgba(250, 204, 21, 0.78);
+    border-radius: 2px;
+}
+
+.leyenda-franja {
+    opacity: 0.85;
+}
+
+.card-perfil-horario {
+    margin-top: 14px;
+}
+
+.perfil-horario-wrap {
+    height: 260px;
+}
+
+/* ==========================================================================
+   CINTA KPI UNIFICADA + BARRA PERMANENTE DE RELÉS
+   ========================================================================== */
+
+@media (min-width: 1024px) {
+    .dashboard-grid {
+        gap: 0;
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radio-card, 14px);
+        overflow: hidden;
+    }
+
+    .dashboard-grid .card.kpi {
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+        background: transparent;
+        height: auto;
+        min-height: 156px;
+        gap: 6px;
+        padding: 12px 14px;
+    }
+
+    .dashboard-grid .card.kpi .kpi-dato {
+        font-size: 34px;
+        line-height: 36px;
+    }
+
+    .dashboard-grid .card.kpi .kpi-chispa,
+    .dashboard-grid .card.kpi .kpi-chispa .sparkline-canvas,
+    .dashboard-grid .card.kpi .kpi-medio-wifi {
+        height: 30px !important;
+    }
+
+    .dashboard-grid .card.kpi .kpi-nota {
+        line-height: 18px;
+    }
+
+    .dashboard-grid .card.kpi + .card.kpi {
+        border-left: 1px solid var(--border-color);
+    }
+}
+
+@media (min-width: 1024px) and (max-width: 1320px) {
+    .dashboard-grid .card.kpi .kpi-dato {
+        font-size: 28px;
+        line-height: 32px;
+    }
+}
+
+.card-equipos-barra {
+    margin-top: 10px;
+    padding: 8px 14px;
+}
+
+.barra-equipos-interior {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.etiqueta-barra-equipos {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    flex: none;
+}
+
+.lista-equipos-barra {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.item-equipo-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-main);
+    font-size: 12.5px;
+    max-width: 100%;
+}
+
+@media (min-width: 1101px) and (min-height: 760px) {
+    .grafica-ligera .canvas-analitica-wrap.protagonista {
+        height: max(300px, calc(100dvh - 455px));
+    }
+}
+
+@media (max-width: 760px) {
+    .dashboard-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .dashboard-grid .card-sensor.kpi {
+        height: auto;
+        min-height: 142px;
+        padding: 12px;
+    }
+
+    .kpi-dato {
+        font-size: 28px;
+        line-height: 30px;
+    }
+
+    .kpi-unidad {
+        font-size: 13px;
+    }
+
+    .card-equipos-barra {
+        padding: 8px 10px;
+    }
+
+    .barra-equipos-interior {
+        gap: 8px;
+    }
+
+    .item-equipo-chip {
+        padding: 4px 9px;
+        font-size: 12px;
+        gap: 7px;
+    }
 }

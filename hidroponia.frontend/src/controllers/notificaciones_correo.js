@@ -10,6 +10,10 @@ export default function initNotificacionesCorreo() {
     const errorBox = document.getElementById("error-notificaciones");
     const btnProbar = document.getElementById("btn-probar-correo");
     const btnGuardar = document.getElementById("btn-guardar-notificaciones");
+    const formSensores = document.getElementById("form-alertas-sensores");
+    const tbodySensores = document.getElementById("tbody-alertas-sensores");
+    const errorSensores = document.getElementById("error-alertas-sensores");
+    const btnGuardarSensores = document.getElementById("btn-guardar-alertas-sensores");
     const toast = document.getElementById("toast-config");
 
     if (!form || !window.AxionApi) return undefined;
@@ -63,8 +67,113 @@ export default function initNotificacionesCorreo() {
         const total = 1 + (datos.correosExtra || []).length;
         estadoSmtp.textContent = datos.smtpConfigurado
             ? `El envío por correo está activo. Las alertas llegan a ${total} ${total === 1 ? "destinatario" : "destinatarios"}. Si no aparecen, revisen la carpeta de Spam y marquen el correo como "No es spam".`
-            : "El servidor no tiene configurado el envío de correo (SMTP_USER y SMTP_PASS en el .env del backend): no se enviará ninguna alerta.";
+            : "El servidor no tiene configurado el envío de correo: falta definir SMTP_USER y SMTP_PASS en el archivo .env del backend.";
         btnProbar.disabled = !datos.smtpConfigurado;
+        if (Array.isArray(datos.sensores)) {
+            pintarSensores(datos.sensores);
+        }
+    }
+
+    function mostrarErrorSensores(texto) {
+        if (!errorSensores) return;
+        errorSensores.textContent = texto || "";
+        errorSensores.hidden = !texto;
+    }
+
+    function actualizarEstadoFilaSensor(tr) {
+        const chkActivas = tr.querySelector('input[data-campo="activas"]');
+        const chkCorreo = tr.querySelector('input[data-campo="enviarCorreo"]');
+        const chkSolo = tr.querySelector('input[data-campo="soloCriticas"]');
+        const inpMargen = tr.querySelector('input[data-campo="margenAdvertenciaPct"]');
+        const activas = chkActivas ? chkActivas.checked : true;
+        const solo = chkSolo ? chkSolo.checked : false;
+        if (chkCorreo) chkCorreo.disabled = !activas;
+        if (chkSolo) chkSolo.disabled = !activas;
+        if (inpMargen) inpMargen.disabled = !activas || solo;
+        tr.classList.toggle("fila-sensor-silenciada", !activas);
+    }
+
+    function pintarSensores(sensores) {
+        if (!tbodySensores) return;
+        if (!sensores.length) {
+            tbodySensores.innerHTML = '<tr><td colspan="5" class="texto-guia">Sin sensores configurados.</td></tr>';
+            return;
+        }
+        tbodySensores.innerHTML = "";
+        sensores.forEach((s) => {
+            const tr = document.createElement("tr");
+            tr.dataset.modulo = s.modulo;
+
+            const tdNombre = document.createElement("td");
+            const strong = document.createElement("strong");
+            strong.textContent = s.nombre || s.modulo;
+            tdNombre.appendChild(strong);
+            tr.appendChild(tdNombre);
+
+            const crearCheck = (campo, marcado, label) => {
+                const td = document.createElement("td");
+                const chk = document.createElement("input");
+                chk.type = "checkbox";
+                chk.className = "chk-alerta-sensor";
+                chk.dataset.campo = campo;
+                chk.checked = Boolean(marcado);
+                chk.setAttribute("aria-label", `${label} para ${s.nombre || s.modulo}`);
+                chk.addEventListener("change", () => actualizarEstadoFilaSensor(tr));
+                td.appendChild(chk);
+                return td;
+            };
+
+            tr.appendChild(crearCheck("activas", s.activas !== false, "Activar alertas"));
+            tr.appendChild(crearCheck("enviarCorreo", s.enviarCorreo !== false, "Enviar correo"));
+            tr.appendChild(crearCheck("soloCriticas", Boolean(s.soloCriticas), "Solo críticas"));
+
+            const tdMargen = document.createElement("td");
+            const inp = document.createElement("input");
+            inp.type = "number";
+            inp.className = "campo-control input-margen-alerta";
+            inp.dataset.campo = "margenAdvertenciaPct";
+            inp.min = "0";
+            inp.max = "25";
+            inp.step = "0.5";
+            inp.value = String(Number.isFinite(Number(s.margenAdvertenciaPct)) ? Number(s.margenAdvertenciaPct) : 5);
+            inp.setAttribute("aria-label", `Margen de advertencia en porcentaje para ${s.nombre || s.modulo}`);
+            tdMargen.appendChild(inp);
+            tr.appendChild(tdMargen);
+
+            actualizarEstadoFilaSensor(tr);
+            tbodySensores.appendChild(tr);
+        });
+    }
+
+    async function guardarSensores(e) {
+        e.preventDefault();
+        mostrarErrorSensores("");
+        if (!tbodySensores) return;
+        const filas = Array.from(tbodySensores.querySelectorAll("tr[data-modulo]"));
+        const payload = [];
+        for (const tr of filas) {
+            const modulo = tr.dataset.modulo;
+            const activas = Boolean(tr.querySelector('input[data-campo="activas"]')?.checked);
+            const enviarCorreo = Boolean(tr.querySelector('input[data-campo="enviarCorreo"]')?.checked);
+            const soloCriticas = Boolean(tr.querySelector('input[data-campo="soloCriticas"]')?.checked);
+            const margen = Number.parseFloat(tr.querySelector('input[data-campo="margenAdvertenciaPct"]')?.value || "5");
+            if (!Number.isFinite(margen) || margen < 0 || margen > 25) {
+                mostrarErrorSensores("El margen de advertencia debe estar entre 0% y 25%.");
+                return;
+            }
+            payload.push({ modulo, activas, enviarCorreo, soloCriticas, margenAdvertenciaPct: margen });
+        }
+        if (btnGuardarSensores) btnGuardarSensores.disabled = true;
+        try {
+            const res = await window.AxionApi.put("/configuracion/notificaciones/sensores", { sensores: payload });
+            if (Array.isArray(res.sensores)) pintarSensores(res.sensores);
+            window.dispatchEvent(new CustomEvent("axion:alertasActualizadas"));
+            mostrarToast(res.mensaje || "Reglas de alertas por sensor guardadas.");
+        } catch (err) {
+            mostrarErrorSensores(err.message || "No se pudieron guardar las reglas por sensor.");
+        } finally {
+            if (btnGuardarSensores) btnGuardarSensores.disabled = false;
+        }
     }
 
     async function cargar() {
@@ -123,6 +232,7 @@ export default function initNotificacionesCorreo() {
     }
 
     form.addEventListener("submit", guardar);
+    if (formSensores) formSensores.addEventListener("submit", guardarSensores);
     btnProbar.addEventListener("click", probar);
     textareaExtra.addEventListener("input", () => mostrarError(""));
     cargar();
@@ -131,6 +241,7 @@ export default function initNotificacionesCorreo() {
         activo = false;
         if (toastTimer) clearTimeout(toastTimer);
         form.removeEventListener("submit", guardar);
+        if (formSensores) formSensores.removeEventListener("submit", guardarSensores);
         btnProbar.removeEventListener("click", probar);
     };
 }

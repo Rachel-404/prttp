@@ -28,19 +28,16 @@ export default function initController() {
     try {
         (function () {
             const MODULO = "temp_agua";
-            const CONEXIONES_VALIDAS = ["3_hilos", "2_hilos", "4_hilos"];
+            const RESOLUCIONES_VALIDAS = [9, 10, 11, 12];
             const GPIOS_RESERVADOS_S3 = new Set([
                 0, 3, 19, 20, 22, 23, 24, 25,
                 26, 27, 28, 29, 30, 31, 32,
                 33, 34, 35, 36, 37, 45, 46
             ]);
-            const FILTROS_RED_VALIDOS = ["60Hz", "50Hz"];
 
             const DEFAULTS_TECNICOS_TEMP = {
-                tipoConexion: "3_hilos",
-                pinCs: "10",
-                rrefOhmios: 430.0,
-                filtroRed: "60Hz"
+                pinData: "7",
+                resolucionBits: 12
             };
 
             const estadoModuloTemp = {
@@ -67,10 +64,8 @@ export default function initController() {
             const errorCalibracion = document.getElementById("error-calibracion-temp");
 
             const formTecnico = document.getElementById("form-tecnico-temp");
-            const selectConexion = document.getElementById("tec-temp-conexion");
-            const selectPinCs = document.getElementById("tec-temp-pin-cs");
-            const inputRref = document.getElementById("tec-temp-rref");
-            const selectFiltro = document.getElementById("tec-temp-filtro");
+            const inputPinData = document.getElementById("tec-temp-pin-data");
+            const selectResolucion = document.getElementById("tec-temp-resolucion");
             const errorTecnico = document.getElementById("error-tecnico-temp");
             const btnRestaurarFabrica = document.getElementById("btn-restaurar-fabrica-temp");
 
@@ -119,13 +114,12 @@ export default function initController() {
                 const p = cfg.parametrosTecnicos || {};
                 if (typeof p.compensarOtros === "boolean") estadoModuloTemp.compensarOtrosSensores = p.compensarOtros;
                 if (Number.isFinite(Number(p.offsetCelsius))) estadoModuloTemp.offsetCelsius = Number(p.offsetCelsius);
-                if (CONEXIONES_VALIDAS.includes(p.tipoConexion)) estadoTecnicoTemp.tipoConexion = p.tipoConexion;
-                if (p.pinCs != null) {
-                    const num = (String(p.pinCs).match(/(\d+)/) || [])[1];
-                    if (num) estadoTecnicoTemp.pinCs = num;
+                if (p.pinData != null) {
+                    const num = (String(p.pinData).match(/(\d+)/) || [])[1];
+                    if (num) estadoTecnicoTemp.pinData = num;
                 }
-                if (Number.isFinite(Number(p.rrefOhmios))) estadoTecnicoTemp.rrefOhmios = Number(p.rrefOhmios);
-                if (FILTROS_RED_VALIDOS.includes(p.filtroRed)) estadoTecnicoTemp.filtroRed = p.filtroRed;
+                const bits = Number.parseInt(p.resolucionBits, 10);
+                if (RESOLUCIONES_VALIDAS.includes(bits)) estadoTecnicoTemp.resolucionBits = bits;
 
                 sincronizarFormulario();
             }
@@ -181,10 +175,8 @@ export default function initController() {
                 if (inputTempMax) inputTempMax.value = estadoModuloTemp.tempMaximaAgua.toFixed(1);
                 actualizarBotonCompensacion(estadoModuloTemp.compensarOtrosSensores);
                 if (inputOffset) inputOffset.value = estadoModuloTemp.offsetCelsius.toFixed(1);
-                if (selectConexion) selectConexion.value = estadoTecnicoTemp.tipoConexion;
-                if (selectPinCs) selectPinCs.value = estadoTecnicoTemp.pinCs;
-                if (inputRref) inputRref.value = estadoTecnicoTemp.rrefOhmios.toFixed(1);
-                if (selectFiltro) selectFiltro.value = estadoTecnicoTemp.filtroRed;
+                if (inputPinData) inputPinData.value = estadoTecnicoTemp.pinData;
+                if (selectResolucion) selectResolucion.value = String(estadoTecnicoTemp.resolucionBits);
             }
 
             function mostrarError(el, msg) {
@@ -202,7 +194,7 @@ export default function initController() {
             btnEstado.addEventListener("click", () => {
                 const nuevoEstado = !estadoModuloTemp.activo;
                 abrirModalConfirmacion({
-                    titulo: nuevoEstado ? "¿Reactivar sonda PT100 de temperatura?" : "¿Pausar monitoreo de temperatura?",
+                    titulo: nuevoEstado ? "¿Reactivar sonda DS18B20 de temperatura?" : "¿Pausar monitoreo de temperatura?",
                     mensaje: nuevoEstado
                         ? "El sistema reanudará la lectura continua de la temperatura del agua."
                         : "Se suspenderán las alertas térmicas del agua temporalmente.",
@@ -212,7 +204,7 @@ export default function initController() {
                         estadoModuloTemp.activo = nuevoEstado;
                         try {
                             await guardarControlEnBackend();
-                            mostrarToast(nuevoEstado ? "Sonda PT100 activada." : "Sonda PT100 pausada.");
+                            mostrarToast(nuevoEstado ? "Sonda DS18B20 activada." : "Sonda DS18B20 pausada.");
                         } catch (err) {
                             estadoModuloTemp.activo = prev;
                             sincronizarFormulario();
@@ -264,7 +256,7 @@ export default function initController() {
                     }
                     abrirModalConfirmacion({
                         titulo: "¿Aplicar ajuste de desviación térmica?",
-                        mensaje: `Se guardará un offset de ${offset.toFixed(1)} °C para la sonda PT100.`,
+                        mensaje: `Se guardará un offset de ${offset.toFixed(1)} °C para la sonda DS18B20.`,
                         claseBoton: "btn-modal-activar",
                         onAceptar: async () => {
                             estadoModuloTemp.offsetCelsius = Number(offset.toFixed(1));
@@ -284,39 +276,26 @@ export default function initController() {
                     e.preventDefault();
                     limpiarError(errorTecnico);
 
-                    const tipoConexion = selectConexion.value;
-                    const rawCs = String(selectPinCs ? selectPinCs.value : "10").trim();
-                    const numCs = Number.parseInt(rawCs, 10);
-                    const rrefOhmios = Number.parseFloat(inputRref.value);
-                    const filtroRed = selectFiltro.value;
+                    const rawPin = String(inputPinData ? inputPinData.value : "7").trim();
+                    const numPin = Number.parseInt(rawPin, 10);
+                    const resolucionBits = Number.parseInt(selectResolucion ? selectResolucion.value : "12", 10);
 
-                    if (!CONEXIONES_VALIDAS.includes(tipoConexion)) {
-                        mostrarError(errorTecnico, "Selecciona una configuración de hilos válida.");
+                    if (!Number.isFinite(numPin) || numPin < 1 || numPin > 48 || GPIOS_RESERVADOS_S3.has(numPin)) {
+                        mostrarError(errorTecnico, "Indica un pin GPIO válido del ESP32-S3: del 1 al 48, no reservado.");
                         return;
                     }
-                    if (!Number.isFinite(numCs) || numCs < 1 || numCs > 48 || GPIOS_RESERVADOS_S3.has(numCs)) {
-                        mostrarError(errorTecnico, "Indica un pin SPI CS válido del ESP32-S3: del 1 al 48, no reservado.");
-                        return;
-                    }
-                    const pinCs = String(numCs);
-                    if (!Number.isFinite(rrefOhmios) || rrefOhmios < 100 || rrefOhmios > 1000) {
-                        mostrarError(errorTecnico, "La Resistencia Rref debe estar entre 100.0 y 1000.0 Ω.");
-                        return;
-                    }
-                    if (!FILTROS_RED_VALIDOS.includes(filtroRed)) {
-                        mostrarError(errorTecnico, "Selecciona un filtro de red válido.");
+                    if (!RESOLUCIONES_VALIDAS.includes(resolucionBits)) {
+                        mostrarError(errorTecnico, "Selecciona una resolución válida entre 9 y 12 bits.");
                         return;
                     }
 
                     estadoTecnicoTemp = {
-                        tipoConexion,
-                        pinCs,
-                        rrefOhmios: Number(rrefOhmios.toFixed(1)),
-                        filtroRed
+                        pinData: String(numPin),
+                        resolucionBits
                     };
                     try {
                         await guardarTecnicoEnBackend();
-                        mostrarToast("Configuración técnica PT100 / MAX31865 guardada.");
+                        mostrarToast("Configuración técnica DS18B20 guardada.");
                     } catch (err) {
                         mostrarError(errorTecnico, err.message || "Error al guardar la configuración técnica.");
                     }
@@ -327,7 +306,7 @@ export default function initController() {
                 btnRestaurarFabrica.addEventListener("click", () => {
                     abrirModalConfirmacion({
                         titulo: "¿Restaurar valores de fábrica?",
-                        mensaje: "Se restablecerán la conexión de 3 hilos, CS en GPIO 10, Rref 430.0 Ω y filtro 60 Hz.",
+                        mensaje: "Se restablecerán el pin DATA en GPIO 7 y la resolución de 12 bits.",
                         claseBoton: "btn-modal-pausar",
                         onAceptar: async () => {
                             estadoTecnicoTemp = { ...DEFAULTS_TECNICOS_TEMP };

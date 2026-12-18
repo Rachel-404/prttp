@@ -165,6 +165,45 @@ export default function ConfiguracionGeneral() {
                     </form>
                 </article>
 
+                <article className="card card-config-ancha" hidden={tabActiva !== "notificaciones"}>
+                    <header className="titulo-card">
+                        <h3>Alertas por Sensor</h3>
+                    </header>
+
+                    <form id="form-alertas-sensores" className="cuerpo-card" noValidate>
+                        <p className="texto-guia">
+                            Controla de forma independiente qué sensores emiten alertas, envían correo, omiten avisos preventivos o ajustan su margen de advertencia antes de llegar al límite.
+                        </p>
+
+                        <div className="tabla-scroll">
+                            <table className="tabla-alertas-sensores" aria-label="Personalización de alertas por sensor">
+                                <thead>
+                                    <tr>
+                                        <th>Sensor</th>
+                                        <th>Alertas</th>
+                                        <th>Correo</th>
+                                        <th>Solo críticas</th>
+                                        <th>Margen aviso %</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-alertas-sensores">
+                                    <tr>
+                                        <td colSpan="5" className="texto-guia">Cargando sensores…</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <p id="error-alertas-sensores" className="mensaje-error-form" role="alert" hidden></p>
+
+                        <footer className="acciones-card">
+                            <button type="submit" id="btn-guardar-alertas-sensores" className="btn-modal btn-modal-activar">
+                                Guardar Reglas por Sensor
+                            </button>
+                        </footer>
+                    </form>
+                </article>
+
 
                 <article className="card card-config-ancha" hidden={tabActiva !== "apariencia"}>
                     <header className="titulo-card">

@@ -28,8 +28,8 @@ export default function SensorNivelTemperatura() {
         <div className="modulo-reportes">
           <header className="encabezado-reportes">
             <div className="titulo-modulo-reportes">
-              <h1>Sensores Físicos del Agua</h1>
-              <p className="subtitulo-modulo">Configuración de nivel hidrostático LMP633 y temperatura sumergida PT100.</p>
+              <h1>Nivel y Temperatura del Agua</h1>
+              <p className="subtitulo-modulo">Contenedor de retorno y canal de cultivo.</p>
             </div>
 
             <nav className="barra-pestanas" role="tablist" aria-label="Sensores Físicos del Agua">
@@ -50,7 +50,7 @@ export default function SensorNivelTemperatura() {
             <div className="ordenar-div">
               <div className="card">
                 <header className="titulo-card">
-                  <h3>Alertas y Control del Tanque</h3>
+                  <h3>Rango del contenedor</h3>
                   <button type="button" id="btn-estado-na" className="txt-descr activo" aria-pressed="true" aria-live="polite">
                     <span id="estado-na">Activo</span>
                   </button>
@@ -58,7 +58,7 @@ export default function SensorNivelTemperatura() {
 
                 <form id="form-control-na" className="cuerpo-card" noValidate>
                   <div className="grupo-campo">
-                    <label htmlFor="unidad-principal-na" className="etiqueta-campo">Unidad Principal a Mostrar</label>
+                    <label htmlFor="unidad-principal-na" className="etiqueta-campo">Unidad</label>
                     <select id="unidad-principal-na" name="unidadPrincipal" className="campo-control" defaultValue="pct">
                       <option value="pct">Porcentaje</option>
                       <option value="cm">Centímetros</option>
@@ -72,12 +72,12 @@ export default function SensorNivelTemperatura() {
 
                   <div className="fila-dos-cols">
                     <div className="grupo-campo">
-                      <label htmlFor="nivel-minimo-na" className="etiqueta-campo">Nivel Mínimo Crítico cm</label>
+                      <label htmlFor="nivel-minimo-na" className="etiqueta-campo">Nivel mínimo · cm</label>
                       <input type="number" id="nivel-minimo-na" name="nivelMinimoCm" className="campo-control" min="0" step="0.5" defaultValue="15" required />
                     </div>
 
                     <div className="grupo-campo">
-                      <label htmlFor="nivel-maximo-na" className="etiqueta-campo">Nivel Máximo Alerta cm</label>
+                      <label htmlFor="nivel-maximo-na" className="etiqueta-campo">Nivel máximo · cm</label>
                       <input type="number" id="nivel-maximo-na" name="nivelMaximoCm" className="campo-control" min="0" step="0.5" defaultValue="90" required />
                     </div>
                   </div>
@@ -86,7 +86,7 @@ export default function SensorNivelTemperatura() {
 
                   <footer className="acciones-card">
                     <button type="submit" id="btn-guardar-control-na" className="btn-modal btn-modal-activar">
-                      Guardar Configuración
+                      Guardar
                     </button>
                   </footer>
                 </form>
@@ -94,24 +94,20 @@ export default function SensorNivelTemperatura() {
 
               <div className="card">
                 <header className="titulo-card">
-                  <h3>Calibración de Punto Cero</h3>
+                  <h3>Calibración de cero</h3>
                 </header>
 
                 <div className="cuerpo-card">
                   <div className="paso-calibracion">
                     <div className="paso-info">
-                      <p className="etiqueta-campo">Referencia de Nivel Cero y Offset Mecánico</p>
-                      <p className="texto-guia">
-                        Compensa la altura a la que queda suspendida la sonda sobre el fondo del reservorio o fija la lectura actual como 0 cm con el tanque vacío.
-                      </p>
                       <div className="grupo-campo">
-                        <label htmlFor="offset_cm" className="etiqueta-campo">Offset Mecánico de Calibración cm</label>
+                        <label htmlFor="offset_cm" className="etiqueta-campo">Offset · cm</label>
                         <input type="number" id="offset_cm" name="offsetCm" className="campo-control" min="-100" max="100" step="0.1" defaultValue="0.0" required />
                       </div>
                     </div>
                     <div className="paso-accion">
                       <button type="button" id="btn-fijar-cero" className="btn-modal btn-modal-activar">
-                        Fijar Nivel Cero Actual
+                        Fijar cero actual
                       </button>
                     </div>
                   </div>
@@ -120,17 +116,17 @@ export default function SensorNivelTemperatura() {
 
               <details className="card card-tecnica-colapsable" id="bloque-tecnico-na">
                 <summary className="titulo-card resumen-tecnico">
-                  <h3>Configuración Técnica y Conexión</h3>
-                  <span className="etiqueta-avanzado">Modo avanzado</span>
+                  <h3>Conexión LMP633</h3>
+                  <span className="etiqueta-avanzado">Avanzado</span>
                 </summary>
 
                 <form id="form-tecnico-na" className="cuerpo-card" noValidate>
                   <fieldset className="subseccion-tecnica">
-                    <legend className="subtitulo-tecnico">Lazo de Corriente 4–20 mA y Protección ADC</legend>
+                    <legend className="subtitulo-tecnico">Lazo 4–20 mA</legend>
 
                     <div className="fila-tres-cols">
                       <div className="grupo-campo">
-                        <label htmlFor="tec-na-url" className="etiqueta-campo">Rango Nominal de Cápsula</label>
+                        <label htmlFor="tec-na-url" className="etiqueta-campo">Cápsula</label>
                         <select id="tec-na-url" name="rangoNominal" className="campo-control" defaultValue="C203G">
                           <option value="C203G">C203G · 0–20 kPa</option>
                           <option value="C403G">C403G · 0–40 kPa</option>
@@ -139,12 +135,12 @@ export default function SensorNivelTemperatura() {
                       </div>
 
                       <div className="grupo-campo">
-                        <label htmlFor="tec-na-shunt" className="etiqueta-campo">Resistencia Shunt Ω</label>
+                        <label htmlFor="tec-na-shunt" className="etiqueta-campo">Shunt · Ω</label>
                         <input type="number" id="tec-na-shunt" name="resistenciaShunt" className="campo-control" min="10" max="165" step="1" defaultValue="150" required />
                       </div>
 
                       <div className="grupo-campo">
-                        <label htmlFor="tec-na-adc-420" className="etiqueta-campo">Pin ADC1 ESP32-S3</label>
+                        <label htmlFor="tec-na-adc-420" className="etiqueta-campo">Pin GPIO</label>
                         <div className="campo-gpio-prefijo">
                           <span className="prefijo-gpio" aria-hidden="true">GPIO</span>
                           <input
@@ -155,7 +151,7 @@ export default function SensorNivelTemperatura() {
                             min="1"
                             max="10"
                             step="1"
-                            defaultValue="7"
+                            defaultValue="9"
                             required
                           />
                         </div>
@@ -167,10 +163,10 @@ export default function SensorNivelTemperatura() {
 
                   <footer className="acciones-card acciones-tecnicas">
                     <button type="button" id="btn-restaurar-fabrica-na" className="btn-modal btn-modal-cancelar">
-                      Restaurar valores de fábrica
+                      Restaurar
                     </button>
                     <button type="submit" id="btn-guardar-tecnico-na" className="btn-modal btn-modal-activar">
-                      Guardar Configuración Técnica
+                      Guardar
                     </button>
                   </footer>
                 </form>
@@ -178,12 +174,12 @@ export default function SensorNivelTemperatura() {
             </div>
           </section>
 
-          {/* PESTAÑA 2: TEMPERATURA DEL AGUA PT100 */}
+          {/* PESTAÑA 2: TEMPERATURA DEL AGUA DS18B20 */}
           <section id="panel-temperatura" className="contenido-pestana" role="tabpanel" aria-labelledby="tab-temperatura" hidden>
             <div className="ordenar-div">
               <div className="card">
                 <header className="titulo-card">
-                  <h3>Alertas y Control Térmico del Agua</h3>
+                  <h3>Rango del canal</h3>
                   <button type="button" id="btn-estado-temp" className="txt-descr activo" aria-pressed="true" aria-live="polite">
                     <span id="estado-temp">Activo</span>
                   </button>
@@ -192,18 +188,18 @@ export default function SensorNivelTemperatura() {
                 <form id="form-control-temp" className="cuerpo-card" noValidate>
                   <div className="fila-dos-cols">
                     <div className="grupo-campo">
-                      <label htmlFor="temp-minimo-agua" className="etiqueta-campo">Temperatura Mínima Agua °C</label>
-                      <input type="number" id="temp-minimo-agua" name="tempMinimaAgua" className="campo-control" min="0.0" max="400.0" step="0.1" defaultValue="18.0" required />
+                      <label htmlFor="temp-minimo-agua" className="etiqueta-campo">Mínima · °C</label>
+                      <input type="number" id="temp-minimo-agua" name="tempMinimaAgua" className="campo-control" min="-55.0" max="125.0" step="0.1" defaultValue="18.0" required />
                     </div>
 
                     <div className="grupo-campo">
-                      <label htmlFor="temp-maximo-agua" className="etiqueta-campo">Temperatura Máxima Agua °C</label>
-                      <input type="number" id="temp-maximo-agua" name="tempMaximaAgua" className="campo-control" min="0.0" max="400.0" step="0.1" defaultValue="24.0" required />
+                      <label htmlFor="temp-maximo-agua" className="etiqueta-campo">Máxima · °C</label>
+                      <input type="number" id="temp-maximo-agua" name="tempMaximaAgua" className="campo-control" min="-55.0" max="125.0" step="0.1" defaultValue="24.0" required />
                     </div>
                   </div>
 
                   <div className="fila-switch">
-                    <label htmlFor="btn-compensar-otros" className="etiqueta-campo">Proveer compensación térmica a Conductividad</label>
+                    <label htmlFor="btn-compensar-otros" className="etiqueta-campo">Compensar conductividad EC</label>
                     <button type="button" id="btn-compensar-otros" className="txt-descr activo" aria-pressed="true" aria-live="polite">
                       <span id="texto-compensar-otros">Activada</span>
                     </button>
@@ -213,7 +209,7 @@ export default function SensorNivelTemperatura() {
 
                   <footer className="acciones-card">
                     <button type="submit" id="btn-guardar-control-temp" className="btn-modal btn-modal-activar">
-                      Guardar Configuración
+                      Guardar
                     </button>
                   </footer>
                 </form>
@@ -221,25 +217,20 @@ export default function SensorNivelTemperatura() {
 
               <div className="card">
                 <header className="titulo-card">
-                  <h3>Calibración de Temperatura</h3>
+                  <h3>Ajuste de lectura</h3>
                 </header>
 
                 <div className="cuerpo-card">
                   <div className="paso-calibracion">
                     <div className="paso-info">
-                      <p className="etiqueta-campo">Ajuste de Desviación Térmica</p>
-                      <p className="texto-guia">
-                        Si al comparar con un termómetro patrón certificado notas una diferencia constante, ingresa el valor de corrección en grados Celsius.
-                      </p>
-
                       <div className="fila-calibracion-temp">
                         <div className="grupo-campo campo-calibracion-temp">
-                          <label htmlFor="offset-temp-calibracion" className="etiqueta-campo">Desviación / Offset °C</label>
+                          <label htmlFor="offset-temp-calibracion" className="etiqueta-campo">Offset · °C</label>
                           <input type="number" id="offset-temp-calibracion" name="offsetTemperatura" className="campo-control" min="-20.0" max="20.0" step="0.1" defaultValue="0.0" required />
                         </div>
                         <div className="paso-accion">
                           <button type="button" id="btn-aplicar-ajuste-temp" className="btn-modal btn-modal-activar">
-                            Aplicar Ajuste
+                            Aplicar
                           </button>
                         </div>
                       </div>
@@ -252,52 +243,40 @@ export default function SensorNivelTemperatura() {
 
               <details className="card card-tecnica-colapsable" id="bloque-tecnico-temp">
                 <summary className="titulo-card resumen-tecnico">
-                  <h3>Configuración Técnica RTD PT100 / MAX31865</h3>
-                  <span className="etiqueta-avanzado">Modo avanzado</span>
+                  <h3>Conexión DS18B20</h3>
+                  <span className="etiqueta-avanzado">Avanzado</span>
                 </summary>
 
                 <form id="form-tecnico-temp" className="cuerpo-card" noValidate>
                   <fieldset className="subseccion-tecnica">
-                    <legend className="subtitulo-tecnico">Conexión SPI, Resistencia de Referencia y Filtrado</legend>
+                    <legend className="subtitulo-tecnico">Bus 1-Wire</legend>
 
-                    <div className="grid-tecnico-cuatro">
+                    <div className="fila-dos-cols">
                       <div className="grupo-campo">
-                        <label htmlFor="tec-temp-conexion" className="etiqueta-campo">Configuración de Hilos</label>
-                        <select id="tec-temp-conexion" name="tipoConexion" className="campo-control" defaultValue="3_hilos">
-                          <option value="3_hilos">3 hilos</option>
-                          <option value="2_hilos">2 hilos</option>
-                          <option value="4_hilos">4 hilos</option>
-                        </select>
-                      </div>
-
-                      <div className="grupo-campo">
-                        <label htmlFor="tec-temp-pin-cs" className="etiqueta-campo">Pin SPI CS</label>
+                        <label htmlFor="tec-temp-pin-data" className="etiqueta-campo">Pin DATA</label>
                         <div className="campo-gpio-prefijo">
                           <span className="prefijo-gpio" aria-hidden="true">GPIO</span>
                           <input
                             type="number"
-                            id="tec-temp-pin-cs"
-                            name="pinCs"
+                            id="tec-temp-pin-data"
+                            name="pinData"
                             className="campo-control input-gpio-num"
                             min="1"
                             max="48"
                             step="1"
-                            defaultValue="10"
+                            defaultValue="7"
                             required
                           />
                         </div>
                       </div>
 
                       <div className="grupo-campo">
-                        <label htmlFor="tec-temp-rref" className="etiqueta-campo">Resistencia Rref Ω</label>
-                        <input type="number" id="tec-temp-rref" name="rrefOhmios" className="campo-control" min="100" max="1000" step="0.1" defaultValue="430.0" required />
-                      </div>
-
-                      <div className="grupo-campo">
-                        <label htmlFor="tec-temp-filtro" className="etiqueta-campo">Filtro de Red Eléctrica</label>
-                        <select id="tec-temp-filtro" name="filtroRed" className="campo-control" defaultValue="60Hz">
-                          <option value="60Hz">60 Hz</option>
-                          <option value="50Hz">50 Hz</option>
+                        <label htmlFor="tec-temp-resolucion" className="etiqueta-campo">Resolución</label>
+                        <select id="tec-temp-resolucion" name="resolucionBits" className="campo-control" defaultValue="12">
+                          <option value="12">12 bits · 0.0625 °C</option>
+                          <option value="11">11 bits · 0.125 °C</option>
+                          <option value="10">10 bits · 0.25 °C</option>
+                          <option value="9">9 bits · 0.5 °C</option>
                         </select>
                       </div>
                     </div>
@@ -307,10 +286,10 @@ export default function SensorNivelTemperatura() {
 
                   <footer className="acciones-card acciones-tecnicas">
                     <button type="button" id="btn-restaurar-fabrica-temp" className="btn-modal btn-modal-cancelar">
-                      Restaurar valores de fábrica
+                      Restaurar
                     </button>
                     <button type="submit" id="btn-guardar-tecnico-temp" className="btn-modal btn-modal-activar">
-                      Guardar Configuración Técnica
+                      Guardar
                     </button>
                   </footer>
                 </form>

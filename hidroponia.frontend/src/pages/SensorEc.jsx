@@ -19,14 +19,14 @@ export default function SensorEc() {
     <>
       <Layout plana>
         <header className="encabezado-modulo">
-          <h1>Configuración del Sensor de Conductividad Eléctrica</h1>
-          <p className="subtitulo-modulo">Umbrales de nutrientes, compensación térmica, calibración y parámetros ADC del ESP32-S3.</p>
+          <h1>Conductividad EC y TDS</h1>
+          <p className="subtitulo-modulo">Rango de nutrientes y calibración del canal.</p>
         </header>
 
         <div className="ordenar-div">
           <div className="card">
             <header className="titulo-card">
-              <h3>Alertas y Control del Cultivo</h3>
+              <h3>Rango de nutrientes</h3>
               <button type="button" id="btn-estado-ec" className="txt-descr activo" aria-pressed="true" aria-live="polite">
                 <span id="estado-ec">Activo</span>
               </button>
@@ -35,56 +35,56 @@ export default function SensorEc() {
             <form id="form-control-ec" className="cuerpo-card" noValidate>
               <div className="fila-umbrales-ec">
                 <div className="grupo-campo">
-                  <label htmlFor="ec-minimo" className="etiqueta-campo">EC Mínima mS/cm</label>
+                  <label htmlFor="ec-minimo" className="etiqueta-campo">EC mínima · mS/cm</label>
                   <input type="number" id="ec-minimo" name="ecMinimo" className="campo-control" min="0.0" max="2.0" step="0.01" defaultValue="0.80" required />
                 </div>
 
                 <div className="grupo-campo">
-                  <label htmlFor="ec-maximo" className="etiqueta-campo">EC Máxima mS/cm</label>
+                  <label htmlFor="ec-maximo" className="etiqueta-campo">EC máxima · mS/cm</label>
                   <input type="number" id="ec-maximo" name="ecMaximo" className="campo-control" min="0.0" max="2.0" step="0.01" defaultValue="1.80" required />
                 </div>
 
                 <div className="grupo-campo">
-                  <label htmlFor="tds-minimo" className="etiqueta-campo">TDS Mínimo ppm</label>
+                  <label htmlFor="tds-minimo" className="etiqueta-campo">TDS mínimo · ppm</label>
                   <input type="number" id="tds-minimo" name="tdsMinimo" className="campo-control" min="0" max="1000" step="1" defaultValue="400" required />
                 </div>
 
                 <div className="grupo-campo">
-                  <label htmlFor="tds-maximo" className="etiqueta-campo">TDS Máximo ppm</label>
+                  <label htmlFor="tds-maximo" className="etiqueta-campo">TDS máximo · ppm</label>
                   <input type="number" id="tds-maximo" name="tdsMaximo" className="campo-control" min="0" max="1000" step="1" defaultValue="900" required />
                 </div>
               </div>
 
               <div className="fila-switch">
-                <label htmlFor="btn-compensacion-ec" className="etiqueta-campo">Compensación Térmica Automática</label>
+                <label htmlFor="btn-compensacion-ec" className="etiqueta-campo">Compensación térmica</label>
                 <button type="button" id="btn-compensacion-ec" className="txt-descr activo" aria-pressed="true">
                   <span id="texto-compensacion-ec">Activada</span>
                 </button>
               </div>
 
               <div className="grupo-campo">
-                <label htmlFor="sonda-temp-asociada" className="etiqueta-campo">Fuente de Compensación Térmica</label>
-                <select id="sonda-temp-asociada" name="sondaTempAsociada" className="campo-control" defaultValue="pt100">
-                  <option value="pt100">Sonda RTD PT100</option>
-                  <option value="fijo25">Temperatura Manual Fija</option>
+                <label htmlFor="sonda-temp-asociada" className="etiqueta-campo">Fuente de temperatura</label>
+                <select id="sonda-temp-asociada" name="sondaTempAsociada" className="campo-control" defaultValue="ds18b20">
+                  <option value="ds18b20">Sonda DS18B20</option>
+                  <option value="fijo25">Manual fija</option>
                 </select>
               </div>
 
               <div id="grupo-ec-temp-manual" className="grupo-campo" hidden>
-                <label htmlFor="ec-temp-manual" className="etiqueta-campo">Temperatura de Referencia °C</label>
+                <label htmlFor="ec-temp-manual" className="etiqueta-campo">Temperatura fija · °C</label>
                 <input type="number" id="ec-temp-manual" name="tempManualAtc" className="campo-control" min="0" max="50" step="0.1" defaultValue="25.0" />
               </div>
 
               <p id="estado-atc-ec" className="celda-estado estado-normal" aria-live="polite">
                 <span className="punto-estado" aria-hidden="true"></span>
-                <span id="texto-estado-atc-ec">Compensación térmica activa desde PT100</span>
+                <span id="texto-estado-atc-ec">Compensación activa desde DS18B20</span>
               </p>
 
               <p id="error-control-ec" className="mensaje-error-form" role="alert" hidden></p>
 
               <footer className="acciones-card">
                 <button type="submit" id="btn-guardar-control-ec" className="btn-modal btn-modal-activar">
-                  Guardar Configuración
+                  Guardar
                 </button>
               </footer>
             </form>
@@ -92,25 +92,22 @@ export default function SensorEc() {
 
           <div className="card">
             <header className="titulo-card">
-              <h3>Calibración de Conductividad</h3>
+              <h3>Calibración</h3>
             </header>
 
             <div className="cuerpo-card">
               <div className="paso-calibracion">
                 <div className="paso-info">
-                  <p className="etiqueta-campo">Calibración con Solución Patrón</p>
-                  <p className="texto-guia">
-                    Sumerge la sonda limpia en la solución patrón de conductividad conocida y espera 1 minuto a que se estabilice.
-                  </p>
+                  <p className="texto-guia">Sumerge la sonda en la solución patrón y espera 1 minuto.</p>
 
                   <div className="fila-calibracion-ec">
                     <div className="grupo-campo campo-calibracion-ec">
-                      <label htmlFor="valor-solucion-estandar" className="etiqueta-campo">Solución Patrón mS/cm</label>
+                      <label htmlFor="valor-solucion-estandar" className="etiqueta-campo">Solución patrón · mS/cm</label>
                       <input type="number" id="valor-solucion-estandar" name="solucionEstandar" className="campo-control" min="0.01" max="20.00" step="0.01" defaultValue="1.41" required />
                     </div>
                     <div className="paso-accion">
                       <button type="button" id="btn-calibrar-ec" className="btn-modal btn-modal-activar">
-                        Calibrar Sensor
+                        Calibrar
                       </button>
                     </div>
                   </div>
@@ -123,17 +120,17 @@ export default function SensorEc() {
 
           <details className="card card-tecnica-colapsable" id="bloque-tecnico-ec">
             <summary className="titulo-card resumen-tecnico">
-              <h3>Configuración Técnica y Conversión</h3>
-              <span className="etiqueta-avanzado">Modo avanzado</span>
+              <h3>Conexión y factores</h3>
+              <span className="etiqueta-avanzado">Avanzado</span>
             </summary>
 
             <form id="form-tecnico-ec" className="cuerpo-card" noValidate>
               <fieldset className="subseccion-tecnica">
-                <legend className="subtitulo-tecnico">ADC del ESP32-S3 y Factores de Conversión</legend>
+                <legend className="subtitulo-tecnico">Entrada analógica y conversión</legend>
 
                 <div className="grid-tecnico-adc">
                   <div className="grupo-campo">
-                    <label htmlFor="tec-ec-gpio" className="etiqueta-campo">Pin ADC1</label>
+                    <label htmlFor="tec-ec-gpio" className="etiqueta-campo">Pin GPIO</label>
                     <div className="campo-gpio-prefijo">
                       <span className="prefijo-gpio" aria-hidden="true">GPIO</span>
                       <input
@@ -151,7 +148,7 @@ export default function SensorEc() {
                   </div>
 
                   <div className="grupo-campo">
-                    <label htmlFor="tec-ec-atenuacion" className="etiqueta-campo">Atenuación del ADC</label>
+                    <label htmlFor="tec-ec-atenuacion" className="etiqueta-campo">Atenuación</label>
                     <select id="tec-ec-atenuacion" name="atenuacionAdc" className="campo-control" defaultValue="11db">
                       <option value="11db">11 dB · Recomendado</option>
                       <option value="6db">6 dB</option>
@@ -161,17 +158,17 @@ export default function SensorEc() {
                   </div>
 
                   <div className="grupo-campo">
-                    <label htmlFor="ec-factor-k" className="etiqueta-campo">Factor de Calibración de Sonda k</label>
+                    <label htmlFor="ec-factor-k" className="etiqueta-campo">Factor de sonda k</label>
                     <input type="number" id="ec-factor-k" name="factorCalibracionK" className="campo-control" min="0.10" max="5.00" step="0.01" defaultValue="1.00" required />
                   </div>
 
                   <div className="grupo-campo">
-                    <label htmlFor="tec-ec-kvalue" className="etiqueta-campo">Factor de Conversión TDS K_value</label>
+                    <label htmlFor="tec-ec-kvalue" className="etiqueta-campo">Factor TDS</label>
                     <input type="number" id="tec-ec-kvalue" name="kValue" className="campo-control" min="0.10" max="1.00" step="0.01" defaultValue="0.50" required />
                   </div>
 
                   <div className="grupo-campo">
-                    <label htmlFor="tec-ec-alpha" className="etiqueta-campo">Coeficiente Térmico α</label>
+                    <label htmlFor="tec-ec-alpha" className="etiqueta-campo">Coeficiente térmico α</label>
                     <input type="number" id="tec-ec-alpha" name="coeficienteTermico" className="campo-control" min="0.001" max="0.100" step="0.001" defaultValue="0.02" required />
                   </div>
                 </div>
@@ -181,10 +178,10 @@ export default function SensorEc() {
 
               <footer className="acciones-card acciones-tecnicas">
                 <button type="button" id="btn-restaurar-fabrica-ec" className="btn-modal btn-modal-cancelar">
-                  Restaurar valores de fábrica
+                  Restaurar
                 </button>
                 <button type="submit" id="btn-guardar-tecnico-ec" className="btn-modal btn-modal-activar">
-                  Guardar Configuración Técnica
+                  Guardar
                 </button>
               </footer>
             </form>

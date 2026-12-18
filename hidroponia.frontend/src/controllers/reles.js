@@ -29,9 +29,9 @@ export default function initController() {
     try {
         (function () {
             // Debe coincidir con esGpioSeguroEsp32S3() del firmware y con el backend:
-            // strapping/USB/UART0, flash/PSRAM, LED RGB (48) y pines de sensores (4-7, SPI PT100 10-13).
+            // strapping/USB/UART0, flash/PSRAM, LED RGB (48) y pines de sensores (pH 4, TDS 5, DHT 6, DS18B20 7, nivel 9).
             const GPIOS_RESERVADOS_S3 = new Set([
-                0, 3, 4, 5, 6, 7, 10, 11, 12, 13,
+                0, 3, 4, 5, 6, 7, 9,
                 19, 20, 22, 23, 24, 25,
                 26, 27, 28, 29, 30, 31, 32,
                 33, 34, 35, 36, 37, 43, 44, 45, 46, 48
@@ -48,30 +48,30 @@ export default function initController() {
             ];
 
             const OPCIONES_ENCENDER = [
-                { valor: "mayor_max", texto: "Supera el máximo del rango" },
-                { valor: "mayor_igual_max", texto: "Alcanza o supera el máximo" },
-                { valor: "menor_min", texto: "Cae por debajo del mínimo" },
-                { valor: "menor_igual_min", texto: "Alcanza o cae del mínimo" },
-                { valor: "fuera_rango", texto: "Sale del rango normal" },
-                { valor: "dentro_rango", texto: "Está dentro del rango normal" },
-                { valor: "mayor_valor", texto: "Es mayor que un valor" },
-                { valor: "mayor_igual_valor", texto: "Es mayor o igual que un valor" },
-                { valor: "menor_valor", texto: "Es menor que un valor" },
-                { valor: "menor_igual_valor", texto: "Es menor o igual que un valor" }
+                { valor: "mayor_max", texto: "Mayor al máximo" },
+                { valor: "mayor_igual_max", texto: "Mayor o igual al máximo" },
+                { valor: "menor_min", texto: "Menor al mínimo" },
+                { valor: "menor_igual_min", texto: "Menor o igual al mínimo" },
+                { valor: "fuera_rango", texto: "Fuera de rango" },
+                { valor: "dentro_rango", texto: "En rango" },
+                { valor: "mayor_valor", texto: "Mayor que" },
+                { valor: "mayor_igual_valor", texto: "Mayor o igual que" },
+                { valor: "menor_valor", texto: "Menor que" },
+                { valor: "menor_igual_valor", texto: "Menor o igual que" }
             ];
 
             const OPCIONES_APAGAR = [
-                { valor: "en_rango", texto: "Vuelve al rango normal" },
-                { valor: "inverso_encendido", texto: "Deja de cumplirse el encendido" },
-                { valor: "fuera_rango", texto: "Sale del rango normal" },
-                { valor: "menor_min", texto: "Cae por debajo del mínimo" },
-                { valor: "menor_igual_min", texto: "Alcanza o cae del mínimo" },
-                { valor: "mayor_max", texto: "Supera el máximo del rango" },
-                { valor: "mayor_igual_max", texto: "Alcanza o supera el máximo" },
-                { valor: "menor_valor", texto: "Es menor que un valor" },
-                { valor: "menor_igual_valor", texto: "Es menor o igual que un valor" },
-                { valor: "mayor_valor", texto: "Es mayor que un valor" },
-                { valor: "mayor_igual_valor", texto: "Es mayor o igual que un valor" }
+                { valor: "en_rango", texto: "En rango" },
+                { valor: "inverso_encendido", texto: "Al dejar de cumplirse" },
+                { valor: "fuera_rango", texto: "Fuera de rango" },
+                { valor: "menor_min", texto: "Menor al mínimo" },
+                { valor: "menor_igual_min", texto: "Menor o igual al mínimo" },
+                { valor: "mayor_max", texto: "Mayor al máximo" },
+                { valor: "mayor_igual_max", texto: "Mayor o igual al máximo" },
+                { valor: "menor_valor", texto: "Menor que" },
+                { valor: "menor_igual_valor", texto: "Menor o igual que" },
+                { valor: "mayor_valor", texto: "Mayor que" },
+                { valor: "mayor_igual_valor", texto: "Mayor o igual que" }
             ];
 
             let estadoOperacionReles = { canales: [] };
@@ -162,10 +162,11 @@ export default function initController() {
                         return {
                             activa: true,
                             tipo: "ciclo",
+                            usarCiclo: false,
                             encendidoMin: String(reglaRaw.encendidoMin ?? 5),
-                            apagadoMin: String(reglaRaw.apagadoMin ?? 5),
+                            apagadoMin: String(reglaRaw.apagadoMin ?? 10),
                             horaInicio: "18:00",
-                            horaFin: "06:00",
+                            horaFin: "08:00",
                             encender: [],
                             apagar: []
                         };
@@ -174,49 +175,53 @@ export default function initController() {
                         return {
                             activa: true,
                             tipo: "horario",
+                            usarCiclo: false,
                             encendidoMin: "5",
-                            apagadoMin: "5",
+                            apagadoMin: "10",
                             horaInicio: String(reglaRaw.horaInicio || "18:00"),
-                            horaFin: String(reglaRaw.horaFin || "06:00"),
+                            horaFin: String(reglaRaw.horaFin || "08:00"),
                             encender: [],
                             apagar: []
                         };
                     }
-                    if (Array.isArray(reglaRaw.encender) && reglaRaw.encender.length > 0) {
-                        const encender = reglaRaw.encender.map((c, idx) => ({
+                    const tieneCiclo = Number(reglaRaw.encendidoMin) >= 1 && Number(reglaRaw.apagadoMin) >= 1;
+                    const encender = Array.isArray(reglaRaw.encender) && reglaRaw.encender.length > 0
+                        ? reglaRaw.encender.map((c, idx) => ({
                             variable: c.variable || "temp_aire",
                             condicion: c.condicion || "mayor_max",
                             umbral: c.umbral != null ? String(c.umbral) : "",
                             conector: idx === 0 ? null : (String(c.conector || "OR").toUpperCase() === "AND" ? "AND" : "OR")
-                        }));
-                        const apagarRaw = Array.isArray(reglaRaw.apagar) && reglaRaw.apagar.length > 0
-                            ? reglaRaw.apagar
-                            : [{ variable: encender[0].variable, condicion: "en_rango", umbral: null }];
-                        const apagar = apagarRaw.map((c, idx) => ({
-                            variable: c.variable || encender[0].variable || "temp_aire",
-                            condicion: c.condicion || "en_rango",
-                            umbral: c.umbral != null ? String(c.umbral) : "",
-                            conector: idx === 0 ? null : (String(c.conector || "OR").toUpperCase() === "AND" ? "AND" : "OR")
-                        }));
-                        return {
-                            activa: true,
-                            tipo: "sensores",
-                            encendidoMin: "5",
-                            apagadoMin: "5",
-                            horaInicio: "18:00",
-                            horaFin: "06:00",
-                            encender,
-                            apagar
-                        };
-                    }
+                        }))
+                        : [{ variable: "temp_aire", condicion: "mayor_max", umbral: "", conector: null }];
+                    const apagarRaw = Array.isArray(reglaRaw.apagar) && reglaRaw.apagar.length > 0
+                        ? reglaRaw.apagar
+                        : [{ variable: encender[0].variable, condicion: "en_rango", umbral: null }];
+                    const apagar = apagarRaw.map((c, idx) => ({
+                        variable: c.variable || encender[0].variable || "temp_aire",
+                        condicion: c.condicion || "en_rango",
+                        umbral: c.umbral != null ? String(c.umbral) : "",
+                        conector: idx === 0 ? null : (String(c.conector || "OR").toUpperCase() === "AND" ? "AND" : "OR")
+                    }));
+                    return {
+                        activa: true,
+                        tipo: "sensores",
+                        usarCiclo: tieneCiclo,
+                        encendidoMin: String(reglaRaw.encendidoMin ?? 5),
+                        apagadoMin: String(reglaRaw.apagadoMin ?? 10),
+                        horaInicio: "18:00",
+                        horaFin: "08:00",
+                        encender,
+                        apagar
+                    };
                 }
                 return {
                     activa: false,
                     tipo: "sensores",
+                    usarCiclo: false,
                     encendidoMin: "5",
-                    apagadoMin: "5",
+                    apagadoMin: "10",
                     horaInicio: "18:00",
-                    horaFin: "06:00",
+                    horaFin: "08:00",
                     encender: [],
                     apagar: []
                 };
@@ -426,12 +431,23 @@ export default function initController() {
                 if (!encenderPayload) return null;
                 const apagarPayload = compilarListaPayload(regla.apagar, `Relé ${canalNum} · Apagar si`);
                 if (!apagarPayload) return null;
-                return {
+                const payload = {
                     activa: true,
                     tipo: "sensores",
                     encender: encenderPayload,
                     apagar: apagarPayload
                 };
+                if (regla.usarCiclo) {
+                    const onMin = Number.parseInt(regla.encendidoMin, 10);
+                    const offMin = Number.parseInt(regla.apagadoMin, 10);
+                    if (!Number.isInteger(onMin) || onMin < 1 || onMin > 1440 || !Number.isInteger(offMin) || offMin < 1 || offMin > 1440) {
+                        mostrarToast(`Relé ${canalNum}: ingresa minutos válidos entre 1 y 1440.`);
+                        return null;
+                    }
+                    payload.encendidoMin = onMin;
+                    payload.apagadoMin = offMin;
+                }
+                return payload;
             }
 
             function renderizarDetalleCanal(contDetalle, canalObj, draft) {
@@ -447,8 +463,8 @@ export default function initController() {
                         <span class="titulo-subbloque-regla">Lógica de disparo</span>
                     </div>
                     <select class="campo-control select-logica-canal" id="logica-rele-${canalObj.canal}" aria-label="Lógica de disparo">
-                        <option value="low"${draft.logicaDisparo === "low" ? " selected" : ""}>Activo en Bajo / Low-Level Trigger</option>
-                        <option value="high"${draft.logicaDisparo === "high" ? " selected" : ""}>Activo en Alto / High-Level Trigger</option>
+                        <option value="low"${draft.logicaDisparo === "low" ? " selected" : ""}>Activo en Bajo</option>
+                        <option value="high"${draft.logicaDisparo === "high" ? " selected" : ""}>Activo en Alto</option>
                     </select>
                 `;
                 const selLogica = bloqueLogica.querySelector(".select-logica-canal");
@@ -464,13 +480,12 @@ export default function initController() {
                     bloqueSinConexion.className = "subbloque-regla bloque-logica-individual";
                     bloqueSinConexion.innerHTML = `
                         <div class="cabecera-subbloque-regla">
-                            <span class="titulo-subbloque-regla">Si se pierde la conexión</span>
+                            <span class="titulo-subbloque-regla">Sin conexión</span>
                         </div>
                         <select class="campo-control select-sin-conexion-canal" id="sin-conexion-rele-${canalObj.canal}" aria-label="Comportamiento sin conexión">
-                            <option value="apagar"${!draft.mantenerSinConexion ? " selected" : ""}>Apagar automáticamente (recomendado)</option>
-                            <option value="mantener"${draft.mantenerSinConexion ? " selected" : ""}>Mantener el último estado (encendido o apagado)</option>
+                            <option value="apagar"${!draft.mantenerSinConexion ? " selected" : ""}>Apagar</option>
+                            <option value="mantener"${draft.mantenerSinConexion ? " selected" : ""}>Mantener estado</option>
                         </select>
-                        <p class="ayuda-sin-conexion-rele">Aplica cuando el ESP32 pierde el Wi-Fi o pasa ~30 s sin respuesta de la API. Tras un corte de energía el relé siempre arranca apagado.</p>
                     `;
                     const selSinConexion = bloqueSinConexion.querySelector(".select-sin-conexion-canal");
                     selSinConexion.addEventListener("change", () => {
@@ -624,12 +639,12 @@ export default function initController() {
                         tipoWrap.className = "subbloque-regla";
                         tipoWrap.innerHTML = `
                             <div class="cabecera-subbloque-regla">
-                                <span class="titulo-subbloque-regla">Tipo de automatización</span>
+                                <span class="titulo-subbloque-regla">Automatización</span>
                             </div>
                             <select class="campo-control select-tipo-regla" aria-label="Tipo de automatización">
-                                <option value="sensores"${regla.tipo === "sensores" ? " selected" : ""}>Por sensores</option>
-                                <option value="ciclo"${regla.tipo === "ciclo" ? " selected" : ""}>Por ciclo repetitivo</option>
-                                <option value="horario"${regla.tipo === "horario" ? " selected" : ""}>Por horario diario</option>
+                                <option value="sensores"${regla.tipo === "sensores" ? " selected" : ""}>Sensores</option>
+                                <option value="ciclo"${regla.tipo === "ciclo" ? " selected" : ""}>Ciclo</option>
+                                <option value="horario"${regla.tipo === "horario" ? " selected" : ""}>Horario</option>
                             </select>
                         `;
                         const selTipo = tipoWrap.querySelector(".select-tipo-regla");
@@ -650,28 +665,24 @@ export default function initController() {
                             secCiclo.className = "subbloque-regla";
                             secCiclo.innerHTML = `
                                 <div class="cabecera-subbloque-regla">
-                                    <span class="titulo-subbloque-regla">Temporizador cíclico</span>
-                                    <span class="ayuda-subbloque-regla">1 a 1440 min</span>
+                                    <span class="titulo-subbloque-regla">Ciclo</span>
                                 </div>
                                 <div class="grid-regla-tiempo">
                                     <div class="campo-regla-tiempo">
-                                        <label class="etiqueta-campo">Minutos encendido</label>
+                                        <label class="etiqueta-campo">Encendido · min</label>
                                         <input type="number" min="1" max="1440" step="1" class="campo-control inp-ciclo-on" value="${escaparAttr(regla.encendidoMin)}" />
                                     </div>
                                     <div class="campo-regla-tiempo">
-                                        <label class="etiqueta-campo">Minutos apagado</label>
+                                        <label class="etiqueta-campo">Apagado · min</label>
                                         <input type="number" min="1" max="1440" step="1" class="campo-control inp-ciclo-off" value="${escaparAttr(regla.apagadoMin)}" />
                                     </div>
                                 </div>
-                                <p class="ayuda-subbloque-regla resumen-tiempo-regla">Repite continuamente: ${escaparHtml(regla.encendidoMin)} min encendido y ${escaparHtml(regla.apagadoMin)} min apagado.</p>
                             `;
                             const inpOn = secCiclo.querySelector(".inp-ciclo-on");
                             const inpOff = secCiclo.querySelector(".inp-ciclo-off");
-                            const resTxt = secCiclo.querySelector(".resumen-tiempo-regla");
                             const actualizarResumenCiclo = () => {
                                 regla.encendidoMin = inpOn.value;
                                 regla.apagadoMin = inpOff.value;
-                                resTxt.textContent = `Repite continuamente: ${regla.encendidoMin || "?"} min encendido y ${regla.apagadoMin || "?"} min apagado.`;
                                 draft.reglaModificada = true;
                                 canalesConBorrador.add(canalObj.canal);
                             };
@@ -681,34 +692,26 @@ export default function initController() {
                         } else if (regla.tipo === "horario") {
                             const secHorario = document.createElement("div");
                             secHorario.className = "subbloque-regla";
-                            const textoCruce = (ini, fin) =>
-                                ini && fin && ini > fin
-                                    ? `Encendido de ${ini} a ${fin}.`
-                                    : `Encendido diariamente de ${ini || "--:--"} a ${fin || "--:--"}.`;
                             secHorario.innerHTML = `
                                 <div class="cabecera-subbloque-regla">
-                                    <span class="titulo-subbloque-regla">Intervalo horario diario</span>
-                                    <span class="ayuda-subbloque-regla">Soporta cruce nocturno</span>
+                                    <span class="titulo-subbloque-regla">Horario</span>
                                 </div>
                                 <div class="grid-regla-tiempo">
                                     <div class="campo-regla-tiempo">
-                                        <label class="etiqueta-campo">Hora encendido</label>
+                                        <label class="etiqueta-campo">Encendido</label>
                                         <input type="time" class="campo-control inp-hora-ini" value="${escaparAttr(regla.horaInicio)}" />
                                     </div>
                                     <div class="campo-regla-tiempo">
-                                        <label class="etiqueta-campo">Hora apagado</label>
+                                        <label class="etiqueta-campo">Apagado</label>
                                         <input type="time" class="campo-control inp-hora-fin" value="${escaparAttr(regla.horaFin)}" />
                                     </div>
                                 </div>
-                                <p class="ayuda-subbloque-regla resumen-tiempo-regla">${textoCruce(regla.horaInicio, regla.horaFin)}</p>
                             `;
                             const inpIni = secHorario.querySelector(".inp-hora-ini");
                             const inpFin = secHorario.querySelector(".inp-hora-fin");
-                            const resTxt = secHorario.querySelector(".resumen-tiempo-regla");
                             const actualizarResumenHorario = () => {
                                 regla.horaInicio = inpIni.value;
                                 regla.horaFin = inpFin.value;
-                                resTxt.textContent = textoCruce(regla.horaInicio, regla.horaFin);
                                 draft.reglaModificada = true;
                                 canalesConBorrador.add(canalObj.canal);
                             };
@@ -719,8 +722,49 @@ export default function initController() {
                             const gridConds = document.createElement("div");
                             gridConds.className = "grid-condiciones-expandidas";
                             gridConds.appendChild(construirSubBloque("encender", "Encender si", "", regla.encender, OPCIONES_ENCENDER));
-                            gridConds.appendChild(construirSubBloque("apagar", "Apagar si", "Prioridad sobre encendido", regla.apagar, OPCIONES_APAGAR));
+                            gridConds.appendChild(construirSubBloque("apagar", "Apagar si", "", regla.apagar, OPCIONES_APAGAR));
                             contRegla.appendChild(gridConds);
+
+                            const secCiclo = document.createElement("div");
+                            secCiclo.className = "subbloque-regla";
+                            secCiclo.innerHTML = `
+                                <div class="cabecera-subbloque-regla">
+                                    <span class="titulo-subbloque-regla">Frecuencia al encender</span>
+                                </div>
+                                <select class="campo-control select-frecuencia-regla" aria-label="Frecuencia al encender">
+                                    <option value="continuo"${!regla.usarCiclo ? " selected" : ""}>Continuo</option>
+                                    <option value="ciclo"${regla.usarCiclo ? " selected" : ""}>Por ciclo</option>
+                                </select>
+                                <div class="grid-regla-tiempo wrap-ciclo-sensor"${regla.usarCiclo ? "" : " hidden"}>
+                                    <div class="campo-regla-tiempo">
+                                        <label class="etiqueta-campo">Encendido · min</label>
+                                        <input type="number" min="1" max="1440" step="1" class="campo-control inp-ciclo-on" value="${escaparAttr(regla.encendidoMin)}" />
+                                    </div>
+                                    <div class="campo-regla-tiempo">
+                                        <label class="etiqueta-campo">Apagado · min</label>
+                                        <input type="number" min="1" max="1440" step="1" class="campo-control inp-ciclo-off" value="${escaparAttr(regla.apagadoMin)}" />
+                                    </div>
+                                </div>
+                            `;
+                            const selFrec = secCiclo.querySelector(".select-frecuencia-regla");
+                            const wrapCiclo = secCiclo.querySelector(".wrap-ciclo-sensor");
+                            const inpOn = secCiclo.querySelector(".inp-ciclo-on");
+                            const inpOff = secCiclo.querySelector(".inp-ciclo-off");
+                            selFrec.addEventListener("change", () => {
+                                regla.usarCiclo = selFrec.value === "ciclo";
+                                wrapCiclo.hidden = !regla.usarCiclo;
+                                draft.reglaModificada = true;
+                                canalesConBorrador.add(canalObj.canal);
+                            });
+                            const actualizarCiclo = () => {
+                                regla.encendidoMin = inpOn.value;
+                                regla.apagadoMin = inpOff.value;
+                                draft.reglaModificada = true;
+                                canalesConBorrador.add(canalObj.canal);
+                            };
+                            inpOn.addEventListener("input", actualizarCiclo);
+                            inpOff.addEventListener("input", actualizarCiclo);
+                            contRegla.appendChild(secCiclo);
                         }
 
                         const acciones = document.createElement("div");

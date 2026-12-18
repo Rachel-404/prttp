@@ -352,3 +352,48 @@ body.tema-claro .campo-fecha-auditoria {
         flex: 1;
     }
 }
+
+.tabla-alertas-sensores {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+}
+
+.tabla-alertas-sensores th,
+.tabla-alertas-sensores td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-color);
+    text-align: center;
+    vertical-align: middle;
+}
+
+.tabla-alertas-sensores th:first-child,
+.tabla-alertas-sensores td:first-child {
+    text-align: left;
+}
+
+.tabla-alertas-sensores th {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.tabla-alertas-sensores tr.fila-sensor-silenciada td:first-child {
+    opacity: 0.55;
+}
+
+.chk-alerta-sensor {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--color-ok, #16a34a);
+    cursor: pointer;
+}
+
+.input-margen-alerta {
+    width: 82px;
+    text-align: center;
+    padding: 6px 8px;
+    margin: 0 auto;
+}

@@ -37,7 +37,7 @@ public class AlertEvaluationService {
     private static final Map<String, List<String>> MODULOS_RANGO_POR_SENSOR = Map.of(
             "ph", List.of("ph"),
             "tds", List.of("ec"),
-            "pt100", List.of("temp_agua"),
+            "ds18b20", List.of("temp_agua"),
             "nivel", List.of("nivel_agua"),
             "dht22", List.of(MODULO_DHT22_TEMP, MODULO_DHT22_HUM));
     /** Tiempo que un sensor debe seguir caído (o recuperado) antes de avisar, para no avisar por parpadeos. */
@@ -50,20 +50,46 @@ public class AlertEvaluationService {
         // clave del firmware -> { nombre visible, url de la vista }
         SENSORES_FISICOS.put("ph", new String[] {"Sensor de pH", "/sensores/ph"});
         SENSORES_FISICOS.put("tds", new String[] {"Sensor de conductividad (TDS/EC)", "/sensores/ec"});
-        SENSORES_FISICOS.put("pt100", new String[] {"Sensor de temperatura del agua (PT100)", "/sensores/nivel-temperatura?tab=temperatura"});
+        SENSORES_FISICOS.put("ds18b20", new String[] {"Sensor de temperatura del agua DS18B20", "/sensores/nivel-temperatura?tab=temperatura"});
         SENSORES_FISICOS.put("dht22", new String[] {"Sensor de temperatura y humedad del aire (DHT22)", "/sensores/temperatura-humedad"});
-        SENSORES_FISICOS.put("nivel", new String[] {"Sensor de nivel del tanque", "/sensores/nivel-temperatura?tab=nivel"});
+        SENSORES_FISICOS.put("nivel", new String[] {"Sensor de nivel del contenedor", "/sensores/nivel-temperatura?tab=nivel"});
     }
 
     private record CambioPendiente(String objetivo, Instant desde, Instant ultimaVista) {}
+    private record ConfigAlertaSensor(boolean activas, boolean enviarCorreo, boolean soloCriticas, double margenPct) {}
+
+    private static final Map<String, String> MODULO_CONFIG_POR_SENSOR_HW = Map.of(
+            "ph", "ph",
+            "tds", "ec",
+            "ds18b20", "temp_agua",
+            "nivel", "nivel_agua",
+            "dht22", "dht22");
+
+    private ConfigAlertaSensor leerConfigAlerta(SensorConfiguracion cfg) {
+        if (cfg == null || cfg.getParametrosTecnicos() == null) {
+            return new ConfigAlertaSensor(true, true, false, 5.0);
+        }
+        Object raw = cfg.getParametrosTecnicos().get("alertasConfig");
+        if (!(raw instanceof Map<?, ?> m)) {
+            return new ConfigAlertaSensor(true, true, false, 5.0);
+        }
+        boolean activas = m.get("activas") instanceof Boolean b ? b : true;
+        boolean enviarCorreo = m.get("enviarCorreo") instanceof Boolean b ? b : true;
+        boolean soloCriticas = m.get("soloCriticas") instanceof Boolean b ? b : false;
+        double margen = m.get("margenAdvertenciaPct") instanceof Number n ? n.doubleValue() : 5.0;
+        if (!Double.isFinite(margen) || margen < 0.0 || margen > 25.0) {
+            margen = 5.0;
+        }
+        return new ConfigAlertaSensor(activas, enviarCorreo, soloCriticas, margen);
+    }
 
     private final SensorConfiguracionRepository sensorRepo;
     private final SensorEstadoRepository sensorEstadoRepo;
     private final AlertaRepository alertaRepo;
     private final SistemaPreferenciasRepository prefsRepo;
     private final EmailAlertService emailAlertService;
-    private final Map<String, Instant> ultimoCorreoPorModulo = new ConcurrentHashMap<>();
     private final Map<String, String> ultimoNivelCorreoPorModulo = new ConcurrentHashMap<>();
+    private volatile Instant ultimoCorreoResumen = null;
     private final Map<String, CambioPendiente> cambiosSensorPendientes = new ConcurrentHashMap<>();
 
     public AlertEvaluationService(
@@ -102,6 +128,8 @@ public class AlertEvaluationService {
         }
         Instant ahora = Instant.now();
         List<Alerta> loteNuevas = new ArrayList<>();
+        Map<String, SensorConfiguracion> configs = sensorRepo.findAll().stream()
+                .collect(java.util.stream.Collectors.toMap(SensorConfiguracion::getModulo, s -> s));
 
         for (Map.Entry<String, String[]> sensor : SENSORES_FISICOS.entrySet()) {
             String clave = sensor.getKey();
@@ -113,6 +141,13 @@ public class AlertEvaluationService {
             boolean ok = "ok".equals(estado);
             boolean pausado = "pausado".equals(estado);
             String modulo = "sensor_" + clave;
+            ConfigAlertaSensor cfgAlerta = leerConfigAlerta(configs.get(MODULO_CONFIG_POR_SENSOR_HW.get(clave)));
+
+            if (!cfgAlerta.activas()) {
+                alertaRepo.deleteByModulo(modulo);
+                cambiosSensorPendientes.remove(clave);
+                continue;
+            }
 
             if (!ok) {
                 for (String moduloRango : MODULOS_RANGO_POR_SENSOR.getOrDefault(clave, List.of())) {
@@ -171,7 +206,10 @@ public class AlertEvaluationService {
                 alerta.setTitulo(nombre + " reconectado");
                 alerta.setDetalle("El sensor volvió a reportar lecturas válidas.");
             }
-            loteNuevas.add(alertaRepo.save(alerta));
+            Alerta guardada = alertaRepo.save(alerta);
+            if (cfgAlerta.enviarCorreo()) {
+                loteNuevas.add(guardada);
+            }
         }
 
         if (!loteNuevas.isEmpty()) {
@@ -181,11 +219,12 @@ public class AlertEvaluationService {
 
     @Transactional
     public void evaluarYNotificar(TelemetriaLectura lectura) {
-        List<Alerta> loteNuevas = new ArrayList<>();
+        List<Alerta> loteInmediatas = new ArrayList<>();
+        List<Alerta> alertasActivasConCorreo = new ArrayList<>();
 
         Alerta cambioEnlace = crearAlertaCambioEnlaceNodo(lectura.getDispositivoId(), true, 0);
         if (cambioEnlace != null) {
-            loteNuevas.add(cambioEnlace);
+            loteInmediatas.add(cambioEnlace);
         }
 
         Map<String, SensorConfiguracion> configs = sensorRepo.findAll().stream()
@@ -196,23 +235,38 @@ public class AlertEvaluationService {
             estados.put(se.getSensor(), se.getEstado());
         }
         if (sensorOperativo(estados, "ph")) {
-            evaluarSensor(configs.get("ph"), lectura.getPh(), "pH", "pH", "/sensores/ph", loteNuevas);
+            evaluarSensor(configs.get("ph"), lectura.getPh(), "pH", "pH", "/sensores/ph", loteInmediatas, alertasActivasConCorreo);
         }
         if (sensorOperativo(estados, "tds")) {
-            evaluarSensor(configs.get("ec"), lectura.getEcUsCm(), "Conductividad EC", "µS/cm", "/sensores/ec", loteNuevas);
+            evaluarSensor(configs.get("ec"), lectura.getEcUsCm(), "Conductividad EC", "µS/cm", "/sensores/ec", loteInmediatas, alertasActivasConCorreo);
         }
-        if (sensorOperativo(estados, "pt100")) {
-            evaluarSensor(configs.get("temp_agua"), lectura.getTempAguaC(), "Temperatura del Agua", "°C", "/sensores/nivel-temperatura?tab=temperatura", loteNuevas);
+        if (sensorOperativo(estados, "ds18b20")) {
+            evaluarSensor(configs.get("temp_agua"), lectura.getTempAguaC(), "Temperatura del Agua", "°C", "/sensores/nivel-temperatura?tab=temperatura", loteInmediatas, alertasActivasConCorreo);
         }
         if (sensorOperativo(estados, "nivel")) {
-            evaluarSensor(configs.get("nivel_agua"), lectura.getNivelPct(), "Nivel del Tanque", "%", "/sensores/nivel-temperatura?tab=nivel", loteNuevas);
+            evaluarSensor(configs.get("nivel_agua"), lectura.getNivelPct(), "Nivel del Contenedor", "%", "/sensores/nivel-temperatura?tab=nivel", loteInmediatas, alertasActivasConCorreo);
         }
         if (sensorOperativo(estados, "dht22")) {
-            evaluarDht22(configs.get("dht22"), lectura.getTempAmbC(), lectura.getHumAmbPct(), loteNuevas);
+            evaluarDht22(configs.get("dht22"), lectura.getTempAmbC(), lectura.getHumAmbPct(), loteInmediatas, alertasActivasConCorreo);
         }
 
-        if (!loteNuevas.isEmpty()) {
-            emailAlertService.enviarLoteAlertasAsync(loteNuevas);
+        Instant ahoraInst = Instant.now();
+        boolean vencioResumen = ultimoCorreoResumen == null
+                || Duration.between(ultimoCorreoResumen, ahoraInst).compareTo(intervaloRepeticionCorreo()) >= 0;
+
+        List<Alerta> loteFinal = new ArrayList<>();
+        if (!loteInmediatas.isEmpty()) {
+            java.util.LinkedHashMap<String, Alerta> porModulo = new java.util.LinkedHashMap<>();
+            for (Alerta a : loteInmediatas) porModulo.put(a.getModulo(), a);
+            for (Alerta a : alertasActivasConCorreo) porModulo.putIfAbsent(a.getModulo(), a);
+            loteFinal.addAll(porModulo.values());
+        } else if (vencioResumen && !alertasActivasConCorreo.isEmpty()) {
+            loteFinal.addAll(alertasActivasConCorreo);
+        }
+
+        if (!loteFinal.isEmpty()) {
+            ultimoCorreoResumen = ahoraInst;
+            emailAlertService.enviarLoteAlertasAsync(loteFinal);
         }
     }
 
@@ -265,14 +319,25 @@ public class AlertEvaluationService {
         return "ok".equalsIgnoreCase(String.valueOf(estados.get(clave)).trim());
     }
 
-    private void evaluarDht22(SensorConfiguracion cfg, Double temp, Double hum, List<Alerta> loteNuevas) {
+    private void evaluarDht22(
+            SensorConfiguracion cfg,
+            Double temp,
+            Double hum,
+            List<Alerta> loteInmediatas,
+            List<Alerta> alertasActivasConCorreo) {
+        ConfigAlertaSensor cfgAlerta = leerConfigAlerta(cfg);
+        if (!cfgAlerta.activas()) {
+            alertaRepo.deleteByModulo(MODULO_DHT22_TEMP);
+            alertaRepo.deleteByModulo(MODULO_DHT22_HUM);
+            return;
+        }
         // Una trama del DHT22 con todos sus bytes en cero pasa la suma de comprobación.
         boolean tramaEnCeros = temp != null && hum != null && temp == 0.0 && hum == 0.0;
         if (temp == null || !Double.isFinite(temp) || tramaEnCeros) {
             alertaRepo.deleteByModulo(MODULO_DHT22_TEMP);
         } else if (cfg != null && cfg.isActivo() && cfg.getMinNormal() != null && cfg.getMaxNormal() != null) {
             evaluarRango(MODULO_DHT22_TEMP, temp, cfg.getMinNormal(), cfg.getMaxNormal(),
-                    "Temperatura del aire", "°C", "/sensores/temperatura-humedad", loteNuevas);
+                    "Temperatura del aire", "°C", "/sensores/temperatura-humedad", cfgAlerta, loteInmediatas, alertasActivasConCorreo);
         }
 
         if (hum == null || !Double.isFinite(hum) || tramaEnCeros) {
@@ -287,7 +352,7 @@ public class AlertEvaluationService {
         if (humMin == null || humMax == null || humMin >= humMax) {
             return;
         }
-        evaluarRango(MODULO_DHT22_HUM, hum, humMin, humMax, "Humedad del aire", "%", "/sensores/temperatura-humedad", loteNuevas);
+        evaluarRango(MODULO_DHT22_HUM, hum, humMin, humMax, "Humedad del aire", "%", "/sensores/temperatura-humedad", cfgAlerta, loteInmediatas, alertasActivasConCorreo);
     }
 
     private Double toDouble(Object obj) {
@@ -300,11 +365,17 @@ public class AlertEvaluationService {
             String nombreSensor,
             String unidad,
             String urlDestino,
-            List<Alerta> loteNuevas) {
+            List<Alerta> loteInmediatas,
+            List<Alerta> alertasActivasConCorreo) {
         if (cfg == null || !cfg.isActivo() || valor == null || cfg.getMinNormal() == null || cfg.getMaxNormal() == null) {
             return;
         }
-        evaluarRango(cfg.getModulo(), valor, cfg.getMinNormal(), cfg.getMaxNormal(), nombreSensor, unidad, urlDestino, loteNuevas);
+        ConfigAlertaSensor cfgAlerta = leerConfigAlerta(cfg);
+        if (!cfgAlerta.activas()) {
+            alertaRepo.deleteByModulo(cfg.getModulo());
+            return;
+        }
+        evaluarRango(cfg.getModulo(), valor, cfg.getMinNormal(), cfg.getMaxNormal(), nombreSensor, unidad, urlDestino, cfgAlerta, loteInmediatas, alertasActivasConCorreo);
     }
 
     private void evaluarRango(
@@ -315,13 +386,16 @@ public class AlertEvaluationService {
             String nombreSensor,
             String unidad,
             String urlDestino,
-            List<Alerta> loteNuevas) {
-        double margen = Math.max(0.0001, max - min) * 0.05;
+            ConfigAlertaSensor cfgAlerta,
+            List<Alerta> loteInmediatas,
+            List<Alerta> alertasActivasConCorreo) {
+        double margen = Math.max(0.0001, max - min) * (cfgAlerta.margenPct() / 100.0);
 
         String nivelActual;
         if (valor < min || valor > max) {
             nivelActual = "critico";
-        } else if (valor <= min + margen || valor >= max - margen) {
+        } else if (!cfgAlerta.soloCriticas() && cfgAlerta.margenPct() > 0.0
+                && (valor <= min + margen || valor >= max - margen)) {
             nivelActual = "advertencia";
         } else {
             nivelActual = "normal";
@@ -361,22 +435,22 @@ public class AlertEvaluationService {
 
         if ("normal".equals(nivelActual)) {
             ultimoNivelCorreoPorModulo.put(modulo, "normal");
-            ultimoCorreoPorModulo.put(modulo, Instant.now());
-            loteNuevas.add(guardada);
+            if (cfgAlerta.enviarCorreo()) {
+                loteInmediatas.add(guardada);
+            }
             return;
         }
 
-        Instant ahoraInst = Instant.now();
-        String nivelCorreoPrevio = ultimoNivelCorreoPorModulo.get(modulo);
-        Instant fechaCorreoPrevio = ultimoCorreoPorModulo.get(modulo);
-        boolean cambioSeveridad = !nivelActual.equalsIgnoreCase(nivelCorreoPrevio);
-        boolean vencioEnfriamiento = fechaCorreoPrevio == null
-                || Duration.between(fechaCorreoPrevio, ahoraInst).compareTo(intervaloRepeticionCorreo()) >= 0;
+        if (!cfgAlerta.enviarCorreo()) {
+            return;
+        }
 
-        if (cambioSeveridad || vencioEnfriamiento) {
+        alertasActivasConCorreo.add(guardada);
+        String nivelCorreoPrevio = ultimoNivelCorreoPorModulo.get(modulo);
+        boolean cambioSeveridad = !nivelActual.equalsIgnoreCase(nivelCorreoPrevio);
+        if (cambioSeveridad) {
             ultimoNivelCorreoPorModulo.put(modulo, nivelActual);
-            ultimoCorreoPorModulo.put(modulo, ahoraInst);
-            loteNuevas.add(guardada);
+            loteInmediatas.add(guardada);
         }
     }
 }

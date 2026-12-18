@@ -105,16 +105,8 @@ public class NodoMaestroController {
         agregarFilaSensor(pinout, sensores.get("ph"), estadosHw.get("ph"), "gpioAdc", "4", "ADC1_CH3", "Sensor de pH Industrial");
         agregarFilaSensor(pinout, sensores.get("ec"), estadosHw.get("tds"), "gpioAdc", "5", "ADC1_CH4", "Sensor EC / TDS");
         agregarFilaSensor(pinout, sensores.get("dht22"), estadosHw.get("dht22"), "pinGpio", "6", "Digital 1-Wire", "DHT22 · Temperatura y humedad del aire");
-        agregarFilaSensor(pinout, sensores.get("nivel_agua"), estadosHw.get("nivel"), "pinAdc420", "7", "ADC1_CH6 · 4-20 mA", "Nivel Sumergible LMP633");
-
-        SensorConfiguracion pt100 = sensores.get("temp_agua");
-        String csPin = extraerPinSensor(pt100, "pinCs", "10");
-        Map<String, Object> filaPt100 = new LinkedHashMap<>();
-        filaPt100.put("gpio", "GPIO " + csPin + ", 11, 12, 13");
-        filaPt100.put("interfaz", "Bus SPI");
-        filaPt100.put("modulo", "Sonda PT100 + MAX31865");
-        filaPt100.put("estado", resolverEstadoSensor(pt100, estadosHw.get("pt100")));
-        pinout.add(filaPt100);
+        agregarFilaSensor(pinout, sensores.get("temp_agua"), estadosHw.get("ds18b20"), "pinData", "7", "Digital 1-Wire · Pull-up 4.7 kΩ", "Sonda Digital DS18B20");
+        agregarFilaSensor(pinout, sensores.get("nivel_agua"), estadosHw.get("nivel"), "pinAdc420", "9", "ADC1_CH8 · 4-20 mA", "Nivel Sumergible LMP633");
 
         for (ReleCanal r : releRepo.findAllByOrderByCanalAsc()) {
             boolean esAuto = "automatico".equalsIgnoreCase(r.getModoOperacion());

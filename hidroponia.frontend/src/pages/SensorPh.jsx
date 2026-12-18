@@ -19,14 +19,14 @@ export default function SensorPh() {
     <>
       <Layout plana>
         <header className="encabezado-modulo">
-          <h1>Configuración del Sensor de pH</h1>
-          <p className="subtitulo-modulo">Umbrales de acidez, calibración en 2 puntos y entrada analógica ADC1.</p>
+          <h1>Sensor de pH</h1>
+          <p className="subtitulo-modulo">Rango óptimo y calibración del canal.</p>
         </header>
 
         <div className="ordenar-div">
           <div className="card">
             <header className="titulo-card">
-              <h3>Alertas y Control del Cultivo</h3>
+              <h3>Rango de pH</h3>
               <button type="button" id="btn-estado" className="txt-descr activo" aria-pressed="true" aria-live="polite">
                 <span id="estado">Activo</span>
               </button>
@@ -35,12 +35,12 @@ export default function SensorPh() {
             <form id="form-control-cultivo" className="cuerpo-card" noValidate>
               <div className="fila-dos-cols">
                 <div className="grupo-campo">
-                  <label htmlFor="ph-minimo" className="etiqueta-campo">pH Mínimo</label>
+                  <label htmlFor="ph-minimo" className="etiqueta-campo">Mínimo</label>
                   <input type="number" id="ph-minimo" name="phMinimo" className="campo-control" min="0.00" max="14.00" step="0.01" defaultValue="5.50" required />
                 </div>
 
                 <div className="grupo-campo">
-                  <label htmlFor="ph-maximo" className="etiqueta-campo">pH Máximo</label>
+                  <label htmlFor="ph-maximo" className="etiqueta-campo">Máximo</label>
                   <input type="number" id="ph-maximo" name="phMaximo" className="campo-control" min="0.00" max="14.00" step="0.01" defaultValue="6.50" required />
                 </div>
               </div>
@@ -49,7 +49,7 @@ export default function SensorPh() {
 
               <footer className="acciones-card">
                 <button type="submit" id="btn-guardar-control" className="btn-modal btn-modal-activar">
-                  Guardar Configuración
+                  Guardar
                 </button>
               </footer>
             </form>
@@ -57,20 +57,18 @@ export default function SensorPh() {
 
           <div className="card">
             <header className="titulo-card">
-              <h3>Calibración Analógica del pH</h3>
+              <h3>Calibración</h3>
             </header>
 
             <div className="cuerpo-card">
               <div className="paso-calibracion">
                 <div className="paso-info">
-                  <p className="etiqueta-campo">Paso 1: Solución Buffer Neutra pH 7.00</p>
-                  <p className="texto-guia">
-                    Sumerge la sonda limpia en la solución buffer neutra pH 7.00 y espera 1 minuto a que se estabilice la lectura.
-                  </p>
+                  <p className="etiqueta-campo">Paso 1 · Buffer pH 7.00</p>
+                  <p className="texto-guia">Sumerge la sonda y espera 1 minuto.</p>
                 </div>
                 <div className="paso-accion">
                   <button type="button" id="btn-calibrar-neutro" className="btn-modal btn-modal-activar">
-                    Calibrar Punto Neutro
+                    Calibrar pH 7.00
                   </button>
                 </div>
               </div>
@@ -78,38 +76,36 @@ export default function SensorPh() {
               <div className="paso-calibracion">
                 <div className="paso-info">
                   <div className="grupo-campo">
-                    <label htmlFor="select-buffer-segundo" className="etiqueta-campo">Paso 2: Solución Ácida o Alcalina</label>
+                    <label htmlFor="select-buffer-segundo" className="etiqueta-campo">Paso 2 · Buffer de referencia</label>
                     <select id="select-buffer-segundo" className="campo-control" defaultValue="4.00">
-                      <option value="4.00">Buffer Ácido pH 4.00</option>
-                      <option value="10.00">Buffer Alcalino pH 10.00</option>
+                      <option value="4.00">pH 4.00</option>
+                      <option value="10.00">pH 10.00</option>
                     </select>
                   </div>
-                  <p className="texto-guia">
-                    Enjuaga la sonda con agua destilada, sumérgela en el buffer seleccionado y espera 1 minuto antes de confirmar.
-                  </p>
+                  <p className="texto-guia">Enjuaga con agua destilada y espera 1 minuto.</p>
                 </div>
                 <div className="paso-accion">
                   <button type="button" id="btn-calibrar-segundo" className="btn-modal btn-modal-activar">
-                    Calibrar Segundo Punto
+                    Calibrar segundo punto
                   </button>
                 </div>
               </div>
 
               <div className="subseccion-tecnica">
-                <p className="subtitulo-tecnico">Voltajes de Calibración Analógica en mV a 25 °C</p>
+                <p className="subtitulo-tecnico">Voltajes de calibración</p>
                 <div className="fila-dos-cols">
                   <div className="grupo-campo">
-                    <label htmlFor="ph-voltaje-neutro" className="etiqueta-campo">Voltaje en pH 7.0 mV</label>
+                    <label htmlFor="ph-voltaje-neutro" className="etiqueta-campo">pH 7.0 · mV</label>
                     <input type="number" id="ph-voltaje-neutro" name="voltajeNeutroMv" className="campo-control" min="0" max="3300" step="0.1" defaultValue="1500.0" />
                   </div>
                   <div className="grupo-campo">
-                    <label htmlFor="ph-voltaje-acido" className="etiqueta-campo">Voltaje en pH 4.0 mV</label>
+                    <label htmlFor="ph-voltaje-acido" className="etiqueta-campo">pH 4.0 · mV</label>
                     <input type="number" id="ph-voltaje-acido" name="voltajeAcidoMv" className="campo-control" min="0" max="3300" step="0.01" defaultValue="2032.44" />
                   </div>
                 </div>
                 <footer className="acciones-card">
                   <button type="button" id="btn-calibrar-tres-puntos" className="btn-modal btn-modal-activar">
-                    Guardar Voltajes de Calibración
+                    Guardar voltajes
                   </button>
                 </footer>
               </div>
@@ -118,17 +114,17 @@ export default function SensorPh() {
 
           <details className="card card-tecnica-colapsable" id="bloque-tecnico">
             <summary className="titulo-card resumen-tecnico">
-              <h3>Configuración Técnica y Entrada Analógica ADC1</h3>
-              <span className="etiqueta-avanzado">Modo avanzado</span>
+              <h3>Conexión y ajustes</h3>
+              <span className="etiqueta-avanzado">Avanzado</span>
             </summary>
 
             <form id="form-tecnico-ph" className="cuerpo-card" noValidate>
               <fieldset className="subseccion-tecnica">
-                <legend className="subtitulo-tecnico">Conexión Analógica ADC1 y Atenuación</legend>
+                <legend className="subtitulo-tecnico">Entrada analógica</legend>
 
                 <div className="fila-dos-cols">
                   <div className="grupo-campo">
-                    <label htmlFor="tec-ph-gpio" className="etiqueta-campo">Pin ADC1</label>
+                    <label htmlFor="tec-ph-gpio" className="etiqueta-campo">Pin GPIO</label>
                     <div className="campo-gpio-prefijo">
                       <span className="prefijo-gpio" aria-hidden="true">GPIO</span>
                       <input
@@ -146,7 +142,7 @@ export default function SensorPh() {
                   </div>
 
                   <div className="grupo-campo">
-                    <label htmlFor="tec-ph-atenuacion" className="etiqueta-campo">Atenuación del ADC</label>
+                    <label htmlFor="tec-ph-atenuacion" className="etiqueta-campo">Atenuación</label>
                     <select id="tec-ph-atenuacion" name="atenuacionAdc" className="campo-control" defaultValue="11db">
                       <option value="11db">11 dB · Recomendado</option>
                       <option value="6db">6 dB</option>
@@ -161,10 +157,10 @@ export default function SensorPh() {
 
               <footer className="acciones-card acciones-tecnicas">
                 <button type="button" id="btn-restaurar-fabrica" className="btn-modal btn-modal-cancelar">
-                  Restaurar valores de fábrica
+                  Restaurar
                 </button>
                 <button type="submit" id="btn-guardar-tecnico" className="btn-modal btn-modal-activar">
-                  Guardar Configuración Técnica
+                  Guardar
                 </button>
               </footer>
             </form>

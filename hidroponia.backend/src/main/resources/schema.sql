@@ -177,18 +177,18 @@ VALUES (
       {"gpio":"GPIO 4","interfaz":"ADC1_CH3","modulo":"Sensor de pH Industrial","estado":"Normal"},
       {"gpio":"GPIO 5","interfaz":"ADC1_CH4","modulo":"Sensor EC / TDS","estado":"Normal"},
       {"gpio":"GPIO 6","interfaz":"Digital 1-Wire","modulo":"DHT22 · Temperatura y humedad del aire","estado":"Normal"},
-      {"gpio":"GPIO 7","interfaz":"ADC1_CH6","modulo":"Nivel Sumergible LMP633","estado":"Normal"},
-      {"gpio":"GPIO 10, 11, 12, 13","interfaz":"Bus SPI","modulo":"Sonda PT100 + MAX31865","estado":"Normal"},
+      {"gpio":"GPIO 7","interfaz":"Digital 1-Wire · Pull-up 4.7 kΩ","modulo":"Sonda Digital DS18B20","estado":"Normal"},
+      {"gpio":"GPIO 9","interfaz":"ADC1_CH8","modulo":"Nivel Sumergible LMP633","estado":"Normal"},
       {"gpio":"GPIO 16, 17, 18, 8","interfaz":"Salida Digital","modulo":"Módulo 4 Relés #1 HW-316","estado":"Normal"},
       {"gpio":"GPIO 42, 41, 40, 39","interfaz":"Salida Digital","modulo":"Módulo 4 Relés #2 HW-316","estado":"Normal"}
     ]'::jsonb
 ) ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO sensor_configuracion (modulo, nombre, activo, min_normal, max_normal, parametros_tecnicos) VALUES
-('ec', 'Conductividad Eléctrica', TRUE, 800, 1800, '{"ecMinMs":0.8,"ecMaxMs":1.8,"tdsMin":400,"tdsMax":900,"sondaTempAsociada":"pt100","coeficienteTermico":0.02,"tempManualAtc":25.0,"factorCalibracionK":1.0,"kValue":0.5,"gpioAdc":"5","atenuacionAdc":"11db"}'::jsonb),
+('ec', 'Conductividad Eléctrica', TRUE, 800, 1800, '{"ecMinMs":0.8,"ecMaxMs":1.8,"tdsMin":400,"tdsMax":900,"sondaTempAsociada":"ds18b20","coeficienteTermico":0.02,"tempManualAtc":25.0,"factorCalibracionK":1.0,"kValue":0.5,"gpioAdc":"5","atenuacionAdc":"11db"}'::jsonb),
 ('ph', 'Sensor de pH Industrial', TRUE, 5.5, 6.5, '{"gpioAdc":"4","atenuacionAdc":"11db","voltajeNeutroMv":1500.0,"voltajeAcidoMv":2032.44,"calPh400":4.00,"calPh686":7.00,"calPh918":9.18,"estandar":"NIST"}'::jsonb),
-('nivel_agua', 'Nivel de Agua', TRUE, 20, 90, '{"unidadPrincipal":"pct","nivelMinCm":15,"nivelMaxCm":90,"resistenciaShunt":150,"offsetCm":0.0,"rangoCapsula":"C203G","pinAdc420":"7","litros":350}'::jsonb),
-('temp_agua', 'Temperatura del Agua', TRUE, 18.0, 24.0, '{"compensarOtros":true,"tipoConexion":"3_hilos","pinCs":"10","rrefOhmios":430.0,"filtroRed":"60Hz","offsetCelsius":0.0}'::jsonb),
+('nivel_agua', 'Nivel de Agua', TRUE, 20, 90, '{"unidadPrincipal":"pct","nivelMinCm":15,"nivelMaxCm":90,"resistenciaShunt":150,"offsetCm":0.0,"rangoCapsula":"C203G","pinAdc420":"9","litros":350}'::jsonb),
+('temp_agua', 'Temperatura del Agua', TRUE, 18.0, 24.0, '{"compensarOtros":true,"pinData":"7","resolucionBits":12,"offsetCelsius":0.0}'::jsonb),
 ('dht22', 'Temperatura y humedad del aire', TRUE, 18.0, 28.0, '{"pinGpio":"6","tempMin":18.0,"tempMax":28.0,"humMin":50.0,"humMax":80.0,"offsetTemperatura":0.0,"offsetHumedad":0.0}'::jsonb)
 ON CONFLICT (modulo) DO NOTHING;
 
@@ -205,17 +205,27 @@ UPDATE sensor_configuracion
 SET parametros_tecnicos = jsonb_set(
         parametros_tecnicos,
         '{pinAdc420}',
-        to_jsonb(COALESCE((REGEXP_MATCH(COALESCE(parametros_tecnicos->>'pinAdc420', '7'), '(\d+)'))[1], '7'))
+        '"9"'::jsonb
     )
-WHERE modulo = 'nivel_agua' AND (parametros_tecnicos->>'pinAdc420') ~ '[^0-9]';
+WHERE modulo = 'nivel_agua'
+  AND (parametros_tecnicos->>'pinAdc420' = '7' OR (parametros_tecnicos->>'pinAdc420') ~ '[^0-9]');
 
 UPDATE sensor_configuracion
-SET parametros_tecnicos = jsonb_set(
-        parametros_tecnicos,
-        '{pinCs}',
-        to_jsonb(COALESCE((REGEXP_MATCH(COALESCE(parametros_tecnicos->>'pinCs', '10'), '(\d+)'))[1], '10'))
+SET parametros_tecnicos = (parametros_tecnicos - 'tipoConexion' - 'pinCs' - 'rrefOhmios' - 'filtroRed')
+    || jsonb_build_object(
+        'pinData', COALESCE(NULLIF(parametros_tecnicos->>'pinData', ''), '7'),
+        'resolucionBits', COALESCE((parametros_tecnicos->>'resolucionBits')::int, 12)
     )
-WHERE modulo = 'temp_agua' AND (parametros_tecnicos->>'pinCs') ~ '[^0-9]';
+WHERE modulo = 'temp_agua'
+  AND (parametros_tecnicos ? 'pinCs' OR parametros_tecnicos ? 'tipoConexion' OR NOT (parametros_tecnicos ? 'pinData'));
+
+UPDATE sensor_configuracion
+SET parametros_tecnicos = jsonb_set(parametros_tecnicos, '{sondaTempAsociada}', '"ds18b20"'::jsonb)
+WHERE modulo = 'ec'
+  AND parametros_tecnicos->>'sondaTempAsociada' = 'pt100';
+
+DELETE FROM sensor_estados WHERE sensor = 'pt100';
+DELETE FROM alertas WHERE modulo = 'sensor_pt100';
 
 UPDATE sensor_configuracion
 SET parametros_tecnicos = jsonb_set(

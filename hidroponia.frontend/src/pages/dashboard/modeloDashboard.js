@@ -178,12 +178,12 @@ export function construirModelo(res) {
     hw: estadoHwDe(estados, "ph")
   });
 
-  // ---- Temperatura del agua (PT100) ----
+  // ---- Temperatura del agua (DS18B20) ----
   const sTa = buscarSensor(sensores, "temp_agua");
   const pTa = sTa?.parametrosTecnicos || {};
   const taValor = num(lectura?.tempAguaC);
   const taEnLinea = sTa ? Boolean(sTa.activo) : true;
-  const taHw = estadoHwDe(estados, "pt100");
+  const taHw = estadoHwDe(estados, "ds18b20");
   const tempAgua = vistaSensor({
     valor: taValor,
     min: num(sTa?.minNormal) ?? 18,
@@ -193,14 +193,14 @@ export function construirModelo(res) {
     enLinea: taEnLinea,
     hw: taHw
   });
-  const hilos = String(pTa.tipoConexion || "3_hilos").replace("_", " ");
-  tempAgua.diag = `PT100 / MAX31865 · ${hilos}`;
+  const bitsTa = pTa.resolucionBits || 12;
+  tempAgua.diag = `DS18B20 · GPIO ${pTa.pinData || "7"} · ${bitsTa} bits`;
   tempAgua.extra = (typeof pTa.compensarOtros === "boolean" ? pTa.compensarOtros : true)
-    ? "Compensando pH y EC"
+    ? "Compensando EC"
     : "Compensación externa desactivada";
 
   const tempRef = taEnLinea && taHw === "ok" && Number.isFinite(taValor) ? `${taValor.toFixed(1)} °C` : "-- °C";
-  ec.diag = `ATC ${(pEc.sondaTempAsociada || "pt100") === "fijo25" ? "Fijo" : "PT100"} · ${tempRef}`;
+  ec.diag = `ATC ${(pEc.sondaTempAsociada || "ds18b20") === "fijo25" ? "Fijo" : "DS18B20"} · ${tempRef}`;
 
   // ---- Nivel de agua ----
   const sNv = buscarSensor(sensores, "nivel_agua");

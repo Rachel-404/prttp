@@ -174,37 +174,36 @@ export function TarjetasKpi({ modelo }) {
 export function EstadoEquipos({ reles }) {
   const { esAdministrador } = useAxion();
   return (
-    <section className="card card-equipos" aria-label="Estado de equipos y actuadores">
-      <header className="titulo-card encabezado-equipos">
-        <h3>Estado de Equipos</h3>
+    <section className="card card-equipos card-equipos-barra" aria-label="Estado de equipos y actuadores">
+      <div className="barra-equipos-interior">
+        <span className="etiqueta-barra-equipos">Relés</span>
+        <div className="lista-equipos-barra" id="grid-equipos-dashboard" aria-live="polite">
+          {reles.length === 0 ? (
+            <span className="rango-referencia">Sin relés configurados</span>
+          ) : (
+            reles.map((r) => (
+              <div
+                key={r.canal}
+                className="item-equipo item-equipo-chip"
+                data-canal={r.canal}
+                title={r.pinGpio ? `Canal ${r.canal} · GPIO ${r.pinGpio}` : `Canal ${r.canal}`}
+              >
+                <span className="nombre-equipo">
+                  {r.nombre}
+                  {r.automatico ? <span className="detalle-equipo"> · Auto</span> : null}
+                </span>
+                <span id={`dash-estado-rele-${r.canal}`} className={`estado-equipo ${r.encendido ? "encendido" : "apagado"}`}>
+                  <span className="punto-estado-equipo" aria-hidden="true"></span>
+                  <span className="texto-estado-equipo">{r.encendido ? "Encendido" : "Apagado"}</span>
+                </span>
+              </div>
+            ))
+          )}
+        </div>
         {esAdministrador && (
           <Link to="/reles" className="enlace-gestionar-equipos">
-            <span>Gestionar equipos</span>
+            <span>Gestionar</span>
           </Link>
-        )}
-      </header>
-
-      <div className="grid-equipos-dashboard" id="grid-equipos-dashboard" aria-live="polite">
-        {reles.length === 0 ? (
-          <p className="rango-referencia" style={{ gridColumn: "1/-1", margin: "4px 0" }}>Sin relés configurados.</p>
-        ) : (
-          reles.map((r) => (
-            <div
-              key={r.canal}
-              className="item-equipo"
-              data-canal={r.canal}
-              title={r.pinGpio ? `Canal ${r.canal} · GPIO ${r.pinGpio}` : `Canal ${r.canal}`}
-            >
-              <span className="nombre-equipo">
-                {r.nombre}
-                {r.automatico ? <span className="detalle-equipo"> · Auto</span> : null}
-              </span>
-              <span id={`dash-estado-rele-${r.canal}`} className={`estado-equipo ${r.encendido ? "encendido" : "apagado"}`}>
-                <span className="punto-estado-equipo" aria-hidden="true"></span>
-                <span className="texto-estado-equipo">{r.encendido ? "Encendido" : "Apagado"}</span>
-              </span>
-            </div>
-          ))
         )}
       </div>
     </section>
